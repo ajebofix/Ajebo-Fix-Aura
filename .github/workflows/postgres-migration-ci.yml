@@ -93,7 +93,7 @@ jobs:
               "vehicle_evidence", "evidence_links", "evidence_extractions",
               "evidence_bundle_items", "user_sessions", "client_profiles", "profile_audit_events",
               "client_invitations", "treatment_action_completion_details",
-              "treatment_action_addenda", "evidence_conflict_decisions", "alembic_version",
+              "treatment_action_addenda", "evidence_conflict_decisions", "observation_decisions", "alembic_version",
           }
           missing = required - tables
           if missing:

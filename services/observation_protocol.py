@@ -96,6 +96,8 @@ def protocol_projection(car, ownership, events=None, now=None):
                 state = "evidence_required"
         items.append({
             "concern_id": concern_id, "version": row.version if row else 0,
+            "client_visible": any(e.subject_type == "reported_concern" and e.subject_id == concern_id and e.visibility == "client" for e in events)
+                or any(c.id == concern_id and c.reported_by == ownership.user_id and c.source == "client" for c in concerns),
             "state": state, "started_at": row.plan["started_at"] if row else None,
             "review_due_at": row.plan["review_due_at"] if row else None,
             "review_due": bool(row and now >= datetime.fromisoformat(row.plan["review_due_at"])),

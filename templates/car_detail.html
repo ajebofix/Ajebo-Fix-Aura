@@ -438,6 +438,7 @@
     </details>
     {% if is_admin_view and ownership %}
     <p><a class="btn btn-secondary" href="{{ url_for('health_records.evidence_conflicts_workspace', car_id=car.id) }}">Evidence reconciliation workspace</a></p>
+    <p><a class="btn btn-secondary" href="{{ url_for('health_records.observation_workspace', car_id=car.id) }}">Observation management</a></p>
     <details>
         <summary>Record professional health review</summary>
         <form method="post" action="{{ url_for('admin.admin_review_vehicle_health', car_id=car.id) }}">

@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Observation management | Aura{% endblock %}
+{% block page_title %}Observation management{% endblock %}
+{% block page_subtitle %}Evidence-based, concern-specific reassessment requirements.{% endblock %}
+{% block content %}
+<section class="card">
+    <h2>{{ car.rina_display_name }}</h2>
+    <p>{{ health.label }} · {{ health.next_action }}</p>
+    <a href="{{ url_for('admin.view_vehicle', car_id=car.id) }}" class="btn btn-secondary">Return to vehicle record and overall health review</a>
+    <a href="{{ url_for('health_records.evidence_conflicts_workspace', car_id=car.id) }}" class="btn btn-secondary">Evidence reconciliation</a>
+    <h3>Exit requirements</h3>
+    <ul class="clean-list">{% for item in health.observation_readiness.requirements %}
+        <li>{{ item.label }} — {{ item.state|replace('_',' ') }}{% if item.action %}: {{ item.action }}{% endif %}</li>
+    {% endfor %}</ul>
+    <p>Never recommend operation solely to meet a mileage or time target. An authorized professional must establish that the required operating conditions are appropriate. All times entered below are UTC.</p>
+</section>
+{% for concern in concerns %}
+{% set item = items.get(concern.id) %}
+{% if concern.status != "resolved" or item %}
+<section class="card">
+    <h2>{{ concern.title }}</h2>
+    <p>Concern #{{ concern.id }} · {{ concern.category }} · {{ concern.status }}</p>
+    <p><strong>{{ item.state|replace('_',' ') if item else 'Protocol not defined' }}</strong>{% if item and item.review_due %} · Review due{% endif %}</p>
+    {% if item and item.started_at %}<p>Started {{ item.started_at }} · Review {{ item.review_due_at }} · Required distance {{ item.minimum_km }} km · Minimum hours {{ item.minimum_hours }}</p>{% endif %}
+    {% if concern.status != "resolved" %}
+    <details>
+        <summary>Define or revise monitoring protocol</summary>
+        <form method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="concern_id" value="{{ concern.id }}">
+            <input type="hidden" name="version" value="{{ item.version if item else 0 }}">
+            <input type="hidden" name="state" value="planned">
+            <div class="form-grid">
+                <label>Baseline finding<textarea name="baseline" required minlength="12" maxlength="3000"></textarea></label>
+                <label>Required operating conditions<textarea name="conditions" required minlength="12" maxlength="3000"></textarea></label>
+                <label>Completion criteria and verification method<textarea name="method" required minlength="12" maxlength="3000"></textarea></label>
+                <label>Escalation conditions<textarea name="escalation" required minlength="12" maxlength="3000"></textarea></label>
+                <label>Starting odometer (km)<input type="number" name="baseline_km" min="0" required></label>
+                <label>Required operating distance (km)<input type="number" name="minimum_km" min="1" required></label>
+                <label>Minimum elapsed hours (0 if no duration needed)<input type="number" name="minimum_hours" min="0" required></label>
+                <label>Scheduled review (UTC)<input type="datetime-local" name="review_due_at" required></label>
+                <label>Technical basis for the specific interval and distance<textarea name="technical_basis" required minlength="12" maxlength="3000"></textarea></label>
+                <label>Reason for the protocol or revision<textarea name="rationale" required minlength="12" maxlength="3000"></textarea></label>
+            </div>
+            <button class="btn btn-primary" type="submit">Record protocol</button>
+        </form>
+    </details>
+    {% endif %}
+    {% if item and item.version %}
+    <details>
+        <summary>Record monitoring result or professional verification</summary>
+        <form method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="concern_id" value="{{ concern.id }}">
+            <input type="hidden" name="version" value="{{ item.version }}">
+            <div class="form-grid">
+                <label>Decision<select name="state"><option value="monitoring">Continue monitoring / evidence outstanding</option><option value="recurrence">Symptom recurrence reported</option><option value="escalated">Escalate for professional assessment</option><option value="verified">Verify completed protocol</option></select></label>
+                <label>Rationale<textarea name="rationale" required minlength="12" maxlength="3000"></textarea></label>
+                <label>Actual observed date/time (UTC)<input type="datetime-local" name="observed_at" step="1"></label>
+                <label>Observed ending odometer (km)<input type="number" name="end_km" min="0"></label>
+                <label>Symptom evidence<select name="symptom_result"><option value="">Not established / no new reports</option><option value="confirmed_absent">Confirmed absent during actual operation</option><option value="recurrence">Symptom recurred</option></select></label>
+                <label>Required operating conditions verified<select name="conditions_met"><option value="no">Not established</option><option value="yes">Verified against protocol</option></select></label>
+                <label>Accepted concern-linked evidence reference (ID)<input type="number" name="evidence_id" min="1"></label>
+                <label>Actual verification procedure and findings<textarea name="procedure" maxlength="3000"></textarea></label>
+                <label>Evidence relevance to conditions and mileage<textarea name="evidence_relevance" maxlength="3000"></textarea></label>
+                <label>Outstanding limitations<textarea name="limitations" maxlength="3000"></textarea></label>
+            </div>
+            <p>Verification requires actual operation, accepted evidence and documented scope. It does not close a concern or approve Stable.</p>
+            <button class="btn btn-primary" type="submit">Record decision</button>
+        </form>
+    </details>
+    {% endif %}
+</section>
+{% endif %}
+{% endfor %}
+<section class="card">
+    <h2>Observation decision history</h2>
+    {% for row in history %}
+    <details><summary>Concern #{{ row.concern_id }} · v{{ row.version }} · {{ row.state }} · {{ row.created_at }} UTC</summary>
+        <p>Reviewer #{{ row.actor_user_id }} · {{ row.rationale }}</p>
+        <p>Protocol: {{ row.plan.baseline }} · {{ row.plan.conditions }} · {{ row.plan.method }}</p>
+        <p>Technical basis: {{ row.plan.technical_basis }} · Escalation: {{ row.plan.escalation }}</p>
+        {% if row.result %}<p>Verification: {{ row.result.procedure }} · {{ row.result.end_km }} km · {{ row.result.observed_at }} UTC · Evidence #{{ row.evidence_id }}</p><p>{{ row.result.evidence_relevance }} · Limitations: {{ row.result.limitations }}</p>{% endif %}
+    </details>
+    {% else %}<p>No observation decisions recorded.</p>{% endfor %}
+</section>
+{% endblock %}

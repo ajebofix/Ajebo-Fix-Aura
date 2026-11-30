@@ -60,7 +60,7 @@ def exit_readiness(*, evidence, review, now, candidate_status, has_service, has_
         None if approved and candidate_status == "healthy" else "Arrange a professional overall health review after outstanding evidence is addressed.")
     protocols = [{k: p[k] for k in ("state", "started_at", "review_due_at", "review_due",
                                     "minimum_km", "minimum_hours", "verified_at")}
-                 for p in evidence["protocols"]]
+                 for p in evidence["protocols"] if p["client_visible"]]
     return {"requirements": items, "protocols": protocols,
             "ready_for_health_review": candidate_status == "healthy",
             "stable_supported": approved and candidate_status == "healthy",

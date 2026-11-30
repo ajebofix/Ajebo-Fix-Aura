@@ -209,6 +209,57 @@ def main() -> None:
             ))
 
         db.session.commit()
+        demo_id = demo.id
+
+        # Exercise authenticated requests against actual staging PostgreSQL.
+        # Passwords remain inside the isolated Railway runtime; no raw HTML,
+        # tokens, credentials or source records are emitted into logs.
+        base_url = "https://aura-signature-staging-staging.up.railway.app"
+        owner_path = f"/cars/{demo_id}"
+        conflict_path = f"/health/advisor/cars/{demo_id}/evidence-conflicts"
+        observation_path = f"/health/advisor/cars/{demo_id}/observation"
+
+        def request_as(role, url):
+            browser = app.test_client()
+            with app.app_context():
+                browser.get("/auth/login", base_url=base_url)
+                with browser.session_transaction() as session:
+                    csrf = session.get("_csrf_token")
+                if not csrf:
+                    raise RuntimeError(f"F05/F08 staging smoke: {role} login CSRF unavailable")
+                login = browser.post("/auth/login", base_url=base_url, data={
+                    "email": users[role].email,
+                    "password": os.environ[f"STAGING_{role.upper()}_PASSWORD"],
+                    "csrf_token": csrf,
+                })
+                if login.status_code not in (302, 303):
+                    raise RuntimeError(f"F05/F08 staging smoke: {role} login failed ({login.status_code})")
+                with browser.session_transaction() as session:
+                    if session.get("_user_id") != str(users[role].id):
+                        raise RuntimeError(f"F05/F08 staging smoke: {role} session not authenticated")
+            with app.app_context():
+                return browser.get(url, base_url=base_url)
+
+        def require(response, status, *markers):
+            if response.status_code != status:
+                raise RuntimeError(f"F05/F08 staging smoke: expected {status}, got {response.status_code}")
+            if any(marker not in response.data for marker in markers):
+                raise RuntimeError("F05/F08 staging smoke: expected UI contract marker missing")
+
+        require(request_as("owner", owner_path), 200, b"Observation exit requirements", b"Under Observation", b"Conflicting evidence")
+        health_response = request_as("owner", owner_path + "/health")
+        require(health_response, 200)
+        health_data = health_response.get_json()
+        if health_data["health_status"] != "attention" or not health_data["evidence_reconciliation_required"] or health_data["observation_readiness"]["stable_supported"]:
+            raise RuntimeError("F05/F08 staging smoke: health API gate mismatch")
+        require(request_as("admin", f"/admin/cars/{demo_id}"), 200, b"Observation management", b"Evidence reconciliation workspace")
+        require(request_as("admin", conflict_path), 200, b"Decision history", b"Flag a material discrepancy")
+        require(request_as("admin", observation_path), 200, b"Observation decision history", b"Define or revise monitoring protocol")
+        require(request_as("owner", conflict_path), 403)
+        require(request_as("owner", observation_path), 403)
+        require(request_as("driver", conflict_path), 403)
+        require(request_as("driver", observation_path), 403)
+        print("F05/F08 authenticated staging smoke PASS: owner HTML and health API, admin vehicle and both workspaces, owner/driver denied professional routes.")
         print(
             "Synthetic Aura staging fixtures verified: "
             "4 role-specific accounts, 3 fictitious vehicles including F05; "

@@ -432,6 +432,9 @@
         {{ health.label or health.health_status }}
     </span>
 
+    <p class="muted">Professional assessment finalized: {{ health.last_assessed_at[:10] if health.last_assessed_at else "Not recorded" }}</p>
+    <p class="muted">Assessment source: {{ health.assessment_source or "Available records only" }}</p>
+
     {% if escalation %}
     <p style="margin-top:12px;">
         <span class="badge">
@@ -459,8 +462,7 @@
     <p>{{ health.next_action }}</p>
 
     <p class="muted">
-        Informational and non-diagnostic.
-        Based on monitoring and professional review.
+        Based on available records, not live vehicle diagnostics or a mechanical diagnosis.
     </p>
 
 

@@ -11,7 +11,7 @@ def map_health_to_ui(health):
             "ui_color": "green",
             "ui_label": "Stable",
             "reassurance_copy": (
-                "No action needed right now. " "Your vehicle is in good standing."
+                "Stable based on available records, not a live assessment."
             ),
         }
 
@@ -20,8 +20,7 @@ def map_health_to_ui(health):
             "ui_color": "amber",
             "ui_label": "Under Observation",
             "reassurance_copy": (
-                "Your vehicle is being monitored by Ajebo Fix. "
-                "We’ll alert you if anything changes."
+                "Available records warrant observation or professional review."
             ),
         }
 
@@ -29,6 +28,6 @@ def map_health_to_ui(health):
         "ui_color": "red",
         "ui_label": "Needs Attention",
         "reassurance_copy": (
-            "Your vehicle requires attention. " "An advisor is reviewing the situation."
+            "Professional attention is recommended based on available records."
         ),
     }

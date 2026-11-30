@@ -136,7 +136,7 @@ def aura_home():
             get_next_action(raw_health)
             health_status = raw_health.get("health_status")
             health_label = raw_health.get("label")
-            last_assessed_at = raw_health.get("generated_at")
+            last_assessed_at = raw_health.get("last_assessed_at")
         else:
             health_status = "attention"
             health_label = "Awaiting owner record"
@@ -147,7 +147,7 @@ def aura_home():
             reassurance = "You are assigned to this vehicle for operational reporting."
         else:
             view_url = url_for("cars.car_detail", car_id=car.id)
-            reassurance = "Your vehicle is under professional monitoring."
+            reassurance = "Health status reflects available vehicle records."
 
         vehicles.append(
             {

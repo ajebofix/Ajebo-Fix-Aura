@@ -24,7 +24,10 @@ PURE LOGIC ONLY:
 from datetime import datetime
 from typing import Dict, List, Optional
 
-from models import VehicleEvent, Car, CarOwnership, CarFault
+from models import (
+    VehicleEvent, Car, CarOwnership, CarFault, Consultation, VehicleAssessment,
+)
+from services.health_evidence import apply_reassurance_guard
 
 
 # =====================================================
@@ -221,7 +224,38 @@ def calculate_vehicle_health(car: Car, ownership: CarOwnership) -> Dict:
         label = "Stable"
         next_step = next_step or "Continue routine monitoring."
 
+    assessment = (
+        VehicleAssessment.query.join(Consultation)
+        .filter(
+            VehicleAssessment.car_id == car.id,
+            Consultation.car_id == car.id,
+            Consultation.ownership_id == ownership.id,
+            VehicleAssessment.status == "finalized",
+            VehicleAssessment.is_finalized.is_(True),
+            VehicleAssessment.finalized_at.isnot(None),
+            VehicleAssessment.finalized_by.isnot(None),
+        )
+        .order_by(VehicleAssessment.finalized_at.desc(), VehicleAssessment.id.desc())
+        .first()
+    )
+    active_concerns = CarFault.query.filter(
+        CarFault.car_id == car.id,
+        CarFault.status != "resolved",
+    ).count()
+    status, evidence_reason = apply_reassurance_guard(
+        status, has_finalized_assessment=assessment is not None,
+        has_open_concerns=bool(active_concerns),
+    )
+    if evidence_reason:
+        observations.append(evidence_reason)
+        label = "Under Observation"
+        next_step = "Professional follow-up assessment recommended."
+
     return {
+        "last_assessed_at": (
+            assessment.finalized_at.isoformat() if assessment else None
+        ),
+        "assessment_source": "Finalized professional assessment" if assessment else None,
         "health_score": score,
         "health_status": status,
         "label": label,
@@ -292,12 +326,12 @@ def generate_rina_insight(car: Car, ownership: CarOwnership) -> str:
     health = calculate_vehicle_health(car, ownership)
 
     if health["health_status"] == "healthy":
-        return "Your vehicle is currently stable. No urgent issues are detected."
+        return "Available records indicate a Stable status. This is not a live vehicle reading or diagnosis."
 
     if health["health_status"] == "attention":
         return (
             "Your vehicle is under observation. "
-            "A few areas are being monitored to prevent future issues."
+            "Professional review may be needed to establish or update its recorded condition."
         )
 
     return (

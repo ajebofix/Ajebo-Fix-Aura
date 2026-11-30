@@ -37,14 +37,14 @@ def interpret_health(health: Dict) -> Dict:
     # -------------------------------------------------
     if status == "healthy":
         overview = (
-            "Your vehicle is currently operating within a healthy range. "
-            "No urgent concerns have been detected."
+            "Available records indicate a Stable status. "
+            "This does not establish the vehicle’s current mechanical condition."
         )
 
     elif status == "attention":
         overview = (
-            "Your vehicle is generally stable. "
-            "A few areas are being monitored to help prevent future issues."
+            "Available records warrant observation. "
+            "Professional review may be required to establish the vehicle’s condition."
         )
 
     elif status == "critical":
@@ -55,8 +55,8 @@ def interpret_health(health: Dict) -> Dict:
 
     else:
         overview = (
-            "Your vehicle is under active monitoring. "
-            "Additional information will improve clarity over time."
+            "Available records do not establish a health status. "
+            "Additional information is required."
         )
 
     # -------------------------------------------------

@@ -54,3 +54,29 @@ def test_completed_repair_needs_action_specific_subsequent_outcome():
     outcome.observed_at = NOW + timedelta(hours=1)
     outcome.provenance_kind = "insufficient_evidence"
     assert not verified_action_outcome(action, [outcome])
+
+
+def test_real_vehicle_without_assessment_remains_under_observation(app):
+    from extensions import db
+    from models import Car, CarOwnership, User
+    from services.vehicle_intelligence import calculate_vehicle_health
+
+    owner = User(name="Synthetic Health Owner", email="health-test@example.com",
+                 phone_number="08000009991", role="user", is_active=True)
+    owner.set_password("SyntheticPassword123")
+    db.session.add(owner)
+    db.session.flush()
+    car = Car(brand="Mercedes-Benz", model="GLE 450", year=2021,
+              vin="AURAHEALTH0000001", current_mileage=28000)
+    db.session.add(car)
+    db.session.flush()
+    ownership = CarOwnership(car_id=car.id, user_id=owner.id, is_active=True,
+                             plate_number="HEALTH-QA-1", mileage_at_transfer=28000)
+    db.session.add(ownership)
+    db.session.commit()
+    health = calculate_vehicle_health(car, ownership)
+    assert health["health_status"] == "attention"
+    assert health["last_assessed_at"] is None
+    assert health["status_since"] is None
+    assert health["evidence_freshness"] == "unknown"
+    assert "No finalized professional assessment is recorded." in health["risk_reasons"]

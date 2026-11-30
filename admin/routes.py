@@ -290,7 +290,7 @@ def admin_review_vehicle_health(car_id):
     evidence["new_status"] = requested
     reviewed_at = datetime.utcnow()
     evidence["status_since"] = (
-        previous["status_since"] if previous["health_status"] == requested
+        previous["status_since"] if previous["health_status"] == requested and previous["status_since"]
         else reviewed_at.isoformat()
     )
     db.session.add(VehicleHealthSnapshot(

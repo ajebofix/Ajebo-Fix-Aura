@@ -214,7 +214,7 @@ def calculate_vehicle_health(
 
     score = max(score, 0)
 
-    if critical_flag or score < 50:
+    if critical_flag:
         status = "critical"
         label = "Critical Review Required"
         next_step = next_step or "Immediate professional review recommended."

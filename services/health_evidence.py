@@ -119,7 +119,7 @@ def collect_health_evidence(car, ownership, assessment):
         and (row.event_type == "assessment.finalized" or (row.event_type == "evidence.reviewed" and row.new_state == "accepted"))
         and row.occurred_at is not None
     )
-    latest = max(dates, key=lambda item: utc_naive(item[0])) if dates else None
+    latest = max(dates, key=lambda item: (utc_naive(item[0]), item[1] is not None)) if dates else None
     return {
         "token": hashlib.sha256(json.dumps(refs, sort_keys=True).encode()).hexdigest(),
         "refs": refs,

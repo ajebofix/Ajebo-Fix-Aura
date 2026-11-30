@@ -115,16 +115,24 @@ def test_authenticated_health_review_and_history(app):
     payload = {"health_status": "healthy", "reason": "Synthetic private review rationale",
                "review_due_at": due}
 
+    def get(browser, url):
+        # The app fixture holds a parent app context; isolate request-local
+        # Flask-Login caches between independent simulated browsers.
+        with app.app_context():
+            return browser.get(url)
+
     def browser_for(account):
         browser = app.test_client()
-        browser.get("/auth/login")
+        get(browser, "/auth/login")
         with browser.session_transaction() as session:
             csrf = session["_csrf_token"]
-        response = browser.post("/auth/login", data={"email": account.email,
-            "password": "SyntheticPassword123", "csrf_token": csrf})
+        with app.app_context():
+            response = browser.post("/auth/login", data={"email": account.email,
+                "password": "SyntheticPassword123", "csrf_token": csrf})
         assert response.status_code in {302, 303}
-        # Login rotates the signed session; obtain its new CSRF token.
-        browser.get("/auth/login")
+        get(browser, "/auth/login")
+        with browser.session_transaction() as session:
+            assert session.get("_user_id") == str(account.id)
         return browser
 
     owner_browser = browser_for(owner)
@@ -134,13 +142,15 @@ def test_authenticated_health_review_and_history(app):
     def submit(browser):
         with browser.session_transaction() as session:
             csrf = session["_csrf_token"]
-        return browser.post(path, data={**payload, "csrf_token": csrf})
+        with app.app_context():
+            return browser.post(path, data={**payload, "csrf_token": csrf})
 
     assert submit(owner_browser).status_code == 403
     assert submit(outsider_browser).status_code == 403
-    assert owner_browser.get(advisor_history).status_code == 403
-    assert outsider_browser.get(history_path).status_code == 404
+    assert get(owner_browser, advisor_history).status_code == 403
+    assert get(outsider_browser, history_path).status_code == 404
     assert submit(advisor_browser).status_code in {302, 303}
+    db.session.expire_all()
     assert VehicleHealthSnapshot.query.count() == 0
 
     consultation = Consultation(car_id=car_id, ownership_id=ownership.id,
@@ -155,19 +165,20 @@ def test_authenticated_health_review_and_history(app):
     db.session.commit()
     assert calculate_vehicle_health(car, ownership)["health_status"] == "attention"
     assert submit(advisor_browser).status_code in {302, 303}
+    db.session.expire_all()
     record = VehicleHealthSnapshot.query.filter_by(triggered_by="advisor_health_review").one()
     assert record.reviewed_by_user_id == advisor.id
     assert record.evidence_context["previous_status"] == "attention"
     assert record.evidence_context["new_status"] == "healthy"
     assert calculate_vehicle_health(car, ownership)["health_status"] == "healthy"
-    client_history = owner_browser.get(history_path)
+    client_history = get(owner_browser, history_path)
     assert client_history.status_code == 200
     assert "Synthetic private review rationale" not in client_history.get_data(as_text=True)
     assert "evidence_context" not in client_history.get_data(as_text=True)
-    professional_history = advisor_browser.get(advisor_history)
+    professional_history = get(advisor_browser, advisor_history)
     assert professional_history.status_code == 200
     assert professional_history.json["records"][0]["review_reason"] == payload["reason"]
-    assert owner_browser.get(f"/cars/{car_id}/health").json["health_status"] == "healthy"
-    assert outsider_browser.get(f"/cars/{car_id}/health").status_code == 404
-    assert owner_browser.get(f"/cars/{car_id}").status_code == 200
-    assert advisor_browser.get(f"/admin/cars/{car_id}").status_code == 200
+    assert get(owner_browser, f"/cars/{car_id}/health").json["health_status"] == "healthy"
+    assert get(outsider_browser, f"/cars/{car_id}/health").status_code == 404
+    assert get(owner_browser, f"/cars/{car_id}").status_code == 200
+    assert get(advisor_browser, f"/admin/cars/{car_id}").status_code == 200

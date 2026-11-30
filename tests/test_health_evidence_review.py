@@ -80,3 +80,92 @@ def test_real_vehicle_without_assessment_remains_under_observation(app):
     assert health["status_since"] is None
     assert health["evidence_freshness"] == "unknown"
     assert "No finalized professional assessment is recorded." in health["risk_reasons"]
+
+
+def test_authenticated_health_review_and_history(app):
+    from extensions import db
+    from models import Car, CarOwnership, Consultation, User, VehicleAssessment, VehicleHealthSnapshot
+    from services.vehicle_intelligence import calculate_vehicle_health
+
+    def user(role, suffix):
+        row = User(name=f"Synthetic {role}", email=f"health-review-{suffix}@example.com",
+                   phone_number=f"0800000888{suffix}", role=role, is_active=True,
+                   email_verified_at=datetime.utcnow())
+        row.set_password("SyntheticPassword123")
+        db.session.add(row)
+        db.session.flush()
+        return row
+
+    owner = user("user", 1)
+    advisor = user("admin", 2)
+    outsider = user("user", 3)
+    car = Car(brand="Mercedes-Benz", model="GLE 450", year=2021,
+              vin="AURAHEALTH0000002", current_mileage=28000)
+    db.session.add(car)
+    db.session.flush()
+    ownership = CarOwnership(car_id=car.id, user_id=owner.id, is_active=True,
+                             plate_number="HEALTH-QA-2", mileage_at_transfer=28000)
+    db.session.add(ownership)
+    db.session.commit()
+    car_id = car.id
+    path = f"/admin/cars/{car_id}/health/review"
+    history_path = f"/health/cars/{car_id}/health/records"
+    advisor_history = f"/health/advisor/cars/{car_id}/health/records"
+    due = (datetime.utcnow() + timedelta(days=2)).date().isoformat()
+    payload = {"health_status": "healthy", "reason": "Synthetic private review rationale",
+               "review_due_at": due}
+
+    def browser_for(account):
+        browser = app.test_client()
+        browser.get("/auth/login")
+        with browser.session_transaction() as session:
+            csrf = session["_csrf_token"]
+        response = browser.post("/auth/login", data={"email": account.email,
+            "password": "SyntheticPassword123", "csrf_token": csrf})
+        assert response.status_code in {302, 303}
+        return browser
+
+    owner_browser = browser_for(owner)
+    advisor_browser = browser_for(advisor)
+    outsider_browser = browser_for(outsider)
+
+    def submit(browser):
+        with browser.session_transaction() as session:
+            csrf = session["_csrf_token"]
+        return browser.post(path, data={**payload, "csrf_token": csrf})
+
+    assert submit(owner_browser).status_code == 403
+    assert submit(outsider_browser).status_code == 403
+    assert owner_browser.get(advisor_history).status_code == 403
+    assert outsider_browser.get(history_path).status_code == 404
+    assert submit(advisor_browser).status_code in {302, 303}
+    assert VehicleHealthSnapshot.query.count() == 0
+
+    consultation = Consultation(car_id=car_id, ownership_id=ownership.id,
+        advisor_id=advisor.id, client_id=owner.id, status="completed", scheduled_for=NOW)
+    db.session.add(consultation)
+    db.session.flush()
+    db.session.add(VehicleAssessment(car_id=car_id, consultation_id=consultation.id,
+        advisor_id=advisor.id, finalized_by=advisor.id, status="finalized",
+        is_finalized=True, finalized_at=NOW, vin=car.vin, mileage_at_assessment=28000,
+        engine_status="healthy", transmission_status="healthy",
+        suspension_status="healthy", electrical_status="healthy", cooling_status="healthy"))
+    db.session.commit()
+    assert calculate_vehicle_health(car, ownership)["health_status"] == "attention"
+    assert submit(advisor_browser).status_code in {302, 303}
+    record = VehicleHealthSnapshot.query.filter_by(triggered_by="advisor_health_review").one()
+    assert record.reviewed_by_user_id == advisor.id
+    assert record.evidence_context["previous_status"] == "attention"
+    assert record.evidence_context["new_status"] == "healthy"
+    assert calculate_vehicle_health(car, ownership)["health_status"] == "healthy"
+    client_history = owner_browser.get(history_path)
+    assert client_history.status_code == 200
+    assert "Synthetic private review rationale" not in client_history.get_data(as_text=True)
+    assert "evidence_context" not in client_history.get_data(as_text=True)
+    professional_history = advisor_browser.get(advisor_history)
+    assert professional_history.status_code == 200
+    assert professional_history.json["records"][0]["review_reason"] == payload["reason"]
+    assert owner_browser.get(f"/cars/{car_id}/health").json["health_status"] == "healthy"
+    assert outsider_browser.get(f"/cars/{car_id}/health").status_code == 404
+    assert owner_browser.get(f"/cars/{car_id}").status_code == 200
+    assert advisor_browser.get(f"/admin/cars/{car_id}").status_code == 200

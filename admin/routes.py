@@ -571,7 +571,8 @@ def admin_view_vehicle(car_id):
             health = calculate_vehicle_health(car, ownership)
         else:
             health = {
-                "health_status": "critical",
+                "health_status": "unknown",
+                "label": "Assessment unavailable",
                 "risk_reasons": ["Vehicle not under active care"],
                 "next_action": "Assign to Ajebo Fix advisor",
             }

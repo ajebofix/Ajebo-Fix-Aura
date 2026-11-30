@@ -104,6 +104,13 @@ def collect_health_evidence(car, ownership, assessment):
         blockers.append("No finalized professional assessment is recorded.")
     elif any(value != "healthy" for value in systems) or any(urgency == "monitoring" for _, urgency in risks):
         blockers.append("The finalized assessment contains findings requiring review.")
+    if assessment and any(
+        row.event_type == "assessment.corrected"
+        and utc_naive(row.occurred_at) is not None
+        and utc_naive(row.occurred_at) >= utc_naive(assessment.finalized_at)
+        for row in events
+    ):
+        blockers.append("Assessment corrections require a reconciled professional assessment.")
     if any(row.status != "resolved" for row in concerns):
         blockers.append("Reported concerns remain unresolved.")
     if any(row.status == "completed" and not verified_action_outcome(row, outcomes) for row in actions):

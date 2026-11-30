@@ -259,6 +259,7 @@ def calculate_vehicle_health(
     elif status == "healthy" and evidence["blockers"]:
         status = "attention"
     observations.extend(evidence["blockers"])
+    candidate_status = status
     if not for_review:
         status, review_reason = apply_review_gate(status, review, evidence["token"], now)
         if review_reason:
@@ -287,7 +288,14 @@ def calculate_vehicle_health(
         .order_by(VehicleHealthSnapshot.created_at.desc(), VehicleHealthSnapshot.id.desc())
         .first()
     )
+    from services.observation_readiness import exit_readiness
+    readiness = exit_readiness(evidence=evidence, review=review, now=now,
+                               candidate_status=candidate_status, has_service=bool(services),
+                               has_mileage=bool(current_mileage))
+    if status == "attention" and readiness["next_action"]:
+        next_step = readiness["next_action"]
     result = {
+        "observation_readiness": readiness,
         "evidence_reconciliation_required": bool(evidence["conflicts"]["open_count"]),
         "evidence_conflict_cases": evidence["conflicts"]["client_cases"],
         "last_documented_status_at": latest_documented_status(latest_snapshot, status, now),

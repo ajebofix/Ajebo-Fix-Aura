@@ -219,3 +219,69 @@
     transition: none !important;
   }
 }
+
+
+/* Evidence-aware overview: isolated visual component; no global control changes. */
+.aura-evidence-health {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    padding: clamp(18px, 3vw, 28px);
+    border-radius: 20px;
+    background: #132530;
+    color: #f5f8fa;
+    border: 1px solid #344b5a;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+    text-align: left;
+}
+.aura-evidence-health .aura-evidence-health-kicker,
+.aura-evidence-health h3 {
+    font-size: .78rem;
+    text-transform: uppercase;
+    letter-spacing: .035em;
+    font-weight: 500;
+    color: #b1c7d5;
+    margin: 0 0 8px;
+}
+.aura-evidence-health .aura-evidence-health-status {
+    display: block;
+    color: #f0ce85;
+    font-size: clamp(1.4rem, 2.4vw, 2rem);
+    font-weight: 650;
+    line-height: 1.2;
+    margin: 0 0 20px;
+}
+.aura-evidence-health .aura-evidence-health-status[data-state="healthy"] { color: #a8dfc0; }
+.aura-evidence-health .aura-evidence-health-status[data-state="critical"] { color: #ffb9b4; }
+.aura-evidence-health .aura-evidence-health-status[data-state="unknown"] { color: #d1dce4; }
+.aura-evidence-health .aura-evidence-health-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 18px;
+    border-block: 1px solid #405664;
+    padding: 20px 0;
+    margin: 0 0 20px;
+}
+.aura-evidence-health dt { font-size: .85rem; color: #b1c7d5; }
+.aura-evidence-health dd { margin: 3px 0 0; color: #f5f8fa; font-weight: 600; font-size: 1rem; }
+.aura-evidence-health .aura-evidence-health-action { margin-top: 18px; }
+.aura-evidence-health p:not(.aura-evidence-health-kicker) { color: #f5f8fa; margin: 0; }
+.aura-evidence-health ul { margin: 0; padding-inline-start: 1.15em; color: #f5f8fa; }
+.aura-evidence-health .aura-evidence-health-link {
+    display: block;
+    text-align: center;
+    padding: 12px;
+    margin: 20px 0 14px;
+    border: 1px solid #526b7b;
+    border-radius: 10px;
+    color: #d3e5ef;
+    text-decoration: none;
+    font-weight: 600;
+}
+.aura-evidence-health .aura-evidence-health-link:focus-visible { outline: 2px solid #f0ce85; outline-offset: 3px; }
+.aura-evidence-health p.aura-evidence-health-note { font-size: .8rem; color: #b1c7d5; }
+#record-supporting-evidence, #reviewed-evidence-record { scroll-margin-top: 90px; }
+@media (max-width: 360px) {
+    .aura-evidence-health .aura-evidence-health-grid { grid-template-columns: 1fr; }
+}

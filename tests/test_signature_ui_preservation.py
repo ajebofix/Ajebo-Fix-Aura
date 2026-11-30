@@ -217,3 +217,36 @@ def test_signed_in_owner_can_still_open_vehicle_record_and_original_actions(app,
         assert text in body
     assert f"/cars/{car_id}" in body
     assert f'data-page-car-id="{car_id}"' in body
+
+
+def test_evidence_health_card_is_rendered_for_owner(app, client):
+    from extensions import db
+    from test_authority_product_surfaces import _car, _own, _sign_in, _user
+
+    with app.app_context():
+        owner = _user(suffix=972)
+        car = _car(suffix=972)
+        _own(owner=owner, car=car, suffix=972)
+        db.session.commit()
+        car_id = car.id
+        _sign_in(client, owner)
+
+    for path in (f"/cars/{car_id}", "/dashboard"):
+        response = client.get(path)
+        assert response.status_code == 200
+        body = response.get_data(as_text=True)
+        for marker in (
+            'class="aura-evidence-health"',
+            "Under Observation",
+            "Status since",
+            "Assessment finalized",
+            "Latest reviewed evidence",
+            "Evidence freshness",
+            "Reason for status",
+            "Recommended next action",
+            "View supporting evidence",
+            "Not recorded",
+            "not live vehicle diagnostics",
+        ):
+            assert marker in body
+        assert "No finalized professional assessment is recorded." in body

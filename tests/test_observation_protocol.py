@@ -168,3 +168,38 @@ def test_observation_workspace_permissions_and_rendering(app):
                 assert response.status_code == 302
     db.session.expire_all()
     assert ObservationDecision.query.count() == 1
+
+
+def test_registered_owner_health_endpoints_share_conflict_and_observation_gates(app):
+    owner, advisor, outsider, car, ownership, concern = _fixture()
+    _assessment(car, ownership, advisor, datetime.utcnow() - timedelta(days=1), "critical")
+    _assessment(car, ownership, advisor, datetime.utcnow(), "healthy")
+    db.session.commit()
+    record_observation(car_id=car.id, concern_id=concern.id, actor_user_id=advisor.id,
+                       expected_version=0, state="planned", fields=_plan())
+    db.session.commit()
+    paths = (f"/cars/{car.id}/health", f"/intelligence/cars/{car.id}/health")
+    browser = app.test_client()
+    with app.app_context():
+        _sign_in(browser, owner)
+    results = []
+    for path in paths:
+        with app.app_context():
+            response = browser.get(path)
+        assert response.status_code == 200
+        data = response.get_json()
+        assert data["health_status"] == "attention"
+        assert data["evidence_reconciliation_required"]
+        assert data["evidence_conflict_cases"]
+        assert not data["observation_readiness"]["stable_supported"]
+        assert data["observation_readiness"]["protocols"][0]["state"] == "planned"
+        results.append(data)
+    for key in ("health_status", "evidence_reconciliation_required", "evidence_conflict_cases",
+                "observation_readiness"):
+        assert results[0][key] == results[1][key]
+    other = app.test_client()
+    with app.app_context():
+        _sign_in(other, outsider)
+    for path in paths:
+        with app.app_context():
+            assert other.get(path).status_code == 404

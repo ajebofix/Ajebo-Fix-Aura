@@ -308,3 +308,13 @@
     .aura-evidence-health .aura-evidence-health-grid { grid-template-columns: minmax(0, 1fr); }
 }
 #aura-vehicles.aura-dashboard-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+
+
+.aura-evidence-health-conflict {
+    border: 1px solid #8f784f;
+    border-radius: 10px;
+    padding: 12px;
+    margin: 0 0 18px;
+}
+.aura-evidence-health-conflict strong { color: #f0ce85; }
+.aura-evidence-health .aura-evidence-health-conflict p { margin-top: 6px; font-size: .9rem; }

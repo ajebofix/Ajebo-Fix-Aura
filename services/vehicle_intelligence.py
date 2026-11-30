@@ -269,8 +269,12 @@ def calculate_vehicle_health(
     elif status == "attention":
         label = "Under Observation"
         next_step = "Professional follow-up assessment recommended."
+    if evidence["conflicts"]["open_count"] and status == "attention":
+        next_step = "Professional verification and evidence reconciliation recommended."
     freshness = review_freshness(review.review_due_at if review else None, now)
     if review is not None and (review.evidence_context or {}).get("token") != evidence["token"]:
+        freshness = "review_required"
+    if evidence["conflicts"]["open_count"]:
         freshness = "review_required"
     status_since = None
     if (
@@ -284,6 +288,8 @@ def calculate_vehicle_health(
         .first()
     )
     result = {
+        "evidence_reconciliation_required": bool(evidence["conflicts"]["open_count"]),
+        "evidence_conflict_cases": evidence["conflicts"]["client_cases"],
         "last_documented_status_at": latest_documented_status(latest_snapshot, status, now),
         "latest_care_activity_at": evidence["latest_care_activity_at"],
         "latest_care_activity_source": evidence["latest_care_activity_source"],

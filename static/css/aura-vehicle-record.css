@@ -287,3 +287,24 @@
 }
 
 .aura-record-hero > .aura-record-summary { padding: 0; border: 0; background: transparent; }
+
+
+/* Use actual component width, not viewport width alone. */
+.aura-record-page { min-width: 0; width: 100%; container-type: inline-size; }
+.aura-record-page .aura-record-hero { grid-template-columns: minmax(0, 1fr); align-items: start; }
+.aura-record-page .aura-record-hero-primary { min-width: 0; }
+.aura-record-page .aura-record-hero h2 { overflow-wrap: break-word; word-break: normal; }
+.aura-record-page .aura-record-summary { max-width: none; }
+@container (min-width: 850px) {
+    .aura-record-page .aura-record-hero { grid-template-columns: minmax(260px, 1fr) minmax(440px, 1.35fr); }
+}
+.aura-evidence-health { container-type: inline-size; overflow-wrap: break-word; }
+.aura-evidence-health-grid > div { min-width: 0; }
+.aura-evidence-health-grid small { display: block; margin-top: 4px; font-size: .75rem; line-height: 1.4; color: #b1c7d5; }
+.aura-evidence-health .aura-evidence-health-more { margin-top: 10px; color: #c5d7e2; }
+.aura-evidence-health .aura-evidence-health-more summary { cursor: pointer; font-size: .85rem; }
+.aura-evidence-health .aura-evidence-health-more ul { margin-top: 8px; }
+@container (max-width: 320px) {
+    .aura-evidence-health .aura-evidence-health-grid { grid-template-columns: minmax(0, 1fr); }
+}
+#aura-vehicles.aura-dashboard-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }

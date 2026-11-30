@@ -31,6 +31,7 @@ from models import (
 from services.health_evidence import (
     apply_review_gate, collect_health_evidence, review_freshness,
 )
+from services.health_temporal import latest_documented_status
 
 
 # =====================================================
@@ -277,7 +278,17 @@ def calculate_vehicle_health(
         and (review.evidence_context or {}).get("token") == evidence["token"]
     ):
         status_since = (review.evidence_context or {}).get("status_since")
+    latest_snapshot = (
+        VehicleHealthSnapshot.query.filter_by(car_id=car.id, ownership_id=ownership.id)
+        .order_by(VehicleHealthSnapshot.created_at.desc(), VehicleHealthSnapshot.id.desc())
+        .first()
+    )
     result = {
+        "last_documented_status_at": latest_documented_status(latest_snapshot, status, now),
+        "latest_care_activity_at": evidence["latest_care_activity_at"],
+        "latest_care_activity_source": evidence["latest_care_activity_source"],
+        "latest_professional_care_at": evidence["latest_professional_care_at"],
+        "latest_professional_care_source": evidence["latest_professional_care_source"],
         "last_assessed_at": assessment.finalized_at.isoformat() if assessment else None,
         "assessment_source": "Finalized professional assessment" if assessment else None,
         "status_since": status_since,

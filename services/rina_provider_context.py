@@ -649,6 +649,12 @@ def _trusted_context_payload(
             "risk_reasons", "next_action",
         )
     }
+    if context.authority == "driver":
+        # Do not widen the driver evidence scope with vehicle-wide date details.
+        for key in ("latest_evidence_at", "latest_evidence_source", "latest_care_activity_at",
+                    "latest_care_activity_source", "latest_professional_care_at",
+                    "latest_professional_care_source", "last_documented_status_at"):
+            health_summary.pop(key, None)
     vehicle = {
         "display_name": context.vehicle.display_name,
         "current_mileage": context.vehicle.current_mileage,

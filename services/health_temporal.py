@@ -44,9 +44,7 @@ def project_care_dates(*, car, ownership, assessment, events, concerns, actions,
     activity, reviewed, professional = [], [], []
     visible = [e for e in events if e.car_id == car.id and e.ownership_id == ownership.id
                and not e.is_deleted and e.visibility == "client"]
-    concern_ids = {e.subject_id for e in visible if e.subject_type == "reported_concern"}
-    action_ids = {e.subject_id for e in visible if e.subject_type == "treatment_action"}
-    plan_ids = {e.subject_id for e in visible if e.subject_type == "treatment_plan"}
+    plan_ids = set()
     outcome_ids = {e.data.get("outcome_id") for e in visible
                    if e.event_type == "treatment.outcome_recorded" and isinstance(e.data, dict)
                    and isinstance(e.data.get("outcome_id"), int)}
@@ -93,7 +91,7 @@ def project_care_dates(*, car, ownership, assessment, events, concerns, actions,
     for concern in concerns:
         owner_report = (concern.reported_by == ownership.user_id and concern.reported_at
                         and _instant(concern.reported_at) >= _instant(ownership.start_date))
-        if concern.car_id != car.id or not (concern.id in concern_ids or owner_report):
+        if concern.car_id != car.id or not owner_report:
             continue
         activity.append((concern.reported_at, None, "Concern reported"))
         if concern.reviewed_by and concern.reviewed_at:
@@ -103,7 +101,7 @@ def project_care_dates(*, car, ownership, assessment, events, concerns, actions,
         if concern.resolved_by and concern.resolved_at:
             activity.append((concern.resolved_at, None, "Concern closure recorded"))
     safe_actions = {a.id for a in actions if a.car_id == car.id and a.visibility == "client"
-                    and (a.treatment_plan_id in plan_ids or a.id in action_ids)}
+                    and a.treatment_plan_id in plan_ids}
     for action in actions:
         if action.id not in safe_actions:
             continue

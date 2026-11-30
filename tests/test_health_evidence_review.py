@@ -192,3 +192,85 @@ def test_historical_snapshot_does_not_backdate_current_status():
     assert latest_documented_status(snapshot, "healthy", NOW) is None
     assert latest_documented_status(snapshot, "attention", NOW - timedelta(days=1)) is None
     assert latest_documented_status(None, "attention", NOW) is None
+
+
+def test_historical_dates_separate_care_from_reviewed_evidence(app):
+    from extensions import db
+    from models import Car, CarOwnership, Consultation, TreatmentPlan, User, VehicleEvent, VehicleHealthSnapshot
+    from services.vehicle_intelligence import calculate_vehicle_health
+    from treatment.models import TreatmentAction, TreatmentOutcome
+
+    now = datetime.utcnow()
+    old = now - timedelta(days=20)
+    earlier = now - timedelta(days=4)
+    later = now - timedelta(days=2)
+    owner = User(name="Synthetic Date Owner", email="health-dates@example.com",
+                 phone_number="08000009992", role="user", is_active=True)
+    owner.set_password("SyntheticPassword123")
+    advisor = User(name="Synthetic Date Advisor", email="health-dates-advisor@example.com",
+                   phone_number="08000009993", role="admin", is_active=True)
+    advisor.set_password("SyntheticPassword123")
+    db.session.add_all([owner, advisor])
+    db.session.flush()
+    car = Car(brand="Mercedes-Benz", model="GLK 350", year=2013,
+              vin="AURAHEALTH0000003", current_mileage=127000)
+    db.session.add(car)
+    db.session.flush()
+    prior = CarOwnership(car_id=car.id, user_id=owner.id, is_active=False,
+                         start_date=old-timedelta(days=10), end_date=old)
+    current = CarOwnership(car_id=car.id, user_id=owner.id, is_active=True,
+                           start_date=old, plate_number="HEALTH-DATE-3")
+    db.session.add_all([prior, current])
+    db.session.flush()
+    def service(ownership, when, visibility, fingerprint):
+        return VehicleEvent(car_id=car.id, ownership_id=ownership.id, event_type="service",
+                            title="Synthetic service", event_date=when.date(), visibility=visibility,
+                            fingerprint=fingerprint, created_by=advisor.id)
+    db.session.add_all([
+        service(current, earlier, None, "health-dates-legacy"),
+        service(prior, now-timedelta(hours=1), "client", "health-dates-prior"),
+        service(current, now-timedelta(hours=1), "advisor", "health-dates-private"),
+        VehicleHealthSnapshot(car_id=car.id, ownership_id=current.id, health_score=65,
+                              health_status="attention", triggered_by="system", created_at=earlier),
+    ])
+    db.session.commit()
+    health = calculate_vehicle_health(car, current)
+    assert health["latest_care_activity_at"] == earlier.date().isoformat()
+    assert health["latest_evidence_at"] is None
+    assert health["last_assessed_at"] is None
+    assert health["status_since"] is None
+    assert health["last_documented_status_at"] == earlier.isoformat()
+    consultation = Consultation(car_id=car.id, ownership_id=current.id, client_id=owner.id,
+                                advisor_id=advisor.id, status="completed", scheduled_for=earlier,
+                                completed_at=earlier)
+    db.session.add(consultation)
+    db.session.flush()
+    plan = TreatmentPlan(car_id=car.id, consultation_id=consultation.id, advisor_id=advisor.id,
+                         title="Synthetic repair")
+    db.session.add(plan)
+    db.session.flush()
+    action = TreatmentAction(car_id=car.id, treatment_plan_id=plan.id, created_by_user_id=advisor.id,
+                             creation_key="health-date-action", title="Synthetic repair", status="completed",
+                             completed_at=later, visibility="client")
+    db.session.add(action)
+    db.session.flush()
+    db.session.commit()
+    health = calculate_vehicle_health(car, current)
+    assert health["latest_care_activity_at"] == later.isoformat()
+    assert health["latest_care_activity_source"] == "Treatment completed"
+    assert health["latest_evidence_at"] is None
+    assert health["health_status"] == "attention"
+    assert "Post-repair outcome verification remains outstanding." in health["risk_reasons"]
+    observed = now - timedelta(days=1)
+    db.session.add(TreatmentOutcome(car_id=car.id, treatment_plan_id=plan.id,
+        treatment_action_id=action.id, recorded_by_user_id=advisor.id, recording_key="health-date-outcome",
+        progression_direction="resolved", summary="Synthetic outcome", visibility="client",
+        provenance_kind="professional_observation", provenance_data={"method": "synthetic"},
+        observed_at=observed, created_at=now))
+    db.session.commit()
+    health = calculate_vehicle_health(car, current)
+    assert health["latest_evidence_at"] == observed.isoformat()
+    assert health["latest_evidence_recorded_at"] == now.isoformat()
+    assert health["latest_professional_care_at"] == now.isoformat()
+    assert health["last_assessed_at"] is None
+    assert health["health_status"] == "attention"

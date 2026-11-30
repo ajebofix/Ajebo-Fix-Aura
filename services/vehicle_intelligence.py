@@ -22,7 +22,6 @@ PURE LOGIC ONLY:
 """
 
 from datetime import datetime
-from services.health_temporal import latest_documented_status
 from typing import Dict, List, Optional
 
 from models import (
@@ -32,6 +31,7 @@ from models import (
 from services.health_evidence import (
     apply_review_gate, collect_health_evidence, review_freshness,
 )
+from services.health_temporal import latest_documented_status
 
 
 # =====================================================

@@ -343,7 +343,9 @@ rel="stylesheet">
         <section class="content-area">
             {% block content %}{% endblock %}
             {% if evidence_record_surface is defined and evidence_record_surface %}
-                {% include 'partials/evidence_record.html' %}
+                <div id="reviewed-evidence-record">
+                    {% include 'partials/evidence_record.html' %}
+                </div>
             {% endif %}
         </section>
 

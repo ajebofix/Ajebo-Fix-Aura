@@ -131,6 +131,7 @@ def aura_home():
             else _owner_record_for_car(car.id)
         )
 
+        raw_health = {}
         if ownership is not None:
             raw_health = calculate_vehicle_health(car, ownership)
             get_next_action(raw_health)
@@ -156,6 +157,7 @@ def aura_home():
                 "health_status": health_status,
                 "health_label": health_label,
                 "last_assessed_at": last_assessed_at,
+                "health_overview": raw_health if mode == "owner" else {},
                 "advisor_name": "Ajebo Fix",
                 "reassurance": reassurance,
                 "is_active": car.id == active_vehicle_id,

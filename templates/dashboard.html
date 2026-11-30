@@ -19,6 +19,7 @@ Your vehicle is under professional care.
 {% endblock %}
 
 {% block content %}
+{% from "partials/health_overview.html" import health_overview %}
 
 {% if error %}
 <div class="flash error">
@@ -111,6 +112,9 @@ Your vehicle is under professional care.
 
         </div>
 
+        {% if v.authority == "owner" %}
+        {{ health_overview(v.health_overview, v.view_url ~ "#record-supporting-evidence") }}
+        {% else %}
         {% if v.last_assessed_at %}
         <div class="meta vehicle-date">
             Professional assessment finalized on
@@ -124,6 +128,7 @@ Your vehicle is under professional care.
             {{ v.reassurance }}
         </div>
 
+        {% endif %}
         <div class="actions vehicle-actions">
 
             {% if not v.is_active %}

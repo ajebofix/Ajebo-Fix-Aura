@@ -1,0 +1,32 @@
+{# Read-only presentation of the existing record-based health projection. #}
+{% macro recorded_date(value) -%}
+    {{ value[:10] if value else "Not recorded" }}
+{%- endmacro %}
+{% macro health_overview(health, evidence_href) %}
+<div class="aura-evidence-health" aria-label="Health Overview">
+    <p class="aura-evidence-health-kicker">Health Overview</p>
+    <strong class="aura-evidence-health-status" data-state="{{ health.health_status|default('unknown', true) }}">{{ health.label or "Not yet assessed" }}</strong>
+    <dl class="aura-evidence-health-grid">
+        <div><dt>Status since</dt><dd>{{ recorded_date(health.status_since) }}</dd></div>
+        <div><dt>Assessment finalized</dt><dd>{{ recorded_date(health.last_assessed_at) }}</dd></div>
+        <div><dt>Latest reviewed evidence</dt><dd>{{ recorded_date(health.latest_evidence_at) }}</dd></div>
+        <div><dt>Evidence freshness</dt><dd>{{ {"unknown": "Not established", "review_required": "Review required", "within_review_window": "Within review window"}.get(health.evidence_freshness, "Not established") }}</dd></div>
+    </dl>
+    <div class="aura-evidence-health-reason">
+        <h3>Reason for status</h3>
+        {% if health.risk_reasons %}
+        <ul>{% for reason in health.risk_reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+        {% elif health.health_status == "healthy" %}
+        <p>Recorded evidence and professional review support this status.</p>
+        {% else %}
+        <p>No specific reason has been recorded.</p>
+        {% endif %}
+    </div>
+    <div class="aura-evidence-health-action">
+        <h3>Recommended next action</h3>
+        <p>{{ health.next_action or "No next step is recorded yet." }}</p>
+    </div>
+    <a class="aura-evidence-health-link" href="{{ evidence_href }}">View supporting evidence</a>
+    <p class="aura-evidence-health-note">This status reflects available records, not live vehicle diagnostics or a mechanical diagnosis.</p>
+</div>
+{% endmacro %}

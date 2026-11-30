@@ -9,6 +9,7 @@
 {% block page_subtitle %}A private view of your vehicle's care and history.{% endblock %}
 
 {% block content %}
+{% from "partials/health_overview.html" import health_overview %}
 <div class="aura-record-page">
 {% set aura_health_state = health.health_status|default("unknown", true) %}
 
@@ -18,6 +19,7 @@
             Aura / {{ "Advisor vehicle record" if is_admin_view else "Private vehicle record" }}
         </p>
         <h2 id="aura-record-title">{{ car.rina_display_name }}</h2>
+        <p class="aura-record-hero-desc">Model year: {{ car.year or "—" }} · Recorded mileage: {% if car.current_mileage is not none %}{{ car.current_mileage }} km{% else %}Not yet recorded{% endif %}</p>
         <p class="aura-record-hero-desc">
             One place for your vehicle's identity, recorded health,
             care decisions and history.
@@ -29,31 +31,10 @@
                class="btn btn-ghost">A.J. Rina</a>
         </div>
     </div>
-    <div class="aura-record-summary" aria-label="Recorded vehicle overview">
-        <p class="aura-record-summary-label">Health overview</p>
-        <strong class="aura-record-state" data-state="{{ aura_health_state }}">
-            {{ health.label or health.health_status or "Not yet assessed" }}
-        </strong>
-        <div class="aura-record-summary-grid">
-            <div>
-                <span>Model year</span>
-                <strong>{{ car.year or "—" }}</strong>
-            </div>
-            <div>
-                <span>Recorded mileage</span>
-                <strong>
-                    {% if car.current_mileage is not none %}
-                        {{ car.current_mileage }} km
-                    {% else %}
-                        Not yet recorded
-                    {% endif %}
-                </strong>
-            </div>
-        </div>
-        <p class="aura-record-summary-note">
-            Based on Aura's available records, not a live vehicle reading or mechanical diagnosis.
-        </p>
+    <div class="aura-record-summary">
+        {{ health_overview(health, "#record-supporting-evidence") }}
     </div>
+
 </section>
 
 <section class="aura-record-next" aria-label="Recommended next step">
@@ -434,7 +415,7 @@
 
     <p class="muted">Professional assessment finalized: {{ health.last_assessed_at[:10] if health.last_assessed_at else "Not recorded" }}</p>
     <p class="muted">Assessment source: {{ health.assessment_source or "Available records only" }}</p>
-    <details open>
+    <details open id="record-supporting-evidence">
     <summary>Supporting evidence and review dates</summary>
     <dl class="meta">
         <dt>Status established</dt><dd>{{ health.status_since[:10] if health.status_since else "Not established in recorded history" }}</dd>
@@ -445,6 +426,12 @@
         <dt>Next recommended review</dt><dd>{{ health.next_review_at[:10] if health.next_review_at else "Not scheduled" }}</dd>
     </dl>
     <p class="muted">Dates describe recorded events, not live readings. Missing or outdated evidence does not establish deterioration.</p>
+    {% if evidence_record_surface is defined and evidence_record_surface and evidence_record_surface.mode == "reviewed_record" %}
+    <a class="btn btn-secondary" href="#reviewed-evidence-record">Open reviewed vehicle evidence</a>
+    <p class="muted">The reviewed evidence record is broader than this health assessment; individual supporting links may not yet be recorded.</p>
+    {% else %}
+    <p class="muted">A reviewed evidence list is not available in this view. Consult the recorded assessments and care history for further context.</p>
+    {% endif %}
     </details>
     {% if is_admin_view and ownership %}
     <details>

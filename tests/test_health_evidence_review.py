@@ -123,6 +123,8 @@ def test_authenticated_health_review_and_history(app):
         response = browser.post("/auth/login", data={"email": account.email,
             "password": "SyntheticPassword123", "csrf_token": csrf})
         assert response.status_code in {302, 303}
+        # Login rotates the signed session; obtain its new CSRF token.
+        browser.get("/auth/login")
         return browser
 
     owner_browser = browser_for(owner)

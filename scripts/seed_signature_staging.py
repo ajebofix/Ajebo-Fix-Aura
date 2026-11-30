@@ -219,26 +219,30 @@ def main() -> None:
         conflict_path = f"/health/advisor/cars/{demo_id}/evidence-conflicts"
         observation_path = f"/health/advisor/cars/{demo_id}/observation"
 
+        browsers = {}
+
         def request_as(role, url):
-            browser = app.test_client()
+            if role not in browsers:
+                browser = app.test_client()
+                with app.app_context():
+                    browser.get("/auth/login", base_url=base_url)
+                    with browser.session_transaction(base_url=base_url) as session:
+                        csrf = session.get("_csrf_token")
+                    if not csrf:
+                        raise RuntimeError(f"F05/F08 staging smoke: {role} login CSRF unavailable")
+                    login = browser.post("/auth/login", base_url=base_url, data={
+                        "email": users[role].email,
+                        "password": os.environ[f"STAGING_{role.upper()}_PASSWORD"],
+                        "csrf_token": csrf,
+                    })
+                    if login.status_code not in (302, 303):
+                        raise RuntimeError(f"F05/F08 staging smoke: {role} login failed ({login.status_code})")
+                    with browser.session_transaction(base_url=base_url) as session:
+                        if session.get("_user_id") != str(users[role].id):
+                            raise RuntimeError(f"F05/F08 staging smoke: {role} session not authenticated")
+                browsers[role] = browser
             with app.app_context():
-                browser.get("/auth/login", base_url=base_url)
-                with browser.session_transaction() as session:
-                    csrf = session.get("_csrf_token")
-                if not csrf:
-                    raise RuntimeError(f"F05/F08 staging smoke: {role} login CSRF unavailable")
-                login = browser.post("/auth/login", base_url=base_url, data={
-                    "email": users[role].email,
-                    "password": os.environ[f"STAGING_{role.upper()}_PASSWORD"],
-                    "csrf_token": csrf,
-                })
-                if login.status_code not in (302, 303):
-                    raise RuntimeError(f"F05/F08 staging smoke: {role} login failed ({login.status_code})")
-                with browser.session_transaction() as session:
-                    if session.get("_user_id") != str(users[role].id):
-                        raise RuntimeError(f"F05/F08 staging smoke: {role} session not authenticated")
-            with app.app_context():
-                return browser.get(url, base_url=base_url)
+                return browsers[role].get(url, base_url=base_url)
 
         def require(response, status, *markers):
             if response.status_code != status:

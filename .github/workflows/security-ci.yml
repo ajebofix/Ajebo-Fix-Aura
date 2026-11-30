@@ -162,7 +162,7 @@ jobs:
           PY
 
       - name: Test evidence-aware vehicle health policy
-        run: pytest -q --tb=short tests/test_health_evidence_guard.py tests/test_health_evidence_review.py
+        run: pytest -q --tb=short tests/test_health_evidence_guard.py tests/test_health_evidence_review.py tests/test_evidence_conflicts.py
 
       - name: Test assessment download authorization in release security suite
         run: pytest -q --tb=short tests/test_assessment_download_authorization.py

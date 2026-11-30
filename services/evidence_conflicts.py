@@ -3,7 +3,7 @@ from datetime import datetime
 import hashlib
 import json
 
-from evidence.models import VehicleEvidence
+from evidence.models import EvidenceLink, VehicleEvidence
 from extensions import db
 from health.conflict_models import EvidenceConflictDecision
 from models import Car, CarOwnership, Consultation, TreatmentPlan, VehicleAssessment, VehicleEvent
@@ -180,6 +180,28 @@ def _accepted_evidence(car_id, ownership_id, evidence_id):
     return evidence if event and event.new_state == "accepted" else None
 
 
+def _evidence_matches_case(evidence, case):
+    """Require governed subject linkage wherever the existing schema supports it.
+
+    Assessment systems lack a structured evidence-link subject; the explicit
+    professional relevance attestation binds those cases instead.
+    """
+    scope = case["scope"]
+    targets = set()
+    if scope.startswith("concern:"):
+        targets.add(("reported_concern", int(scope.split(":")[-1])))
+    if scope.startswith("work:") or scope.startswith("outcome:action:"):
+        targets.add(("treatment_action", int(scope.split(":")[-1])))
+    for source in case["sources"]:
+        if source["key"].startswith("outcome:"):
+            targets.add(("treatment_outcome", int(source["key"].split(":")[-1])))
+    if not targets:
+        return scope.startswith("system:")
+    links = EvidenceLink.query.filter_by(car_id=evidence.car_id, evidence_id=evidence.id).all()
+    return any((link.subject_type, link.subject_id) in targets
+               and link.relationship_type in {"supports", "documents"} for link in links)
+
+
 def conflict_projection(car, ownership, events=None):
     sources = collect_sources(car, ownership, events)
     candidates = detect_candidates(sources)
@@ -190,8 +212,10 @@ def conflict_projection(car, ownership, events=None):
         latest[row.case_key] = row
     for key, row in latest.items():
         effective = row.state
-        if effective == "reconciled" and not _accepted_evidence(car.id, ownership.id, row.supporting_evidence_id):
-            effective = "monitoring"
+        if effective == "reconciled":
+            support = _accepted_evidence(car.id, ownership.id, row.supporting_evidence_id)
+            if not support or not _evidence_matches_case(support, {"scope": row.scope, "sources": row.sources}):
+                effective = "monitoring"
         candidates[key] = dict(case_key=key, kind=row.kind, scope=row.scope, sources=row.sources,
                                state=effective, recorded_state=row.state, version=row.version,
                                reviewer_id=row.actor_user_id, reviewed_at=_iso(row.created_at))
@@ -212,6 +236,18 @@ def health_conflict_projection(car, ownership, events=None):
                                         for s in case["sources"]]})
     return {"open_count": len(active), "client_cases": visible[:12],
             "fingerprint": sorted((row["case_key"], row["version"], row["state"]) for row in cases)}
+
+
+def advisor_conflict_context(*, car, ownership, viewer_user_id):
+    """Minimized structured context; never forward raw professional rationale."""
+    if resolve_vehicle_authority(viewer_user_id, car.id) not in {"advisor", "administrator"}:
+        raise PermissionError("Advisor vehicle authority required.")
+    cases, _, _ = conflict_projection(car, ownership)
+    return [
+        {"reference": row["case_key"], "kind": row["kind"], "scope": row["scope"],
+         "state": row["state"], "sources": row["sources"]}
+        for row in cases if row["state"] != "reconciled"
+    ][:12]
 
 
 def record_decision(*, car_id, actor_user_id, case_key, expected_version, state, rationale,
@@ -253,6 +289,8 @@ def record_decision(*, car_id, actor_user_id, case_key, expected_version, state,
         raise ConflictError("Supporting evidence must be accepted, available and scoped to this ownership.")
     if state == "reconciled" and (resolution_kind not in RESOLUTIONS or evidence is None):
         raise ConflictError("Reconciliation requires accepted supporting evidence and a documented resolution category.")
+    if state == "reconciled" and not _evidence_matches_case(evidence, case):
+        raise ConflictError("Link accepted evidence to the affected concern, treatment action or outcome first.")
     evidence_relevance = (evidence_relevance or "").strip()
     if state == "reconciled":
         if not 12 <= len(evidence_relevance) <= 3000:

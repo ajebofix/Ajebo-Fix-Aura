@@ -650,6 +650,11 @@ def _trusted_context_payload(
             "risk_reasons", "next_action",
         )
     }
+    if context.authority in {"advisor", "administrator"} and car and ownership:
+        from services.evidence_conflicts import advisor_conflict_context
+        health_summary["evidence_conflict_cases"] = advisor_conflict_context(
+            car=car, ownership=ownership, viewer_user_id=context.user_id,
+        )
     if context.authority == "driver":
         # Do not widen the driver evidence scope with vehicle-wide date details.
         for key in ("latest_evidence_at", "latest_evidence_source", "latest_care_activity_at",

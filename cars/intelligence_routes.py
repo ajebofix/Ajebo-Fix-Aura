@@ -48,6 +48,12 @@ def get_car_health(car_id):
                 "health_label": health.get("label"),
                 "last_assessed_at": health.get("last_assessed_at"),
                 "assessment_source": health.get("assessment_source"),
+                "status_since": health.get("status_since"),
+                "last_reviewed_at": health.get("last_reviewed_at"),
+                "next_review_at": health.get("next_review_at"),
+                "latest_evidence_at": health.get("latest_evidence_at"),
+                "latest_evidence_recorded_at": health.get("latest_evidence_recorded_at"),
+                "evidence_freshness": health.get("evidence_freshness"),
                 "overview": (
                     "This overview reflects recorded activity and reported observations, "
                     "not live vehicle condition."

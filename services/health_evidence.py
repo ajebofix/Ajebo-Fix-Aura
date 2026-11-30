@@ -63,7 +63,7 @@ def apply_review_gate(status, review, token, now):
         return status, None
     if review is None or review.reviewed_by_user_id is None:
         return "attention", "Overall health review is awaiting advisor approval."
-    if (review.evidence_context or {}).get("token") != token:
+    if review.health_status != "healthy" or (review.evidence_context or {}).get("token") != token:
         return "attention", "Supporting records changed after the previous review."
     if review_freshness(review.review_due_at, now) != "within_review_window":
         return "attention", "The documented review window has expired or is unknown."

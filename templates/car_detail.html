@@ -434,6 +434,35 @@
 
     <p class="muted">Professional assessment finalized: {{ health.last_assessed_at[:10] if health.last_assessed_at else "Not recorded" }}</p>
     <p class="muted">Assessment source: {{ health.assessment_source or "Available records only" }}</p>
+    <dl class="meta">
+        <dt>Status established</dt><dd>{{ health.status_since[:10] if health.status_since else "Not established in recorded history" }}</dd>
+        <dt>Latest relevant reviewed evidence</dt><dd>{{ health.latest_evidence_at[:10] if health.latest_evidence_at else "Not recorded" }}</dd>
+        <dt>Evidence recorded in Aura</dt><dd>{{ health.latest_evidence_recorded_at[:10] if health.latest_evidence_recorded_at else "Not recorded" }}</dd>
+        <dt>Last health review</dt><dd>{{ health.last_reviewed_at[:10] if health.last_reviewed_at else "Not recorded" }}</dd>
+        <dt>Evidence freshness</dt><dd>{{ {"unknown": "Not established", "review_required": "Review required", "within_review_window": "Within documented review window"}.get(health.evidence_freshness, "Not established") }}</dd>
+        <dt>Next recommended review</dt><dd>{{ health.next_review_at[:10] if health.next_review_at else "Not scheduled" }}</dd>
+    </dl>
+    {% if is_admin_view and ownership %}
+    <details>
+        <summary>Record professional health review</summary>
+        <form method="post" action="{{ url_for('admin.admin_review_vehicle_health', car_id=car.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label>Approved status
+                <select name="health_status" required>
+                    <option value="attention">Under Observation</option>
+                    <option value="critical">Critical Review Required</option>
+                    <option value="healthy">Stable (requires supporting evidence)</option>
+                </select>
+            </label>
+            <label>Reason and evidence-specific review requirement
+                <textarea name="reason" required maxlength="2000"></textarea>
+            </label>
+            <label>Next review date <input name="review_due_at" type="date" required></label>
+            <button type="submit" class="btn btn-primary">Record review</button>
+        </form>
+        <a href="{{ url_for('health_records.advisor_vehicle_health_records', car_id=car.id) }}">View recorded health review history</a>
+    </details>
+    {% endif %}
 
     {% if escalation %}
     <p style="margin-top:12px;">

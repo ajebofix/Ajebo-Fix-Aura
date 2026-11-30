@@ -29,6 +29,7 @@ from models import (
     ConversationRecord,
     TreatmentPlan,
     VehicleHealthAlert,
+    VehicleHealthSnapshot,
     AdvisorNote,
     VehicleDTC,
 )
@@ -75,7 +76,7 @@ from sqlalchemy import (
 from services.alert_service import AlertService
 from services.alert_history import AlertHistoryService, alert_time
 from services.client_onboarding import ClientOnboardingService
-from security.access import require_vehicle_access
+from security.access import require_vehicle_access, resolve_vehicle_authority
 from historical_ingestion.episode_status import historical_episode_status_views
 from historical_ingestion.service import historical_source_summaries
 import uuid
@@ -257,6 +258,48 @@ def admin_clients():
 # =====================================================
 
 
+@admin_bp.route("/cars/<int:car_id>/health/review", methods=["POST"])
+@login_required
+@advisor_required
+def admin_review_vehicle_health(car_id):
+    """Append a professional review; never authorize an unsupported upgrade."""
+    if resolve_vehicle_authority(current_user.id, car_id) not in {"advisor", "administrator"}:
+        abort(403)
+    car = Car.query.filter_by(id=car_id).with_for_update().first_or_404()
+    ownership = CarOwnership.query.filter_by(car_id=car.id, is_active=True).first_or_404()
+    reason = (request.form.get("reason") or "").strip()
+    try:
+        due = datetime.strptime(request.form.get("review_due_at") or "", "%Y-%m-%d")
+    except ValueError:
+        flash("A documented next review date is required.", "error")
+        return redirect(url_for("admin.view_vehicle", car_id=car_id))
+    if not reason or len(reason) > 2000 or due <= datetime.utcnow():
+        flash("Enter a review rationale and a future review date.", "error")
+        return redirect(url_for("admin.view_vehicle", car_id=car_id))
+    candidate = calculate_vehicle_health(car, ownership, for_review=True)
+    requested = request.form.get("health_status")
+    rank = {"healthy": 0, "attention": 1, "critical": 2}
+    if requested not in rank:
+        abort(400)
+    if rank[requested] < rank[candidate["health_status"]]:
+        flash("The recorded evidence does not support that reassuring status.", "error")
+        return redirect(url_for("admin.view_vehicle", car_id=car_id))
+    previous = calculate_vehicle_health(car, ownership)
+    evidence = candidate["evidence_context"]
+    evidence["previous_status"] = previous["health_status"]
+    evidence["new_status"] = requested
+    db.session.add(VehicleHealthSnapshot(
+        car_id=car.id, ownership_id=ownership.id,
+        health_score=candidate["health_score"], health_status=requested,
+        reasons=candidate["risk_reasons"], triggered_by="advisor_health_review",
+        evidence_context=evidence, reviewed_by_user_id=current_user.id,
+        review_due_at=due, review_reason=reason,
+    ))
+    db.session.commit()
+    flash("Professional health review recorded.", "success")
+    return redirect(url_for("admin.view_vehicle", car_id=car_id))
+
+
 @admin_bp.route("/fleet/health", methods=["GET"])
 @login_required
 @advisor_required
@@ -302,19 +345,14 @@ def admin_fleet_health():
             )
         else:
             health = {
-                "health_status": "critical",
+                "health_status": "unknown",
                 "risk_reasons": ["No active care assignment"],
                 "next_action": "Assign vehicle to Ajebo Fix advisor",
             }
 
-        if priority["band"] == "critical":
-            bucket = "red"
+            priority = {"band": "moderate", "score": 0, "reasons": []}
 
-        elif priority["band"] in ("high", "moderate"):
-            bucket = "amber"
-
-        else:
-            bucket = "green"
+        bucket = STATUS_BUCKET_MAP.get(health.get("health_status"), "amber")
 
         grouped[bucket].append(
             {
@@ -323,6 +361,8 @@ def admin_fleet_health():
                 "owner_name": owner_name,
                 "current_mileage": car.current_mileage,
                 "health_status": health.get("health_status"),
+                "last_assessed_at": health.get("last_assessed_at"),
+                "evidence_freshness": health.get("evidence_freshness", "unknown"),
                 "risk_reasons": health.get("risk_reasons", []),
                 "next_action": health.get("next_action"),
                 "active_concerns": active_concerns,

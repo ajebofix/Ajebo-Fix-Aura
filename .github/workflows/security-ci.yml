@@ -161,6 +161,12 @@ jobs:
           print("Production session and profile migration rehearsal passed through d42e7a1c9b50.")
           PY
 
+      - name: Test evidence-aware vehicle health policy
+        run: pytest -q --tb=short tests/test_health_evidence_guard.py tests/test_health_evidence_review.py
+
+      - name: Test assessment download authorization in release security suite
+        run: pytest -q --tb=short tests/test_assessment_download_authorization.py
+
       - name: Test security foundation
         run: pytest -q --tb=short tests/test_security_foundation.py
 

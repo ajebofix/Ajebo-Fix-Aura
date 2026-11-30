@@ -113,9 +113,11 @@ Your vehicle is under professional care.
 
         {% if v.last_assessed_at %}
         <div class="meta vehicle-date">
-            Last assessed on
+            Professional assessment finalized on
             {{ v.last_assessed_at[:10] }}
         </div>
+        {% else %}
+        <div class="meta vehicle-date">Professional assessment date unavailable</div>
         {% endif %}
 
         <div class="reassurance vehicle-note">

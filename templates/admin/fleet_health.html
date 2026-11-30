@@ -29,7 +29,7 @@ Clinical visibility across all vehicles currently under professional care.
     <div class="card stat-card">
         <div class="stat-label">Stable</div>
         <div class="stat-value">{{ summary.green }}</div>
-        <p class="muted">Healthy operating condition.</p>
+        <p class="muted">Professionally reviewed records support Stable.</p>
     </div>
 
     <div class="card stat-card">
@@ -75,6 +75,8 @@ Clinical visibility across all vehicles currently under professional care.
                 Client: {{ car.owner_name }}<br>
                 Mileage: {{ car.current_mileage }}<br>
                 Active Concerns: {{ car.active_concerns }}<br>
+                Assessment finalized: {{ car.last_assessed_at[:10] if car.last_assessed_at else 'Not recorded' }}<br>
+                Evidence review: {{ car.evidence_freshness|replace('_', ' ')|capitalize }}<br>
             </div>
 
             <div class="badge
@@ -169,6 +171,8 @@ Clinical visibility across all vehicles currently under professional care.
                 Client: {{ car.owner_name }}<br>
                 Mileage: {{ car.current_mileage }}<br>
                 Active Concerns: {{ car.active_concerns }}<br>
+                Assessment finalized: {{ car.last_assessed_at[:10] if car.last_assessed_at else 'Not recorded' }}<br>
+                Evidence review: {{ car.evidence_freshness|replace('_', ' ')|capitalize }}<br>
 
             <div class="badge
             {% if car.priority.band == 'critical' %}
@@ -257,6 +261,8 @@ Clinical visibility across all vehicles currently under professional care.
                 Client: {{ car.owner_name }}<br>
                 Mileage: {{ car.current_mileage }}<br>
                 Active Concerns: {{ car.active_concerns }}<br>
+                Assessment finalized: {{ car.last_assessed_at[:10] if car.last_assessed_at else 'Not recorded' }}<br>
+                Evidence review: {{ car.evidence_freshness|replace('_', ' ')|capitalize }}<br>
 
             <div class="badge
             {% if car.priority.band == 'critical' %}

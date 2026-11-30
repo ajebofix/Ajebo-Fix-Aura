@@ -1,7 +1,8 @@
 from flask import Blueprint, jsonify
 from flask_login import login_required, current_user
 
-from models import db, VehicleHealthSnapshot, CarOwnership
+from models import VehicleHealthSnapshot, CarOwnership
+from security.access import resolve_vehicle_authority
 
 # =====================================================
 # HEALTH RECORDS
@@ -87,7 +88,7 @@ def advisor_vehicle_health_records(car_id):
     Advisor-level access to full vehicle health record history.
     """
 
-    if not is_advisor(current_user):
+    if resolve_vehicle_authority(current_user.id, car_id) not in {"advisor", "administrator"}:
         return jsonify({"error": "Advisor access required"}), 403
 
     records = (
@@ -104,6 +105,11 @@ def advisor_vehicle_health_records(car_id):
                 "records": [
                     {
                         "stewardship_id": r.ownership_id,
+                        "snapshot_id": r.id,
+                        "reviewed_by_user_id": r.reviewed_by_user_id,
+                        "review_due_at": r.review_due_at.isoformat() if r.review_due_at else None,
+                        "review_reason": r.review_reason,
+                        "evidence_context": r.evidence_context,
                         "health_status_index": r.health_score,
                         "health_status": r.health_status,
                         "observations": r.reasons,

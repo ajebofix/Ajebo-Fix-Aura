@@ -24,7 +24,13 @@ PURE LOGIC ONLY:
 from datetime import datetime
 from typing import Dict, List, Optional
 
-from models import VehicleEvent, Car, CarOwnership, CarFault
+from models import (
+    VehicleEvent, Car, CarOwnership, CarFault, Consultation, VehicleAssessment,
+    VehicleHealthSnapshot,
+)
+from services.health_evidence import (
+    apply_review_gate, collect_health_evidence, review_freshness,
+)
 
 
 # =====================================================
@@ -87,7 +93,9 @@ def apply_reported_concern_penalty(car: Car, score: int) -> int:
 # =====================================================
 
 
-def calculate_vehicle_health(car: Car, ownership: CarOwnership) -> Dict:
+def calculate_vehicle_health(
+    car: Car, ownership: CarOwnership, *, for_review: bool = False
+) -> Dict:
     """
     Produces interpreted vehicle health.
     Output is calm, conservative, and non-diagnostic.
@@ -206,7 +214,7 @@ def calculate_vehicle_health(car: Car, ownership: CarOwnership) -> Dict:
 
     score = max(score, 0)
 
-    if critical_flag or score < 50:
+    if critical_flag:
         status = "critical"
         label = "Critical Review Required"
         next_step = next_step or "Immediate professional review recommended."
@@ -221,14 +229,74 @@ def calculate_vehicle_health(car: Car, ownership: CarOwnership) -> Dict:
         label = "Stable"
         next_step = next_step or "Continue routine monitoring."
 
-    return {
+    assessment = (
+        VehicleAssessment.query.join(Consultation)
+        .filter(
+            VehicleAssessment.car_id == car.id,
+            Consultation.car_id == car.id,
+            Consultation.ownership_id == ownership.id,
+            VehicleAssessment.status == "finalized",
+            VehicleAssessment.is_finalized.is_(True),
+            VehicleAssessment.finalized_at.isnot(None),
+            VehicleAssessment.finalized_by.isnot(None),
+        )
+        .order_by(VehicleAssessment.finalized_at.desc(), VehicleAssessment.id.desc())
+        .first()
+    )
+    evidence = collect_health_evidence(car, ownership, assessment)
+    now = datetime.utcnow()
+    review = (
+        VehicleHealthSnapshot.query.filter_by(
+            car_id=car.id, ownership_id=ownership.id,
+            triggered_by="advisor_health_review",
+        )
+        .order_by(VehicleHealthSnapshot.created_at.desc(), VehicleHealthSnapshot.id.desc())
+        .first()
+    )
+    if evidence["critical"]:
+        status = "critical"
+    elif status == "healthy" and evidence["blockers"]:
+        status = "attention"
+    observations.extend(evidence["blockers"])
+    if not for_review:
+        status, review_reason = apply_review_gate(status, review, evidence["token"], now)
+        if review_reason:
+            observations.append(review_reason)
+    if status == "critical":
+        label = "Critical Review Required"
+        next_step = "Prompt professional review recommended."
+    elif status == "attention":
+        label = "Under Observation"
+        next_step = "Professional follow-up assessment recommended."
+    freshness = review_freshness(review.review_due_at if review else None, now)
+    if review is not None and (review.evidence_context or {}).get("token") != evidence["token"]:
+        freshness = "review_required"
+    status_since = None
+    if (
+        review is not None and review.health_status == status
+        and (review.evidence_context or {}).get("token") == evidence["token"]
+    ):
+        status_since = (review.evidence_context or {}).get("status_since")
+    result = {
+        "last_assessed_at": assessment.finalized_at.isoformat() if assessment else None,
+        "assessment_source": "Finalized professional assessment" if assessment else None,
+        "status_since": status_since,
+        "last_reviewed_at": review.created_at.isoformat() if review else None,
+        "next_review_at": review.review_due_at.isoformat() if review and review.review_due_at else None,
+        "evidence_freshness": freshness,
+        "latest_evidence_at": evidence["latest_evidence_at"],
+        "latest_evidence_recorded_at": evidence["latest_evidence_recorded_at"],
+        "latest_evidence_source": evidence["latest_evidence_source"],
         "health_score": score,
         "health_status": status,
         "label": label,
         "risk_reasons": observations,
         "next_action": next_step,
-        "generated_at": datetime.utcnow().isoformat(),
+        "generated_at": now.isoformat(),
     }
+    if for_review:
+        result["evidence_context"] = evidence
+    return result
 
 
 # =====================================================
@@ -292,12 +360,12 @@ def generate_rina_insight(car: Car, ownership: CarOwnership) -> str:
     health = calculate_vehicle_health(car, ownership)
 
     if health["health_status"] == "healthy":
-        return "Your vehicle is currently stable. No urgent issues are detected."
+        return "Available records indicate a Stable status. This is not a live vehicle reading or diagnosis."
 
     if health["health_status"] == "attention":
         return (
             "Your vehicle is under observation. "
-            "A few areas are being monitored to prevent future issues."
+            "Professional review may be needed to establish or update its recorded condition."
         )
 
     return (

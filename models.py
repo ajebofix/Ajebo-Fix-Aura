@@ -1157,6 +1157,10 @@ class VehicleHealthSnapshot(db.Model):
     # excellent | good | fair | poor | critical
 
     reasons = db.Column(JSON, nullable=True)
+    evidence_context = db.Column(db.JSON, nullable=True)
+    reviewed_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL", name="fk_health_snapshot_reviewer"), nullable=True)
+    review_due_at = db.Column(db.DateTime, nullable=True)
+    review_reason = db.Column(db.Text, nullable=True)
 
     triggered_by = db.Column(db.String(30), nullable=False)
     # event_created | event_updated | ownership_transferred | manual | system

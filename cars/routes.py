@@ -324,6 +324,12 @@ def car_health(car_id):
                 "vehicle": f"{ownership.car.brand} {ownership.car.model} {ownership.car.year}",
                 "health_status": health.get("health_status"),
                 "overview": health.get("label"),
+                "status_since": health.get("status_since"),
+                "assessment_finalized_at": health.get("last_assessed_at"),
+                "last_reviewed_at": health.get("last_reviewed_at"),
+                "evidence_freshness": health.get("evidence_freshness"),
+                "latest_evidence_at": health.get("latest_evidence_at"),
+                "next_review_at": health.get("next_review_at"),
                 "active_risks": health.get("risk_reasons", []),
                 "recommended_next_step": health.get("next_action"),
                 "disclaimer": (

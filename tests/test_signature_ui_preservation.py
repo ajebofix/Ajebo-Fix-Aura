@@ -241,6 +241,8 @@ def test_evidence_health_card_is_rendered_for_owner(app, client):
             "Status since",
             "Assessment finalized",
             "Latest reviewed evidence",
+            "Latest care activity",
+            "Latest professional care",
             "Evidence freshness",
             "Reason for status",
             "Recommended next action",

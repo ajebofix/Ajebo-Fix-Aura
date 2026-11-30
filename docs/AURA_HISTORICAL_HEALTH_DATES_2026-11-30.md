@@ -1,0 +1,3 @@
+# Historical health dates — 30 November 2026
+Founder feedback: missing dates despite care activity; narrow desktop view.
+Read-only current-ownership projection of recorded care activity, professional care, accepted evidence and latest matching snapshot. No continuity claim, no backfill, no migration, no status-policy or approval-fingerprint change. Missing dates remain unknown. Report width override is screen/app-only. Legacy rows without provable scope remain unavailable. Actual GLK records were not inspected. Authenticated, ownership-isolation and responsive validation required before release.

@@ -117,22 +117,15 @@ def collect_health_evidence(car, ownership, assessment):
         blockers.append("Post-repair outcome verification remains outstanding.")
     if any(row.status in {"planned", "scheduled", "in_progress", "deferred"} for row in actions):
         blockers.append("Recorded treatment actions remain open.")
-    # Only public, current-ownership reviewed records supply client-facing dates.
-    dates = [(assessment.finalized_at, None, "Assessment finalization")] if assessment else []
-    dates.extend(
-        (row.occurred_at, row.recorded_at, "Reviewed vehicle record")
-        for row in events
-        if row.visibility == "client"
-        and (row.event_type == "assessment.finalized" or (row.event_type == "evidence.reviewed" and row.new_state == "accepted"))
-        and row.occurred_at is not None
+    from services.health_temporal import project_care_dates
+    temporal = project_care_dates(
+        car=car, ownership=ownership, assessment=assessment, events=events,
+        concerns=concerns, actions=actions, outcomes=outcomes,
     )
-    latest = max(dates, key=lambda item: (utc_naive(item[0]), item[1] is not None)) if dates else None
     return {
         "token": hashlib.sha256(json.dumps(refs, sort_keys=True).encode()).hexdigest(),
         "refs": refs,
         "blockers": blockers,
         "critical": "critical" in systems or any(urgency == "immediate" for _, urgency in risks),
-        "latest_evidence_at": iso(latest[0]) if latest else None,
-        "latest_evidence_recorded_at": iso(latest[1]) if latest else None,
-        "latest_evidence_source": latest[2] if latest else None,
+        **temporal,
     }

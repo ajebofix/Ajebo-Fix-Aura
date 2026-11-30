@@ -182,3 +182,13 @@ def test_authenticated_health_review_and_history(app):
     assert get(outsider_browser, f"/cars/{car_id}/health").status_code == 404
     assert get(owner_browser, f"/cars/{car_id}").status_code == 200
     assert get(advisor_browser, f"/admin/cars/{car_id}").status_code == 200
+
+
+def test_historical_snapshot_does_not_backdate_current_status():
+    from services.health_temporal import latest_documented_status
+
+    snapshot = SimpleNamespace(health_status="attention", created_at=NOW)
+    assert latest_documented_status(snapshot, "attention", NOW) == NOW.isoformat()
+    assert latest_documented_status(snapshot, "healthy", NOW) is None
+    assert latest_documented_status(snapshot, "attention", NOW - timedelta(days=1)) is None
+    assert latest_documented_status(None, "attention", NOW) is None

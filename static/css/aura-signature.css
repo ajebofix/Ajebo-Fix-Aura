@@ -372,3 +372,12 @@ label { font-weight: 620; font-size: 13px; }
   .aura-login-card .login-mini-logo { height: 112px; max-height: 112px; width: min(145px, 50%); }
   .aura-login-card .login-head { margin-bottom: 18px; }
 }
+
+
+/* Legacy report width is not appropriate for the application shell. */
+@media screen {
+    body.aura-app-body { width: 100%; max-width: none; margin: 0; }
+    .aura-app-body .app-shell { width: 100%; }
+    .aura-app-body .main-panel, .aura-app-body .content-area { min-width: 0; }
+    .aura-app-body .content-area { width: 100%; }
+}

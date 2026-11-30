@@ -7,15 +7,20 @@
     <p class="aura-evidence-health-kicker">Health Overview</p>
     <strong class="aura-evidence-health-status" data-state="{{ health.health_status|default('unknown', true) }}">{{ health.label or "Not yet assessed" }}</strong>
     <dl class="aura-evidence-health-grid">
-        <div><dt>Status since</dt><dd>{{ recorded_date(health.status_since) }}</dd></div>
+        <div><dt>{% if health.status_since %}Status since{% elif health.last_documented_status_at %}Last documented status{% else %}Status since{% endif %}</dt><dd>{{ recorded_date(health.status_since or health.last_documented_status_at) }}</dd>{% if not health.status_since and health.last_documented_status_at %}<small>Not proof of continuous status</small>{% endif %}</div>
         <div><dt>Assessment finalized</dt><dd>{{ recorded_date(health.last_assessed_at) }}</dd></div>
-        <div><dt>Latest reviewed evidence</dt><dd>{{ recorded_date(health.latest_evidence_at) }}</dd></div>
-        <div><dt>Evidence freshness</dt><dd>{{ {"unknown": "Not established", "review_required": "Review required", "within_review_window": "Within review window"}.get(health.evidence_freshness, "Not established") }}</dd></div>
+        <div><dt>Latest care activity</dt><dd>{{ recorded_date(health.latest_care_activity_at) }}</dd>{% if health.latest_care_activity_source %}<small>{{ health.latest_care_activity_source }}</small>{% endif %}</div>
+        <div><dt>Latest reviewed evidence</dt><dd>{{ recorded_date(health.latest_evidence_at) }}</dd>{% if health.latest_evidence_source %}<small>{{ health.latest_evidence_source }}</small>{% endif %}</div>
+        <div><dt>Latest professional care</dt><dd>{{ recorded_date(health.latest_professional_care_at) }}</dd>{% if health.latest_professional_care_source %}<small>{{ health.latest_professional_care_source }}</small>{% endif %}</div>
+        <div><dt>Evidence freshness</dt><dd>{{ {"unknown": "Review not scheduled", "review_required": "Review required", "within_review_window": "Within review window"}.get(health.evidence_freshness, "Review not scheduled") }}</dd></div>
     </dl>
     <div class="aura-evidence-health-reason">
         <h3>Reason for status</h3>
         {% if health.risk_reasons %}
-        <ul>{% for reason in health.risk_reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+        <ul>{% for reason in health.risk_reasons[:2] %}<li>{{ reason }}</li>{% endfor %}</ul>
+        {% if health.risk_reasons|length > 2 %}
+        <details class="aura-evidence-health-more"><summary>View all monitoring reasons ({{ health.risk_reasons|length }})</summary><ul>{% for reason in health.risk_reasons[2:] %}<li>{{ reason }}</li>{% endfor %}</ul></details>
+        {% endif %}
         {% elif health.health_status == "healthy" %}
         <p>Recorded evidence and professional review support this status.</p>
         {% else %}

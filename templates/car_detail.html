@@ -419,6 +419,9 @@
     <summary>Supporting evidence and review dates</summary>
     <dl class="meta">
         <dt>Status established</dt><dd>{{ health.status_since[:10] if health.status_since else "Not established in recorded history" }}</dd>
+        <dt>Last documented matching status</dt><dd>{{ health.last_documented_status_at[:10] if health.last_documented_status_at else "Not recorded" }}</dd>
+        <dt>Latest care activity</dt><dd>{{ health.latest_care_activity_at[:10] if health.latest_care_activity_at else "Not recorded" }}{% if health.latest_care_activity_source %} · {{ health.latest_care_activity_source }}{% endif %}</dd>
+        <dt>Latest professional care</dt><dd>{{ health.latest_professional_care_at[:10] if health.latest_professional_care_at else "Not recorded" }}{% if health.latest_professional_care_source %} · {{ health.latest_professional_care_source }}{% endif %}</dd>
         <dt>Latest relevant reviewed evidence</dt><dd>{{ health.latest_evidence_at[:10] if health.latest_evidence_at else "Not recorded" }}</dd>
         <dt>Evidence recorded in Aura</dt><dd>{{ health.latest_evidence_recorded_at[:10] if health.latest_evidence_recorded_at else "Not recorded" }}</dd>
         <dt>Last health review</dt><dd>{{ health.last_reviewed_at[:10] if health.last_reviewed_at else "Not recorded" }}</dd>

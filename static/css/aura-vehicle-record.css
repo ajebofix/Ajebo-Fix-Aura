@@ -285,3 +285,5 @@
 @media (max-width: 360px) {
     .aura-evidence-health .aura-evidence-health-grid { grid-template-columns: 1fr; }
 }
+
+.aura-record-hero > .aura-record-summary { padding: 0; border: 0; background: transparent; }

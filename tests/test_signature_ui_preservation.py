@@ -231,7 +231,7 @@ def test_evidence_health_card_is_rendered_for_owner(app, client):
         car_id = car.id
         _sign_in(client, owner)
 
-    for path in (f"/cars/{car_id}", "/dashboard"):
+    for path in (f"/cars/{car_id}", "/dashboard/"):
         response = client.get(path)
         assert response.status_code == 200
         body = response.get_data(as_text=True)

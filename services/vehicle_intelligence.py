@@ -26,8 +26,11 @@ from typing import Dict, List, Optional
 
 from models import (
     VehicleEvent, Car, CarOwnership, CarFault, Consultation, VehicleAssessment,
+    VehicleHealthSnapshot,
 )
-from services.health_evidence import apply_reassurance_guard
+from services.health_evidence import (
+    apply_review_gate, collect_health_evidence, review_freshness,
+)
 
 
 # =====================================================
@@ -90,7 +93,9 @@ def apply_reported_concern_penalty(car: Car, score: int) -> int:
 # =====================================================
 
 
-def calculate_vehicle_health(car: Car, ownership: CarOwnership) -> Dict:
+def calculate_vehicle_health(
+    car: Car, ownership: CarOwnership, *, for_review: bool = False
+) -> Dict:
     """
     Produces interpreted vehicle health.
     Output is calm, conservative, and non-diagnostic.
@@ -238,31 +243,60 @@ def calculate_vehicle_health(car: Car, ownership: CarOwnership) -> Dict:
         .order_by(VehicleAssessment.finalized_at.desc(), VehicleAssessment.id.desc())
         .first()
     )
-    active_concerns = CarFault.query.filter(
-        CarFault.car_id == car.id,
-        CarFault.status != "resolved",
-    ).count()
-    status, evidence_reason = apply_reassurance_guard(
-        status, has_finalized_assessment=assessment is not None,
-        has_open_concerns=bool(active_concerns),
+    evidence = collect_health_evidence(car, ownership, assessment)
+    now = datetime.utcnow()
+    review = (
+        VehicleHealthSnapshot.query.filter_by(
+            car_id=car.id, ownership_id=ownership.id,
+            triggered_by="advisor_health_review",
+        )
+        .order_by(VehicleHealthSnapshot.created_at.desc(), VehicleHealthSnapshot.id.desc())
+        .first()
     )
-    if evidence_reason:
-        observations.append(evidence_reason)
+    if evidence["critical"]:
+        status = "critical"
+    elif status == "healthy" and evidence["blockers"]:
+        status = "attention"
+    observations.extend(evidence["blockers"])
+    if not for_review:
+        status, review_reason = apply_review_gate(status, review, evidence["token"], now)
+        if review_reason:
+            observations.append(review_reason)
+    if status == "critical":
+        label = "Critical Review Required"
+        next_step = "Prompt professional review recommended."
+    elif status == "attention":
         label = "Under Observation"
         next_step = "Professional follow-up assessment recommended."
-
-    return {
-        "last_assessed_at": (
-            assessment.finalized_at.isoformat() if assessment else None
-        ),
+    freshness = review_freshness(review.review_due_at if review else None, now)
+    if review is not None and (review.evidence_context or {}).get("token") != evidence["token"]:
+        freshness = "review_required"
+    status_since = None
+    if (
+        review is not None and review.health_status == status
+        and (review.evidence_context or {}).get("token") == evidence["token"]
+    ):
+        status_since = review.created_at.isoformat()
+    result = {
+        "last_assessed_at": assessment.finalized_at.isoformat() if assessment else None,
         "assessment_source": "Finalized professional assessment" if assessment else None,
+        "status_since": status_since,
+        "last_reviewed_at": review.created_at.isoformat() if review else None,
+        "next_review_at": review.review_due_at.isoformat() if review and review.review_due_at else None,
+        "evidence_freshness": freshness,
+        "latest_evidence_at": evidence["latest_evidence_at"],
+        "latest_evidence_recorded_at": evidence["latest_evidence_recorded_at"],
+        "latest_evidence_source": evidence["latest_evidence_source"],
         "health_score": score,
         "health_status": status,
         "label": label,
         "risk_reasons": observations,
         "next_action": next_step,
-        "generated_at": datetime.utcnow().isoformat(),
+        "generated_at": now.isoformat(),
     }
+    if for_review:
+        result["evidence_context"] = evidence
+    return result
 
 
 # =====================================================

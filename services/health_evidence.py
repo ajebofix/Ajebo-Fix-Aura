@@ -1,14 +1,13 @@
-"""Conservative eligibility guard for the existing record-based health engine.
+"""Evidence gates for record-based vehicle health; no diagnosis or writes."""
 
-This initial slice is intentionally not a full assessment or freshness policy.
-It never upgrades a status and does not convert missing evidence into criticality.
-"""
+import hashlib
+import json
+from datetime import timezone
 
 
 def apply_reassurance_guard(
     status: str, *, has_finalized_assessment: bool, has_open_concerns: bool
 ) -> tuple[str, str | None]:
-    """Prevent a reassuring label from absence of evidence or open concerns."""
     if status != "healthy":
         return status, None
     if not has_finalized_assessment:
@@ -16,3 +15,117 @@ def apply_reassurance_guard(
     if has_open_concerns:
         return "attention", "Reported concerns remain unresolved."
     return status, None
+
+
+def utc_naive(value):
+    if value is None:
+        return None
+    return value.astimezone(timezone.utc).replace(tzinfo=None) if value.tzinfo else value
+
+
+def review_freshness(due_at, now):
+    if due_at is None:
+        return "unknown"
+    return "review_required" if utc_naive(due_at) <= utc_naive(now) else "within_review_window"
+
+
+def verified_action_outcome(action, outcomes):
+    """Only action-linked, subsequent professional resolution supports closure."""
+    if action.completed_at is None:
+        return False
+    applicable = [
+        row for row in outcomes
+        if row.treatment_action_id == action.id
+        and row.treatment_plan_id == action.treatment_plan_id
+        and row.observed_at is not None
+        and utc_naive(row.observed_at) >= utc_naive(action.completed_at)
+    ]
+    if not applicable:
+        return False
+    latest = max(utc_naive(row.observed_at) for row in applicable)
+    return all(
+        row.progression_direction == "resolved"
+        and row.provenance_kind in {"reviewed_evidence", "professional_observation"}
+        for row in applicable if utc_naive(row.observed_at) == latest
+    )
+
+
+def apply_review_gate(status, review, token, now):
+    """Require a fresh advisor review tied to the same evidence for Stable.
+
+    A review may increase caution but may never override stronger evidence.
+    """
+    rank = {"healthy": 0, "attention": 1, "critical": 2}
+    if review is not None and review.reviewed_by_user_id is not None:
+        if rank.get(review.health_status, -1) > rank[status]:
+            return review.health_status, "Recorded professional review requires attention."
+    if status != "healthy":
+        return status, None
+    if review is None or review.reviewed_by_user_id is None:
+        return "attention", "Overall health review is awaiting advisor approval."
+    if (review.evidence_context or {}).get("token") != token:
+        return "attention", "Supporting records changed after the previous review."
+    if review_freshness(review.review_due_at, now) != "within_review_window":
+        return "attention", "The documented review window has expired or is unknown."
+    return status, None
+
+
+def collect_health_evidence(car, ownership, assessment):
+    """Collect existing records without exposing internal prose to clients."""
+    from models import CarFault, VehicleEvent
+    from treatment.models import TreatmentAction, TreatmentOutcome
+
+    concerns = CarFault.query.filter_by(car_id=car.id).order_by(CarFault.id).all()
+    events = VehicleEvent.query.filter_by(
+        car_id=car.id, ownership_id=ownership.id, is_deleted=False
+    ).order_by(VehicleEvent.id).all()
+    actions = TreatmentAction.query.filter_by(car_id=car.id).order_by(TreatmentAction.id).all()
+    outcomes = TreatmentOutcome.query.filter_by(car_id=car.id).order_by(TreatmentOutcome.id).all()
+
+    def iso(value):
+        return value.isoformat() if value is not None else None
+
+    systems = (
+        [getattr(assessment, name) for name in (
+            "engine_status", "transmission_status", "suspension_status",
+            "electrical_status", "cooling_status",
+        )] if assessment else []
+    )
+    risks = sorted((row.id, row.urgency) for row in assessment.risks) if assessment else []
+    refs = {
+        "assessment": [assessment.id, iso(assessment.finalized_at), systems, risks] if assessment else None,
+        "concerns": [[row.id, row.status, iso(row.reported_at), iso(row.reviewed_at), iso(row.resolved_at)] for row in concerns],
+        "events": [[row.id, row.event_type, row.severity, iso(row.resolved_at), iso(row.occurred_at), iso(row.recorded_at), row.correction_of_event_id] for row in events],
+        "actions": [[row.id, row.status, iso(row.completed_at)] for row in actions],
+        "outcomes": [[row.id, row.treatment_action_id, row.progression_direction, row.provenance_kind, iso(row.observed_at)] for row in outcomes],
+    }
+    blockers = []
+    if not assessment:
+        blockers.append("No finalized professional assessment is recorded.")
+    elif any(value != "healthy" for value in systems) or any(urgency == "monitoring" for _, urgency in risks):
+        blockers.append("The finalized assessment contains findings requiring review.")
+    if any(row.status != "resolved" for row in concerns):
+        blockers.append("Reported concerns remain unresolved.")
+    if any(row.status == "completed" and not verified_action_outcome(row, outcomes) for row in actions):
+        blockers.append("Post-repair outcome verification remains outstanding.")
+    if any(row.status in {"planned", "scheduled", "in_progress", "deferred"} for row in actions):
+        blockers.append("Recorded treatment actions remain open.")
+    # Only public, current-ownership reviewed records supply client-facing dates.
+    dates = [(assessment.finalized_at, None, "Assessment finalization")] if assessment else []
+    dates.extend(
+        (row.occurred_at, row.recorded_at, "Reviewed vehicle record")
+        for row in events
+        if row.visibility == "client"
+        and row.event_type in {"assessment.finalized", "evidence.reviewed"}
+        and row.occurred_at is not None
+    )
+    latest = max(dates, key=lambda item: utc_naive(item[0])) if dates else None
+    return {
+        "token": hashlib.sha256(json.dumps(refs, sort_keys=True).encode()).hexdigest(),
+        "refs": refs,
+        "blockers": blockers,
+        "critical": "critical" in systems or any(urgency == "immediate" for _, urgency in risks),
+        "latest_evidence_at": iso(latest[0]) if latest else None,
+        "latest_evidence_recorded_at": iso(latest[1]) if latest else None,
+        "latest_evidence_source": latest[2] if latest else None,
+    }

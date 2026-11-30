@@ -434,6 +434,8 @@
 
     <p class="muted">Professional assessment finalized: {{ health.last_assessed_at[:10] if health.last_assessed_at else "Not recorded" }}</p>
     <p class="muted">Assessment source: {{ health.assessment_source or "Available records only" }}</p>
+    <details open>
+    <summary>Supporting evidence and review dates</summary>
     <dl class="meta">
         <dt>Status established</dt><dd>{{ health.status_since[:10] if health.status_since else "Not established in recorded history" }}</dd>
         <dt>Latest relevant reviewed evidence</dt><dd>{{ health.latest_evidence_at[:10] if health.latest_evidence_at else "Not recorded" }}</dd>
@@ -442,6 +444,8 @@
         <dt>Evidence freshness</dt><dd>{{ {"unknown": "Not established", "review_required": "Review required", "within_review_window": "Within documented review window"}.get(health.evidence_freshness, "Not established") }}</dd>
         <dt>Next recommended review</dt><dd>{{ health.next_review_at[:10] if health.next_review_at else "Not scheduled" }}</dd>
     </dl>
+    <p class="muted">Dates describe recorded events, not live readings. Missing or outdated evidence does not establish deterioration.</p>
+    </details>
     {% if is_admin_view and ownership %}
     <details>
         <summary>Record professional health review</summary>

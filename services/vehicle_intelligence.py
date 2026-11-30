@@ -276,7 +276,7 @@ def calculate_vehicle_health(
         review is not None and review.health_status == status
         and (review.evidence_context or {}).get("token") == evidence["token"]
     ):
-        status_since = review.created_at.isoformat()
+        status_since = (review.evidence_context or {}).get("status_since")
     result = {
         "last_assessed_at": assessment.finalized_at.isoformat() if assessment else None,
         "assessment_source": "Finalized professional assessment" if assessment else None,

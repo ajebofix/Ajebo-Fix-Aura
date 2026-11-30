@@ -288,12 +288,17 @@ def admin_review_vehicle_health(car_id):
     evidence = candidate["evidence_context"]
     evidence["previous_status"] = previous["health_status"]
     evidence["new_status"] = requested
+    reviewed_at = datetime.utcnow()
+    evidence["status_since"] = (
+        previous["status_since"] if previous["health_status"] == requested
+        else reviewed_at.isoformat()
+    )
     db.session.add(VehicleHealthSnapshot(
         car_id=car.id, ownership_id=ownership.id,
         health_score=candidate["health_score"], health_status=requested,
         reasons=candidate["risk_reasons"], triggered_by="advisor_health_review",
         evidence_context=evidence, reviewed_by_user_id=current_user.id,
-        review_due_at=due, review_reason=reason,
+        review_due_at=due, review_reason=reason, created_at=reviewed_at,
     ))
     db.session.commit()
     flash("Professional health review recorded.", "success")

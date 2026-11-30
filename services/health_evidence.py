@@ -95,7 +95,7 @@ def collect_health_evidence(car, ownership, assessment):
     refs = {
         "assessment": [assessment.id, iso(assessment.finalized_at), systems, risks] if assessment else None,
         "concerns": [[row.id, row.status, iso(row.reported_at), iso(row.reviewed_at), iso(row.resolved_at)] for row in concerns],
-        "events": [[row.id, row.event_type, row.severity, iso(row.resolved_at), iso(row.occurred_at), iso(row.recorded_at), row.correction_of_event_id] for row in events],
+        "events": [[row.id, row.event_type, row.severity, iso(row.resolved_at), iso(row.occurred_at), iso(row.recorded_at), row.correction_of_event_id, row.new_state] for row in events],
         "actions": [[row.id, row.status, iso(row.completed_at)] for row in actions],
         "outcomes": [[row.id, row.treatment_action_id, row.progression_direction, row.provenance_kind, iso(row.observed_at)] for row in outcomes],
     }
@@ -116,7 +116,7 @@ def collect_health_evidence(car, ownership, assessment):
         (row.occurred_at, row.recorded_at, "Reviewed vehicle record")
         for row in events
         if row.visibility == "client"
-        and row.event_type in {"assessment.finalized", "evidence.reviewed"}
+        and (row.event_type == "assessment.finalized" or (row.event_type == "evidence.reviewed" and row.new_state == "accepted"))
         and row.occurred_at is not None
     )
     latest = max(dates, key=lambda item: utc_naive(item[0])) if dates else None

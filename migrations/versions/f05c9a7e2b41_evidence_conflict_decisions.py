@@ -24,6 +24,8 @@ def upgrade():
         sa.Column("rationale", sa.Text(), nullable=False),
         sa.Column("verification_required", sa.Text(), nullable=False),
         sa.Column("resolution_kind", sa.String(32)),
+        sa.Column("resolution_source_key", sa.String(128)),
+        sa.Column("evidence_relevance", sa.Text()),
         sa.Column("supporting_evidence_id", sa.Integer(), sa.ForeignKey("vehicle_evidence.id", ondelete="RESTRICT")),
         sa.Column("supporting_evidence_snapshot", sa.JSON()),
         sa.Column("created_at", sa.DateTime(), nullable=False),
@@ -31,7 +33,8 @@ def upgrade():
         sa.CheckConstraint("version > 0", name="ck_evidence_conflict_version"),
         sa.CheckConstraint("state IN ('identified', 'awaiting_evidence', 'under_review', 'monitoring', 'reconciled')", name="ck_evidence_conflict_state"),
         sa.CheckConstraint("length(trim(rationale)) > 0 AND length(trim(verification_required)) > 0", name="ck_evidence_conflict_reason"),
-        sa.CheckConstraint("(state = 'reconciled' AND supporting_evidence_id IS NOT NULL AND supporting_evidence_snapshot IS NOT NULL AND resolution_kind IS NOT NULL) OR (state <> 'reconciled' AND resolution_kind IS NULL)", name="ck_evidence_conflict_resolution"),
+        sa.CheckConstraint("(state = 'reconciled' AND supporting_evidence_id IS NOT NULL AND supporting_evidence_snapshot IS NOT NULL AND resolution_kind IS NOT NULL AND evidence_relevance IS NOT NULL AND length(trim(evidence_relevance)) > 0) OR (state <> 'reconciled' AND resolution_kind IS NULL)", name="ck_evidence_conflict_resolution"),
+        sa.CheckConstraint("(resolution_kind IN ('finding_supported', 'finding_not_supported') AND resolution_source_key IS NOT NULL) OR ((resolution_kind IS NULL OR resolution_kind IN ('condition_changed', 'scope_difference')) AND resolution_source_key IS NULL)", name="ck_evidence_conflict_selected_source"),
         sa.CheckConstraint("resolution_kind IS NULL OR resolution_kind IN ('condition_changed', 'scope_difference', 'finding_supported', 'finding_not_supported')", name="ck_evidence_conflict_resolution_kind"),
     )
     op.create_index("ix_evidence_conflict_vehicle", "evidence_conflict_decisions", ["car_id", "ownership_id", "case_key"])

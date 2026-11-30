@@ -149,7 +149,9 @@ def evidence_conflicts_workspace(car_id):
                 state=request.form.get("state"), rationale=request.form.get("rationale"),
                 verification_required=request.form.get("verification_required"),
                 resolution_kind=request.form.get("resolution_kind"), evidence_id=evidence_id,
-                source_a=request.form.get("source_a"), source_b=request.form.get("source_b"))
+                source_a=request.form.get("source_a"), source_b=request.form.get("source_b"),
+                resolution_source_key=request.form.get("resolution_source_key"),
+                evidence_relevance=request.form.get("evidence_relevance"))
             db.session.commit()
             flash("Reconciliation decision recorded. Source findings remain unchanged.", "success")
         except (ConflictError, PermissionError) as exc:

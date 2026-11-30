@@ -136,10 +136,14 @@ def collect_sources(car, ownership, events=None):
         TreatmentPlan.car_id == car.id, Consultation.car_id == car.id,
         Consultation.ownership_id == ownership.id,
     ).all()}
-    plan_ids.update(e.subject_id for e in events if e.subject_type == "treatment_plan")
+    event_plan_ids = {e.subject_id for e in events if e.subject_type == "treatment_plan"}
     action_ids = {e.subject_id for e in events if e.subject_type == "treatment_action"}
-    actions = {a.id: a for a in TreatmentAction.query.filter_by(car_id=car.id).all()
-               if a.treatment_plan_id in plan_ids or a.id in action_ids}
+    all_actions = TreatmentAction.query.filter_by(car_id=car.id).all()
+    event_plan_ids.update(a.treatment_plan_id for a in all_actions if a.id in action_ids)
+    # Explicitly prior-ownership plans must never be reattributed by a new event.
+    plan_ids.update(p.id for p in TreatmentPlan.query.filter_by(car_id=car.id, consultation_id=None).all()
+                    if p.id in event_plan_ids)
+    actions = {a.id: a for a in all_actions if a.treatment_plan_id in plan_ids}
     for a in actions.values():
         if a.status == "completed" and a.completed_at:
             sources.append(_source(f"action:{a.id}", f"work:{a.id}", "performed",
@@ -212,7 +216,7 @@ def health_conflict_projection(car, ownership, events=None):
 
 def record_decision(*, car_id, actor_user_id, case_key, expected_version, state, rationale,
                     verification_required, resolution_kind=None, evidence_id=None,
-                    source_a=None, source_b=None):
+                    source_a=None, source_b=None, resolution_source_key=None, evidence_relevance=None):
     if resolve_vehicle_authority(actor_user_id, car_id) not in {"advisor", "administrator"}:
         raise PermissionError("Advisor vehicle authority required.")
     car = Car.query.filter_by(id=car_id).with_for_update().first()
@@ -249,8 +253,19 @@ def record_decision(*, car_id, actor_user_id, case_key, expected_version, state,
         raise ConflictError("Supporting evidence must be accepted, available and scoped to this ownership.")
     if state == "reconciled" and (resolution_kind not in RESOLUTIONS or evidence is None):
         raise ConflictError("Reconciliation requires accepted supporting evidence and a documented resolution category.")
-    if state != "reconciled":
+    evidence_relevance = (evidence_relevance or "").strip()
+    if state == "reconciled":
+        if not 12 <= len(evidence_relevance) <= 3000:
+            raise ConflictError("Explain how the accepted evidence verifies this specific discrepancy.")
+        if resolution_kind in {"finding_supported", "finding_not_supported"}:
+            if resolution_source_key not in {s["key"] for s in case["sources"]}:
+                raise ConflictError("Identify which original finding is supported or not supported.")
+        else:
+            resolution_source_key = None
+    else:
         resolution_kind = None
+        resolution_source_key = None
+        evidence_relevance = None
     snapshot = None
     if evidence:
         snapshot = dict(evidence_id=evidence.id, reviewed_at=_iso(evidence.reviewed_at),
@@ -260,7 +275,8 @@ def record_decision(*, car_id, actor_user_id, case_key, expected_version, state,
     row = EvidenceConflictDecision(car_id=car.id, ownership_id=ownership.id, case_key=case["case_key"],
         version=version + 1, state=state, kind=case["kind"], scope=case["scope"], sources=case["sources"],
         actor_user_id=actor_user_id, rationale=rationale, verification_required=verification_required,
-        resolution_kind=resolution_kind, supporting_evidence_id=evidence.id if evidence else None,
+        resolution_kind=resolution_kind, resolution_source_key=resolution_source_key,
+        evidence_relevance=evidence_relevance, supporting_evidence_id=evidence.id if evidence else None,
         supporting_evidence_snapshot=snapshot, created_at=datetime.utcnow())
     db.session.add(row)
     db.session.flush()

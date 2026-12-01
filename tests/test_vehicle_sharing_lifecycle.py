@@ -1,5 +1,5 @@
 """F13 lifecycle integration against canonical synthetic Aura records."""
-from datetime import datetime, timedelta
+from datetime import datetime
 
 import pytest
 

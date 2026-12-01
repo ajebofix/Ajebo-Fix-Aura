@@ -1131,8 +1131,10 @@
         </p>
         {% endif %}
 
-        {% if c.notes %}
+        {% if is_admin_view and c.notes %}
         <p>{{ c.notes }}</p>
+        {% elif c.client_visible_summary %}
+        <p>{{ c.client_visible_summary }}</p>
         {% endif %}
 
     </div>

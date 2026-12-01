@@ -279,6 +279,21 @@ def build_manifest(car, ownership, evidence, reasons, review):
                 for o in applicable:
                     if utc_naive(o.observed_at) == latest:
                         attach("repair_basis", f"outcome:{o.id}", "Subsequent professional resolution observation")
+    service_refs = [row for row in refs["events"] if row[1] == "service"]
+    if service_refs:
+        group("maintenance_basis", "Recorded maintenance activity considered")
+        for row in service_refs:
+            attach("maintenance_basis", f"event:{row[0]}", "Maintenance record exists; coverage and repair resolution are not established by this alone")
+    for protocol in evidence["protocols"]:
+        if protocol["state"] != "verified":
+            continue
+        group("monitoring_basis", "Completed observation protocol considered")
+        decision = ObservationDecision.query.filter_by(car_id=car.id, ownership_id=ownership.id,
+            concern_id=protocol["concern_id"], version=protocol["version"]).first()
+        if decision and protocol["client_visible"]:
+            attach("monitoring_basis", f"monitoring:{decision.id}", "Verified concern-specific protocol; not overall health approval")
+        else:
+            groups["monitoring_basis"]["incomplete"] = True
     if not reasons and review:
         group("review_basis", "Recorded professional review considered")
         attach("review_basis", f"review:{review.id}", "Recorded professional health review")
@@ -322,11 +337,48 @@ def public_projection(manifest, *, catalog=None):
     return {"groups": result, "incomplete": any(g["incomplete"] for g in result), "legacy": False}
 
 
+def _legacy_projection(snapshot, catalog):
+    """Recover only the immutable fields actually frozen in old refs.
+
+    Never add current document links, new outcome facts or current prose to an
+    old review. Missing or unverifiable associations remain explicitly incomplete.
+    """
+    context = snapshot.evidence_context or {}
+    refs = context.get("refs")
+    if not isinstance(refs, dict):
+        return public_projection(None)
+    records = []
+    assessment = refs.get("assessment")
+    if isinstance(assessment, list) and len(assessment) >= 3:
+        key = f"assessment:{assessment[0]}"
+        original = catalog.get(key)
+        if original and original["reviewed_at"] == assessment[1] and isinstance(assessment[2], list):
+            try:
+                recorded_before_review = utc_naive(datetime.fromisoformat(assessment[1])) <= utc_naive(snapshot.created_at)
+            except (TypeError, ValueError):
+                recorded_before_review = False
+            if recorded_before_review:
+                records.append({
+                    "category": "assessment", "title": "Finalized professional assessment",
+                    "finding": "; ".join(f"{system.title()}: {_state(state)}" for system, state in zip(SYSTEMS, assessment[2])),
+                    "verification": "Recorded professional finding — not independent diagnostic verification",
+                    "source_label": "Frozen historical assessment reference", "observed_at": None,
+                    "recorded_at": None, "reviewed_at": assessment[1], "system": None,
+                    "relevance": "Assessment reference preserved in the historical review",
+                })
+    projection = public_projection(None)
+    if records:
+        projection["groups"] = [{"key": "historical_assessment_reference", "reason": "Recorded historical assessment reference",
+                                  "records": records, "incomplete": True, "missing": False}]
+    return projection
+
+
 def historical_projections(car, ownership):
     catalog, _, _ = _catalog(car, ownership)
     snapshots = VehicleHealthSnapshot.query.filter_by(car_id=car.id, ownership_id=ownership.id,
         triggered_by="advisor_health_review").order_by(VehicleHealthSnapshot.created_at.desc()).limit(20).all()
     return [{"status": {"healthy": "Stable", "attention": "Under Observation", "critical": "Critical Review Required"}.get(row.health_status, "Recorded status"),
              "recorded_at": _iso(row.created_at), "next_review_at": _iso(row.review_due_at),
-             "trace": public_projection((row.evidence_context or {}).get("assessment_trace_manifest"), catalog=catalog)}
+             "trace": public_projection((row.evidence_context or {}).get("assessment_trace_manifest"), catalog=catalog)
+            if (row.evidence_context or {}).get("assessment_trace_manifest") else _legacy_projection(row, catalog)}
             for row in snapshots]

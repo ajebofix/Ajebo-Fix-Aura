@@ -1,6 +1,6 @@
 <section class="aura-assessment-trace" aria-label="Assessment-specific evidence">
     <p class="muted">Records below are linked to the reasons that can be traced reliably. Related accepted material is shown separately from the records directly considered. This is not a live diagnosis.</p>
-    {% if trace.legacy %}<p class="muted">Assessment-specific evidence was not captured in this older review. Later records are not substituted.</p>{% endif %}
+    {% if trace.legacy %}<p class="muted">This older review lacks a complete assessment-specific evidence record. Only recoverable frozen references are shown; later records are not substituted.</p>{% endif %}
     {% for group in trace.groups %}
     <details class="aura-trace-group" {% if loop.first %}open{% endif %}>
         <summary>{{ group.reason }}</summary>

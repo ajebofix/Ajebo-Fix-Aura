@@ -195,3 +195,28 @@ def test_repair_completion_and_private_outcome_do_not_create_false_reassurance(a
     assert history[0]["trace"]["legacy"]
     assert not history[0]["trace"]["groups"]
     assert calculate_vehicle_health(car, ownership, include_trace=True)["evidence_freshness"] == "review_required"
+
+
+def test_legacy_snapshot_uses_only_frozen_assessment_and_no_later_records(app):
+    owner = _user(suffix=129)
+    advisor = _user(suffix=130, role="admin")
+    car = _car(suffix=129)
+    ownership = _own(owner=owner, car=car, suffix=129)
+    db.session.commit()
+    assessment = _assessment(car, ownership, advisor, datetime.utcnow() - timedelta(minutes=2), "healthy")
+    db.session.commit()
+    candidate = calculate_vehicle_health(car, ownership, for_review=True)
+    snap = VehicleHealthSnapshot(car_id=car.id, ownership_id=ownership.id, health_score=80,
+        health_status="attention", triggered_by="advisor_health_review", reviewed_by_user_id=advisor.id,
+        evidence_context=candidate["evidence_context"], created_at=datetime.utcnow())
+    db.session.add(snap)
+    db.session.commit()
+    _assessment(car, ownership, advisor, datetime.utcnow(), "critical")
+    db.session.commit()
+    trace = historical_projections(car, ownership)[0]["trace"]
+    assert trace["legacy"] and trace["incomplete"]
+    assert len(_records(trace, "assessment")) == 1
+    assert "Engine: Healthy" in _records(trace, "assessment")[0]["finding"]
+    assert "Engine: Critical" not in json.dumps(trace)
+    assert not _records(trace, "document")
+    assert assessment.id is not None

@@ -117,6 +117,18 @@ def collect_health_evidence(car, ownership, assessment):
         blockers.append("Post-repair outcome verification remains outstanding.")
     if any(row.status in {"planned", "scheduled", "in_progress", "deferred"} for row in actions):
         blockers.append("Recorded treatment actions remain open.")
+    from services.evidence_conflicts import health_conflict_projection
+    conflicts = health_conflict_projection(car, ownership, events)
+    if conflicts["fingerprint"]:
+        refs["evidence_conflicts"] = conflicts["fingerprint"]
+    if conflicts["open_count"]:
+        blockers.append("Conflicting or recurring evidence requires professional reconciliation.")
+    from services.observation_protocol import protocol_projection
+    protocols, _, _ = protocol_projection(car, ownership, events)
+    if protocols:
+        refs["observation_protocols"] = [[p["concern_id"], p["version"], p["state"]] for p in protocols]
+    if any(p["state"] != "verified" for p in protocols):
+        blockers.append("Observation protocol verification remains outstanding.")
     from services.health_temporal import project_care_dates
     temporal = project_care_dates(
         car=car, ownership=ownership, assessment=assessment, events=events,
@@ -127,5 +139,7 @@ def collect_health_evidence(car, ownership, assessment):
         "refs": refs,
         "blockers": blockers,
         "critical": "critical" in systems or any(urgency == "immediate" for _, urgency in risks),
+        "conflicts": conflicts,
+        "protocols": protocols,
         **temporal,
     }

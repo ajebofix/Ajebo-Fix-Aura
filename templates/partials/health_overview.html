@@ -6,6 +6,9 @@
 <div class="aura-evidence-health" aria-label="Health Overview">
     <p class="aura-evidence-health-kicker">Health Overview</p>
     <strong class="aura-evidence-health-status" data-state="{{ health.health_status|default('unknown', true) }}">{{ health.label or "Not yet assessed" }}</strong>
+    {% if health.evidence_reconciliation_required %}
+    <div class="aura-evidence-health-conflict" role="note"><strong>Conflicting evidence — review required</strong><p>Recorded findings differ or a previously addressed concern has returned. Further professional verification is needed; this is not proof of deterioration.</p></div>
+    {% endif %}
     <dl class="aura-evidence-health-grid">
         <div><dt>{% if health.status_since %}Status since{% elif health.last_documented_status_at %}Last documented status{% else %}Status since{% endif %}</dt><dd>{{ recorded_date(health.status_since or health.last_documented_status_at) }}</dd>{% if not health.status_since and health.last_documented_status_at %}<small>Not proof of continuous status</small>{% endif %}</div>
         <div><dt>Assessment finalized</dt><dd>{{ recorded_date(health.last_assessed_at) }}</dd></div>
@@ -27,6 +30,22 @@
         <p>No specific reason has been recorded.</p>
         {% endif %}
     </div>
+    {% if health.health_status == "attention" and health.observation_readiness %}
+    <details class="aura-evidence-health-more">
+        <summary>Observation exit requirements</summary>
+        <ul class="clean-list">
+        {% for item in health.observation_readiness.requirements %}
+        <li><strong>{{ item.label }}</strong> — {{ {"recorded":"Recorded","context_gap":"Information gap","outstanding":"Outstanding","satisfied":"Satisfied","not_applicable":"Not applicable","no_outstanding_record":"No outstanding record"}.get(item.state, item.state) }}
+        {% if item.action %}<small>{{ item.action }}</small>{% endif %}</li>
+        {% endfor %}
+        </ul>
+        {% for protocol in health.observation_readiness.protocols %}
+        <p>Monitoring: {{ protocol.state|replace('_',' ') }} · Started {{ recorded_date(protocol.started_at) }} · Review {{ recorded_date(protocol.review_due_at) }}{% if protocol.review_due and protocol.state != "verified" %} (review due, not automatic clearance){% endif %}</p>
+        {% if protocol.minimum_km %}<p>Advisor-defined operating distance: {{ protocol.minimum_km }} km. Minimum observation duration: {{ protocol.minimum_hours }} hours. Follow professional safety guidance; do not drive solely to meet a target.</p>{% endif %}
+        {% endfor %}
+        <p>Time alone, absence of new reports and completed repairs do not prove resolution.</p>
+    </details>
+    {% endif %}
     <div class="aura-evidence-health-action">
         <h3>Recommended next action</h3>
         <p>{{ health.next_action or "No next step is recorded yet." }}</p>

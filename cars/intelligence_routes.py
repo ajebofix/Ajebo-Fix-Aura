@@ -46,6 +46,9 @@ def get_car_health(car_id):
                 # Aura language
                 "health_status": health.get("health_status"),
                 "health_label": health.get("label"),
+                "evidence_reconciliation_required": health.get("evidence_reconciliation_required"),
+                "evidence_conflict_cases": health.get("evidence_conflict_cases", []),
+                "observation_readiness": health.get("observation_readiness"),
                 "last_assessed_at": health.get("last_assessed_at"),
                 "assessment_source": health.get("assessment_source"),
                 "status_since": health.get("status_since"),

@@ -226,6 +226,8 @@ def create_app():
     init_session_registry(app)
 
     from models import User
+    import health.conflict_models  # noqa: F401 — conflict ledger database metadata
+    import health.observation_models  # noqa: F401 — observation ledger database metadata
     from profiles.models import ClientProfile, ProfileAuditEvent  # noqa: F401
     import partnerships.models  # noqa: F401 — Gulf admin-only database metadata
     from historical_ingestion.models import HistoricalServiceEpisode  # noqa: F401

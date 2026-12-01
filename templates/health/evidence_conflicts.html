@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% block title %}Evidence reconciliation | Aura{% endblock %}
+{% block page_title %}Evidence reconciliation{% endblock %}
+{% block page_subtitle %}Preserve competing findings and record accountable professional decisions.{% endblock %}
+{% block content %}
+<section class="card">
+<h2>{{ car.rina_display_name }}</h2>
+<p>Review candidates do not establish a diagnosis. A later observation may describe a real change rather than an erroneous earlier finding. Record the scope, methodology, freshness, provenance and limitations before concluding.</p>
+<a href="{{ url_for('admin.view_vehicle', car_id=car.id) }}" class="btn btn-secondary">Return to vehicle record</a>
+</section>
+{% for case in cases %}
+<section class="card">
+<h2>{{ case.kind|replace('_', ' ')|title }} · {{ case.scope }}</h2>
+<p><strong>{{ case.state|replace('_', ' ')|title }}</strong> · Reference {{ case.case_key[:16] }} · Version {{ case.version }}</p>
+{% if case.version == 0 %}<p>Detected from existing records; not yet registered by a reviewer.</p>{% else %}<p>Last reviewer #{{ case.reviewer_id }} · {{ case.reviewed_at }}</p>{% endif %}
+{% for source in case.sources %}
+<div class="info-row"><strong>{{ source.source_type|replace('_', ' ') }} · {{ source.finding }}</strong></div>
+<p>Reference {{ source.key }} · Provenance {{ source.provenance|replace('_', ' ') }}</p>
+<p>Observed {{ source.observed_at or 'Not recorded' }} · Recorded {{ source.recorded_at or 'Not recorded' }} · Actor {{ source.actor_user_id or 'Not recorded' }}</p>
+{% endfor %}
+<form method="post">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input type="hidden" name="case_key" value="{{ case.case_key }}">
+<input type="hidden" name="version" value="{{ case.version }}">
+<label>Decision<select name="state" required>
+<option value="under_review">Under professional review</option>
+<option value="awaiting_evidence">Awaiting evidence</option>
+<option value="monitoring">Unresolved — monitoring required</option>
+<option value="identified">Conflict identified</option>
+<option value="reconciled">Reconciled (requires prior review and accepted evidence)</option>
+</select></label>
+<label>Rationale, source reliability, relevance and scope<textarea name="rationale" minlength="12" maxlength="3000" required></textarea></label>
+<label>Verification method, requirements and remaining limitations<textarea name="verification_required" minlength="12" maxlength="3000" required></textarea></label>
+<label>Resolution category (only for reconciliation)<select name="resolution_kind">
+<option value="">Not applicable</option><option value="condition_changed">Condition changed over time</option>
+<option value="scope_difference">Different assessment scope</option><option value="finding_supported">Finding supported by further evidence</option>
+<option value="finding_not_supported">Finding not supported</option>
+</select></label>
+<label>Finding supported or not supported (if applicable)<select name="resolution_source_key">
+<option value="">Not applicable</option>{% for source in case.sources %}<option value="{{ source.key }}">{{ source.key }} · {{ source.finding }}</option>{% endfor %}
+</select></label>
+<label>Accepted supporting evidence reference (ID)<input type="number" name="evidence_id" min="1"></label>
+<label>How this evidence addresses the exact conflict (required for reconciliation)<textarea name="evidence_relevance" maxlength="3000"></textarea></label>
+<p>Review the supporting evidence in the vehicle's existing evidence record. An accepted attachment does not itself prove the conclusion; document how it supports this exact discrepancy.</p>
+<button class="btn btn-primary" type="submit">Record professional decision</button>
+</form>
+</section>
+{% else %}<section class="card"><p>No automatically identified or registered discrepancy in the current stewardship.</p></section>{% endfor %}
+<section class="card">
+<h2>Flag a material discrepancy</h2>
+<p>Compare opposing structured findings about the same subject. Do not flag unrelated components or merely different dates.</p>
+<form method="post">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input type="hidden" name="version" value="0">
+<input type="hidden" name="state" value="identified">
+{% for field in ['source_a','source_b'] %}
+<label>{{ 'Existing finding' if field == 'source_a' else 'Other finding' }}<select name="{{ field }}" required><option value="">Select recorded finding</option>
+{% for source in sources %}<option value="{{ source.key }}">{{ source.scope }} · {{ source.finding }} · {{ source.recorded_at or source.observed_at or 'Date unknown' }} · {{ source.key }}</option>{% endfor %}
+</select></label>
+{% endfor %}
+<label>Why these findings materially disagree<textarea name="rationale" minlength="12" maxlength="3000" required></textarea></label>
+<label>Required verification and outstanding limitations<textarea name="verification_required" minlength="12" maxlength="3000" required></textarea></label>
+<button type="submit" class="btn btn-primary">Register discrepancy</button>
+</form>
+</section>
+<section class="card">
+<h2>Decision history</h2>
+{% for row in history %}
+<details><summary>{{ row.case_key[:16] }} · v{{ row.version }} · {{ row.state|replace('_', ' ') }} · {{ row.created_at }}</summary>
+<p>Reviewer #{{ row.actor_user_id }} · {{ row.scope }} · {{ row.resolution_kind or 'No resolution yet' }}</p>
+<p>{{ row.rationale }}</p><p>{{ row.verification_required }}</p>
+{% if row.resolution_source_key %}<p>Finding addressed: {{ row.resolution_source_key }}</p>{% endif %}
+{% if row.evidence_relevance %}<p>Evidence relevance: {{ row.evidence_relevance }}</p>{% endif %}
+{% if row.supporting_evidence_id %}<p>Accepted evidence #{{ row.supporting_evidence_id }} · Review {{ row.supporting_evidence_snapshot.reviewed_at }}</p>{% endif %}
+</details>
+{% else %}<p>No professional decisions recorded yet.</p>{% endfor %}
+<p>Reconciliation never changes historical records or automatically approves overall vehicle health. Use the separate professional health review after resolving outstanding findings.</p>
+</section>
+{% endblock %}

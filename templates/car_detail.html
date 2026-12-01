@@ -435,10 +435,12 @@
     </dl>
     <p class="muted">Dates describe recorded events, not live readings. Missing or outdated evidence does not establish deterioration.</p>
     {% if evidence_record_surface is defined and evidence_record_surface and evidence_record_surface.mode == "reviewed_record" %}
-    <a class="btn btn-secondary" href="#reviewed-evidence-record">Open reviewed vehicle evidence</a>
-    <p class="muted">The broader reviewed evidence record contains material that may not have informed this assessment.</p>
+    <h3>Reviewed supporting material</h3>
+    <a class="btn btn-secondary" href="#reviewed-evidence-record">Open reviewed supporting material</a>
+    <p class="muted">This separate collection contains supporting material, such as reviewed images, that may not have informed the current assessment. The reason-linked assessment records above identify the records directly considered.</p>
     {% else %}
-    <p class="muted">A reviewed evidence list is not available in this view. Consult the recorded assessments and care history for further context.</p>
+    <h3>Reviewed supporting material</h3>
+    <p class="muted">The separate reviewed supporting-material collection is unavailable in this view.{% if health.assessment_trace %} The assessment records above remain available and explain the traceable reasons for the current status.{% endif %} Consult the recorded assessments and care history for additional context.</p>
     {% endif %}
     {% if ownership %}<p><a class="btn btn-secondary" href="{{ url_for('health_records.assessment_trace_history', car_id=car.id) }}">View past professional health assessments</a></p>{% endif %}
     </details>

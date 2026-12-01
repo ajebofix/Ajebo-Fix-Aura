@@ -72,7 +72,7 @@ def test_assessment_trace_browser_layout(app, tmp_path):
                     page = browser.new_page(viewport={"width": width, "height": height},
                                             device_scale_factor=1)
                     try:
-                        page.route("**/*", lambda route, c=client: proxy(route, c))
+                        page.route("**/*", lambda route, request, c=client: proxy(route, c))
                         response = page.goto("http://aura.test" + path, wait_until="load")
                         assert response is not None and response.status == 200
                         trace = page.locator(".aura-assessment-trace").first

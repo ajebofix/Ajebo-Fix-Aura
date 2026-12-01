@@ -39,8 +39,12 @@ def test_assessment_trace_browser_layout(app, tmp_path):
         with admin_client.session_transaction() as session:
             assert session.get("_user_id") == str(advisor_id)
     with app.app_context():
+        form = admin_client.get(f"/admin/cars/{car_id}")
+        assert form.status_code == 200
+    with app.app_context():
         with admin_client.session_transaction() as session:
-            csrf = session["_csrf_token"]
+            csrf = session.get("_csrf_token")
+            assert csrf, "Authenticated advisor form did not issue a CSRF token"
         result = admin_client.post(f"/admin/cars/{car_id}/health/review", data={
             "csrf_token": csrf, "health_status": "attention",
             "reason": "PRIVATE F12 BROWSER QA RATIONALE",

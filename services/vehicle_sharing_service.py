@@ -161,7 +161,7 @@ def confirm_share(*, actor_id, confirmation):
         db.session.add(row)
         db.session.flush()
         _audit(row, actor_id, "created", now)
-        result = {"reference": row.reference, "secret": secret, "expires_at": row.expires_at}
+        result = {"reference": row.reference, "secret": secret, "expires_at": row.expires_at, "car_id": car.id}
         db.session.commit()
         return result
     except PreviewChanged:
@@ -273,11 +273,13 @@ def revoke_share(*, actor_id, reference):
         _, row = _locked_grant(actor_id, reference=reference, owner=True)
         if not _verified(_user(actor_id)):
             raise ShareUnavailable("Sharing unavailable")
+        car_id = row.car_id
         if row.revoked_at is None:
             now = _now()
             row.revoked_at = now
             _audit(row, actor_id, "revoked", now)
         db.session.commit()
+        return car_id
     except (ValueError, ShareUnavailable):
         db.session.rollback()
         raise ShareUnavailable("Sharing unavailable") from None
@@ -287,9 +289,14 @@ def owner_shares(*, actor_id, car_id):
     """Bounded owner management projection; never returns credentials or snapshots."""
     try:
         car, ownership = _owner_scope(actor_id, car_id)
-        rows = VehicleShareGrant.query.filter_by(car_id=car.id, ownership_id=ownership.id,
-            owner_user_id=actor_id).order_by(VehicleShareGrant.created_at.desc(), VehicleShareGrant.id.desc()).limit(50).all()
         now = _now()
+        query = VehicleShareGrant.query.filter_by(car_id=car.id, ownership_id=ownership.id, owner_user_id=actor_id)
+        active = query.filter_by(revoked_at=None, invalidated_at=None).filter(VehicleShareGrant.expires_at > now)
+        rows = active.order_by(VehicleShareGrant.created_at.desc(), VehicleShareGrant.id.desc()).all()
+        recent = query.order_by(VehicleShareGrant.created_at.desc(), VehicleShareGrant.id.desc()).limit(50).all()
+        seen = {row.id for row in rows}
+        rows.extend(row for row in recent if row.id not in seen)
+        rows = rows[:50]
         result = []
         for row in rows:
             state = _state(car, row, now)
@@ -297,10 +304,45 @@ def owner_shares(*, actor_id, car_id):
                 row.invalidated_at = now
                 row.invalidation_reason = state
                 _audit(row, actor_id, state, now)
-            result.append({"reference": row.reference, "purpose": row.purpose,
+            recipient = _user(row.recipient_user_id)
+            identity = _identity(recipient)
+            email = recipient.email if identity and hmac.compare_digest(identity, row.recipient_identity_digest) else None
+            result.append({"reference": row.reference, "purpose": row.purpose, "recipient_email": email,
                            "created_at": row.created_at, "expires_at": row.expires_at,
                            "last_access_at": row.last_access_at, "state": state,
                            "redeemed": row.redeemed_at is not None})
+        db.session.commit()
+        return result
+    except (ValueError, ShareUnavailable):
+        db.session.rollback()
+        raise ShareUnavailable("Sharing unavailable") from None
+
+
+def recipient_shares(*, actor_id):
+    """List redeemed, still authorized references without exposing any snapshots."""
+    try:
+        _enabled()
+        if not _verified(_user(actor_id)):
+            raise ShareUnavailable("Sharing unavailable")
+        now = _now()
+        rows = VehicleShareGrant.query.filter_by(recipient_user_id=actor_id, revoked_at=None,
+            invalidated_at=None).filter(VehicleShareGrant.redeemed_at.isnot(None),
+            VehicleShareGrant.expires_at > now).order_by(VehicleShareGrant.created_at.desc()).limit(50).all()
+        references = [(r.reference, r.car_id) for r in rows]
+        result = []
+        for reference, car_id in sorted(references, key=lambda pair: pair[1]):
+            car = _car(car_id)
+            row = VehicleShareGrant.query.filter_by(reference=reference, recipient_user_id=actor_id).populate_existing().with_for_update().first()
+            if not car or not row:
+                continue
+            state = _state(car, row, now)
+            if state == "active" and row.redeemed_at:
+                result.append({"reference": row.reference, "purpose": row.purpose,
+                               "created_at": row.created_at, "expires_at": row.expires_at})
+            elif state in {"invalidated", "superseded"} and row.invalidated_at is None:
+                row.invalidated_at = now
+                row.invalidation_reason = state
+                _audit(row, actor_id, state, now)
         db.session.commit()
         return result
     except (ValueError, ShareUnavailable):

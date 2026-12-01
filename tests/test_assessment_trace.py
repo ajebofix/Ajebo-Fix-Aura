@@ -7,7 +7,7 @@ import pytest
 from evidence.review import link_evidence_to_reported_concern, review_evidence
 from evidence.retrieval import EvidenceRetrievalAccessError, create_retrieval_grant
 from extensions import db
-from models import CarFault, CarOwnership, VehicleHealthSnapshot
+from models import CarFault, VehicleHealthSnapshot
 from services.assessment_trace import historical_projections
 from services.evidence_timeline import get_client_safe_evidence_timeline
 from services.rina_context_resolver import resolve_rina_vehicle_context

@@ -252,3 +252,40 @@ def test_evidence_health_card_is_rendered_for_owner(app, client):
         ):
             assert marker in body
         assert "No finalized professional assessment is recorded." in body
+
+
+def test_observation_checklist_uses_explicit_states_and_safe_labels(app):
+    from flask import render_template_string
+    from markupsafe import Markup
+
+    states = [
+        ("assessment", "recorded", None),
+        ("maintenance", "context_gap", "Supply available records."),
+        ("repair", "outstanding", "Obtain documented verification."),
+        ("conflict", "no_outstanding_record", None),
+        ("monitoring", "not_applicable", None),
+        ("overall_review", "satisfied", None),
+    ]
+    health = {"health_status": "attention", "label": "Under Observation",
+              "risk_reasons": [], "observation_readiness": {
+                  "requirements": [{"key": k, "label": k, "state": s, "action": a}
+                                   for k, s, a in states],
+                  "protocols": []}}
+    with app.test_request_context():
+        body = Markup(render_template_string(
+            '{% from "partials/health_overview.html" import health_overview %}'
+            '{{ health_overview(health, "#evidence") }}', health=health))
+    assert "2 to review" in body
+    assert body.index("Needs attention") < body.index("Other recorded requirements")
+    assert "No recorded conflict" in body
+    assert "No recorded blocker is not proof of verification." in body
+    assert "Not currently applicable" in body
+    assert "Recorded — not independently verified" in body
+    assert "<small>Obtain documented verification.</small>" in body
+    assert body.count('class="aura-observation-item"') == len(states)
+    for _, state, _ in states:
+        assert f'data-requirement-state="{state}"' in body
+    # Only a genuinely satisfied requirement can receive the check icon.
+    assert body.count('m8 12 3 3 5-6') == 1
+    assert "aura-record-hero-observation" in source("templates/car_detail.html")
+    assert '.aura-observation-item[data-requirement-state="satisfied"]' in source("static/css/aura-vehicle-record.css")

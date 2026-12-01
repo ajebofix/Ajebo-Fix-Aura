@@ -2,6 +2,24 @@
 {% macro recorded_date(value) -%}
     {{ value[:10] if value else "Not recorded" }}
 {%- endmacro %}
+{% macro observation_requirement(item) %}
+{% set labels = {'maintenance':'Maintenance history','mileage':'Mileage','assessment':'Initial professional assessment','findings':'Assessment findings','correction':'Assessment corrections','concerns':'Reported concerns','repair':'Post-repair verification','treatment':'Treatment actions','conflict':'Evidence reconciliation','monitoring':'Observation protocol','overall_review':'Overall professional health review'} %}
+{% set status_labels = {'recorded':'Recorded — not independently verified','context_gap':'Information gap','outstanding':'Outstanding','satisfied':'Satisfied','not_applicable':'Not currently applicable','no_outstanding_record':'No outstanding issue recorded'} %}
+<li class="aura-observation-item" data-requirement-state="{{ item.state }}">
+    <span class="aura-observation-icon" aria-hidden="true">
+        {% if item.state == 'satisfied' %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
+        {% elif item.state == 'outstanding' %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        {% elif item.state in ['context_gap','recorded'] %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7v1"/></svg>
+        {% else %}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>{% endif %}
+    </span>
+    <div class="aura-observation-item-body">
+        <strong>{{ labels.get(item.key, item.label) }}</strong>
+        <span class="aura-observation-state">{{ 'No recorded conflict' if item.key == 'conflict' and item.state == 'no_outstanding_record' else status_labels.get(item.state, 'Not established') }}</span>
+        {% if item.key == 'maintenance' and item.state == 'recorded' %}<small>Coverage of maintenance history is not established.</small>{% endif %}
+        {% if item.action %}<small>{{ item.action }}</small>{% endif %}
+    </div>
+</li>
+{% endmacro %}
 {% macro health_overview(health, evidence_href) %}
 <div class="aura-evidence-health" aria-label="Health Overview">
     <p class="aura-evidence-health-kicker">Health Overview</p>
@@ -31,19 +49,40 @@
         {% endif %}
     </div>
     {% if health.health_status == "attention" and health.observation_readiness %}
-    <details class="aura-evidence-health-more">
-        <summary>Observation exit requirements</summary>
-        <ul class="clean-list">
-        {% for item in health.observation_readiness.requirements %}
-        <li><strong>{{ item.label }}</strong> — {{ {"recorded":"Recorded","context_gap":"Information gap","outstanding":"Outstanding","satisfied":"Satisfied","not_applicable":"Not applicable","no_outstanding_record":"No outstanding record"}.get(item.state, item.state) }}
-        {% if item.action %}<small>{{ item.action }}</small>{% endif %}</li>
-        {% endfor %}
+    {% set requirements = health.observation_readiness.requirements %}
+    {% set pending = requirements|selectattr('state', 'in', ['outstanding', 'context_gap'])|list %}
+    {% set remaining = requirements|rejectattr('state', 'in', ['outstanding', 'context_gap'])|list %}
+    <details class="aura-observation-exit">
+        <summary>
+            <span>Observation exit requirements</span>
+            <span class="aura-observation-count">{{ pending|length }} to review</span>
+        </summary>
+        <p class="aura-observation-intro">Requirements for reassessment, not a health score or countdown.</p>
+        {% if pending %}
+        <h4>Needs attention</h4>
+        <ul class="aura-observation-list">
+            {% for item in pending %}{{ observation_requirement(item) }}{% endfor %}
         </ul>
+        {% endif %}
+        {% if remaining %}
+        <h4>Other recorded requirements</h4>
+        <ul class="aura-observation-list">
+            {% for item in remaining %}{{ observation_requirement(item) }}{% endfor %}
+        </ul>
+        {% endif %}
         {% for protocol in health.observation_readiness.protocols %}
-        <p>Monitoring: {{ protocol.state|replace('_',' ') }} · Started {{ recorded_date(protocol.started_at) }} · Review {{ recorded_date(protocol.review_due_at) }}{% if protocol.review_due and protocol.state != "verified" %} (review due, not automatic clearance){% endif %}</p>
-        {% if protocol.minimum_km %}<p>Advisor-defined operating distance: {{ protocol.minimum_km }} km. Minimum observation duration: {{ protocol.minimum_hours }} hours. Follow professional safety guidance; do not drive solely to meet a target.</p>{% endif %}
+        <div class="aura-observation-protocol">
+            <strong>Monitoring protocol</strong>
+            <dl>
+                <div><dt>Recorded state</dt><dd>{{ protocol.state|replace('_',' ')|capitalize }}</dd></div>
+                <div><dt>Started</dt><dd>{{ recorded_date(protocol.started_at) }}</dd></div>
+                <div><dt>Review</dt><dd>{{ recorded_date(protocol.review_due_at) }}</dd></div>
+            </dl>
+            {% if protocol.review_due and protocol.state != "verified" %}<p>Review due — not automatic clearance.</p>{% endif %}
+            {% if protocol.minimum_km %}<p>Advisor-defined operating distance: {{ protocol.minimum_km }} km. Minimum observation duration: {{ protocol.minimum_hours }} hours. Follow professional safety guidance; do not drive solely to meet a target.</p>{% endif %}
+        </div>
         {% endfor %}
-        <p>Time alone, absence of new reports and completed repairs do not prove resolution.</p>
+        <p class="aura-observation-caution">No recorded blocker is not proof of verification. Time alone, absence of new reports and completed repairs do not prove resolution.</p>
     </details>
     {% endif %}
     <div class="aura-evidence-health-action">

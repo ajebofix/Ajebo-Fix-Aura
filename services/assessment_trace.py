@@ -4,6 +4,7 @@ Internal manifests are stored only with professional snapshots. Public projectio
 never serialize identifiers, arbitrary event payloads, reviewer prose or media.
 """
 from datetime import datetime
+from hashlib import sha256
 
 from evidence.models import EvidenceLink, VehicleEvidence
 from health.observation_models import ObservationDecision
@@ -41,6 +42,11 @@ STATES = {"healthy": "Healthy", "monitoring": "Monitoring", "attention": "Requir
 CATEGORIES = {"engine & powertrain", "transmission & drivetrain", "brakes", "electrical & electronics",
               "fuel & emissions", "body & interior", "cooling & hvac", "suspension & steering",
               "warning_light", "other", "observation"}
+
+
+def evidence_anchor(car_id, evidence_id):
+    # Page fragment only; never an authorization credential or media URL.
+    return "care-evidence-" + sha256(f"{car_id}:{evidence_id}".encode()).hexdigest()[:20]
 
 
 def _iso(value):
@@ -162,12 +168,13 @@ def _catalog(car, ownership):
             "Accepted document or media — not proof of diagnosis",
             observed=row.captured_at, recorded=row.uploaded_at, reviewed=row.reviewed_at)
         catalog[f"document:{link.id}"]["linked_to"] = subject_key
+        catalog[f"document:{link.id}"]["record_anchor"] = evidence_anchor(car.id, row.id)
     return catalog, actions, outcomes
 
 
 def build_manifest(car, ownership, evidence, reasons, review):
     """Internal trace; uses exact engine references, never claims all records support health."""
-    catalog, actions, outcomes = _catalog(car, ownership)
+    catalog, actions, _ = _catalog(car, ownership)
     refs = evidence["refs"]
     groups = {}
     # Use the actual outcome set evaluated by the canonical gate, including
@@ -176,7 +183,7 @@ def build_manifest(car, ownership, evidence, reasons, review):
     all_actions = {a.id: a for a in TreatmentAction.query.filter_by(car_id=car.id).all()}
 
     def group(key, reason):
-        return groups.setdefault(key, {"reason": reason, "references": [], "incomplete": False})
+        return groups.setdefault(key, {"key": key, "reason": reason, "references": [], "incomplete": False})
 
     def attach(key, source, relevance):
         target = groups[key]
@@ -305,8 +312,10 @@ def public_projection(manifest, *, catalog=None):
             record = {k: old[k] for k in ("category", "title", "finding", "verification", "observed_at",
                                             "recorded_at", "reviewed_at", "system")}
             record["relevance"] = ref["relevance"]
+            if catalog is None and old.get("record_anchor"):
+                record["record_anchor"] = old["record_anchor"]
             records.append(record)
-        result.append({"reason": group["reason"], "records": records, "incomplete": incomplete,
+        result.append({"key": group.get("key", "unlinked"), "reason": group["reason"], "records": records, "incomplete": incomplete,
                        "missing": not records})
     return {"groups": result, "incomplete": any(g["incomplete"] for g in result), "legacy": False}
 

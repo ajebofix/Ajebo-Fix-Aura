@@ -99,7 +99,7 @@
     {% if evidence_record_surface.records %}
     <div class="evidence-record-list">
         {% for record in evidence_record_surface.records %}
-        <article class="evidence-record-item">
+        <article class="evidence-record-item" {% if record.record_anchor %}id="{{ record.record_anchor }}"{% endif %}>
             <div class="evidence-record-item-head">
                 <div>
                     <div class="evidence-record-purpose">

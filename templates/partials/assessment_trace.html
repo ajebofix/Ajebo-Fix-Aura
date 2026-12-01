@@ -10,6 +10,7 @@
             {% if record.system %}<p>{{ record.system }}</p>{% endif %}
             <p>{{ record.finding }}</p>
             <p class="aura-trace-relevance">{{ record.relevance }}</p>
+            {% if record.record_anchor and evidence_record_surface is defined and evidence_record_surface and evidence_record_surface.mode == "reviewed_record" %}<a href="#{{ record.record_anchor }}">Open associated reviewed record</a>{% endif %}
             <dl>
                 <div><dt>Observed</dt><dd>{{ record.observed_at[:10] if record.observed_at else "Not recorded" }}</dd></div>
                 <div><dt>Recorded</dt><dd>{{ record.recorded_at[:10] if record.recorded_at else "Not recorded" }}</dd></div>

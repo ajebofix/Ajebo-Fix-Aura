@@ -152,6 +152,9 @@ def _provide_vehicle_evidence_record(sender, template, context, **extra):
         return
 
     payload = projection.to_dict()
+    from services.assessment_trace import evidence_anchor
+    for record in payload["records"]:
+        record["record_anchor"] = evidence_anchor(car.id, record["evidence_id"])
     payload["mode"] = "reviewed_record"
     context["evidence_record_surface"] = payload
 

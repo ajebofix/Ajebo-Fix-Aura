@@ -303,6 +303,11 @@ def get_evidence_timeline(
         authority=authority,
     )
 
+    if not advisor_view:
+        from models import CarOwnership
+        active = CarOwnership.query.filter_by(car_id=car_id, is_active=True).first()
+        events = [event for event in events if active and event.ownership_id == active.id]
+
     review_events: dict[int, VehicleEvent] = {}
     link_events: dict[int, list[VehicleEvent]] = {}
     for event in events:

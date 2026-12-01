@@ -255,18 +255,38 @@ def build_assessment_trace(car, ownership, evidence, health, review):
             associate(code, [f"review:{review.id}"])
         if health["health_status"] == "healthy":
             associate("review_basis", [f"review:{review.id}"])
-    # F05 supplies a scoped, safe conflict projection; do not guess a record
-    # identity from a displayed finding or expose its internal case keys.
+    # Use exact F05 source pointers, not textual matching. Both sources must
+    # still be eligible for this ownership and visible to the owner.
     conflicts = []
-    for case in evidence["conflicts"]["client_cases"]:
-        scope = case.get("scope", "")
-        system = scope.split(":")[-1] if scope.startswith("system:") else None
-        if system not in SYSTEMS:
-            system = None
-        conflicts.append({"system": system, "state": "Professional reconciliation required",
-                          "findings": [{"finding": _state(s.get("finding")), "recorded_at": s.get("recorded_at"),
-                                        "observed_at": s.get("observed_at")}
-                                       for s in case.get("sources", [])]})
+    if evidence["conflicts"]["open_count"]:
+        from services.evidence_conflicts import conflict_projection
+        cases, _, _ = conflict_projection(car, ownership)
+        for case in cases:
+            if case["state"] == "reconciled":
+                continue
+            keys = []
+            for source in case["sources"]:
+                key = source["key"]
+                if key.startswith("assessment:"):
+                    key = ":".join(key.split(":")[:2])
+                if source["visibility"] != "client" or key not in catalog:
+                    keys = []
+                    break
+                keys.append(key)
+            if not keys:
+                continue
+            associate("conflict", keys)
+            scope = case.get("scope", "")
+            system = scope.split(":")[-1] if scope.startswith("system:") else None
+            if system not in SYSTEMS:
+                system = None
+            conflicts.append({"keys": keys, "system": system, "state": "Professional reconciliation required",
+                              "findings": [{"finding": _state(source.get("finding")),
+                                            "recorded_at": source.get("recorded_at"),
+                                            "observed_at": source.get("observed_at")}
+                                           for source in case["sources"]]})
+            if len(conflicts) >= 12:
+                break
     reasons = []
     seen = set()
     for reason in health["risk_reasons"]:
@@ -293,9 +313,13 @@ def build_assessment_trace(car, ownership, evidence, health, review):
     # Cap presentation, retaining explicit incompleteness; snapshot is bounded too.
     ordered = list(dict.fromkeys([k for r in reasons for k in r["keys"]] + basis))
     kept = set(ordered[:40])
+    for reason in reasons:
+        reason["limited"] = reason["limited"] or any(k not in kept for k in reason["keys"])
+        reason["keys"] = list(dict.fromkeys(k for k in reason["keys"] if k in kept))
     trace = {"version": 1, "reasons": reasons, "records": {k: catalog[k] for k in ordered[:40]},
-             "basis": [k for k in basis if k in kept], "limited": len(keys) > len(kept),
-             "conflicts": conflicts,
+             "basis": list(dict.fromkeys(k for k in basis if k in kept)), "limited": len(keys) > len(kept),
+             "conflicts": [c for c in conflicts if all(k in kept for k in c["keys"])],
+             "conflict_details_limited": evidence["conflicts"]["open_count"] > len(conflicts),
              "assessment_finalized_at": health["last_assessed_at"],
              "review_window": health["evidence_freshness"],
              "next_review_at": health["next_review_at"]}
@@ -315,11 +339,15 @@ def publish_trace(trace, catalog):
                 "records": [numbers[k] for k in r["keys"] if k in numbers],
                 "limited": r["limited"] or any(k not in numbers for k in r["keys"])}
                for r in trace.get("reasons", [])]
+    conflicts = [{k: v for k, v in c.items() if k != "keys"} for c in trace.get("conflicts", [])
+                 if c.get("keys") and all(key in numbers for key in c["keys"])]
     return {"records": records, "reasons": reasons,
             "basis": [numbers[k] for k in trace.get("basis", []) if k in numbers],
             "limited": bool(trace.get("limited") or len(records) != len(trace.get("records", {}))
                             or any(r["limited"] for r in reasons)),
-            "conflicts": trace.get("conflicts", []),
+            "conflicts": conflicts,
+            "conflict_details_limited": bool(trace.get("conflict_details_limited") or
+                len(conflicts) != len(trace.get("conflicts", []))),
             "assessment_finalized_at": trace.get("assessment_finalized_at"),
             "review_window": trace.get("review_window"), "next_review_at": trace.get("next_review_at")}
 
@@ -331,11 +359,11 @@ def historical_traces(car, ownership, catalog):
     history = []
     for row in rows:
         frozen = (row.evidence_context or {}).get("assessment_trace_v1")
-        # Historical conflict details are omitted unless future durable
-        # source-specific visibility checks exist. Never rehydrate from newer data.
-        projection = publish_trace({**frozen, "conflicts": []}, catalog) if frozen else None
+        # Frozen facts only; live catalog is used solely as a disclosure filter.
+        projection = publish_trace(frozen, catalog) if frozen else None
         history.append({"status": LABELS.get(row.health_status, "Recorded health status"),
                         "reviewed_at": _date(row.created_at), "next_review_at": _date(row.review_due_at),
                         "trace": projection,
-                        "historical_conflicts_omitted": bool(frozen and frozen.get("conflicts"))})
+                        "legacy_reasons": [r for r in (row.reasons or []) if isinstance(r, str)
+                                           and _code(r) != "unlinked"] if not frozen else []})
     return history

@@ -410,3 +410,23 @@
     .aura-observation-count { margin-inline-start: 17px; }
     .aura-observation-item { padding: 10px; gap: 8px; }
 }
+
+
+/* F12 — assessment trace, separate from the broader evidence collection. */
+.assessment-evidence-section { margin: 20px 0; padding-top: 16px; border-top: 1px solid #dbe4e8; min-width: 0; }
+.assessment-evidence-section h3 { margin: 22px 0 12px; }
+.assessment-evidence-trace h4 { font-size: .95rem; margin: 18px 0 10px; }
+.assessment-evidence-reason, .assessment-evidence-item { border: 1px solid #dbe4e8; border-radius: 12px; padding: 14px; margin: 8px 0; background: #f7fafb; overflow-wrap: anywhere; color: #23343d; }
+.assessment-evidence-reason p, .assessment-evidence-item p { margin: 6px 0; line-height: 1.5; }
+.assessment-evidence-refs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.assessment-evidence-refs a { display: inline-flex; padding: 8px 10px; border: 1px solid #c8d8df; border-radius: 7px; color: #31566b; text-decoration: underline; }
+.assessment-evidence-item { scroll-margin-top: 90px; }
+.assessment-evidence-item-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; }
+.assessment-evidence-number { color: #526b7b; font-size: .78rem; }
+.assessment-evidence-verification { display: block; color: #466677; font-size: .85rem; font-weight: 600; margin: 8px 0; }
+.assessment-evidence-item dl { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,140px),1fr)); gap: 10px; margin: 12px 0; }
+.assessment-evidence-item dt { font-size: .76rem; color: #526b7b; }
+.assessment-evidence-item dd { margin: 3px 0 0; font-weight: 500; }
+.assessment-evidence-history { margin: 10px 0; padding: 12px; border: 1px solid #dbe4e8; border-radius: 10px; }
+.assessment-evidence-history > summary { cursor: pointer; font-weight: 600; padding: 8px 0; }
+.assessment-evidence-history > summary:focus-visible, .assessment-evidence-refs a:focus-visible { outline: 2px solid #31566b; outline-offset: 3px; }

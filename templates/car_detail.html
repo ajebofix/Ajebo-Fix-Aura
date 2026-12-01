@@ -422,7 +422,7 @@
         <dt>Last documented matching status</dt><dd>{{ health.last_documented_status_at[:10] if health.last_documented_status_at else "Not recorded" }}</dd>
         <dt>Latest care activity</dt><dd>{{ health.latest_care_activity_at[:10] if health.latest_care_activity_at else "Not recorded" }}{% if health.latest_care_activity_source %} · {{ health.latest_care_activity_source }}{% endif %}</dd>
         <dt>Latest professional care</dt><dd>{{ health.latest_professional_care_at[:10] if health.latest_professional_care_at else "Not recorded" }}{% if health.latest_professional_care_source %} · {{ health.latest_professional_care_source }}{% endif %}</dd>
-        <dt>Latest relevant reviewed evidence</dt><dd>{{ health.latest_evidence_at[:10] if health.latest_evidence_at else "Not recorded" }}</dd>
+        <dt>Latest reviewed care evidence</dt><dd>{{ health.latest_evidence_at[:10] if health.latest_evidence_at else "Not recorded" }}</dd>
         <dt>Evidence recorded in Aura</dt><dd>{{ health.latest_evidence_recorded_at[:10] if health.latest_evidence_recorded_at else "Not recorded" }}</dd>
         <dt>Last health review</dt><dd>{{ health.last_reviewed_at[:10] if health.last_reviewed_at else "Not recorded" }}</dd>
         <dt>Evidence freshness</dt><dd>{{ {"unknown": "Review not scheduled", "review_required": "Review required", "within_review_window": "Within documented review window"}.get(health.evidence_freshness, "Review not scheduled") }}</dd>
@@ -443,15 +443,15 @@
             <h3>Recommended next action</h3>
             <p>{{ health.next_action or "No next action recorded." }}</p>
             {% if health.assessment_evidence_history %}
-            <h3>Historical professional health reviews</h3>
+            <h3>Historical professional health reviews</h3><p class="muted">Up to 12 most recent reviews for this ownership.</p>
             {% for entry in health.assessment_evidence_history %}
             <details class="assessment-evidence-history">
                 <summary>{{ entry.reviewed_at[:10] }} · {{ entry.status }}</summary>
                 <p class="muted">Recorded review, not current vehicle condition. Next review at that time: {{ entry.next_review_at[:10] if entry.next_review_at else "Not recorded" }}.</p>
                 {% if entry.trace %}
                 {{ evidence_trace(entry.trace, "historic-evidence-" ~ loop.index) }}
-                {% if entry.historical_conflicts_omitted %}<p class="muted">Historical conflict details are not displayed because their current disclosure scope cannot be confirmed.</p>{% endif %}
-                {% else %}<p>Assessment-specific evidence was not captured for this earlier review. Later records are not presented as its supporting evidence.</p>{% endif %}
+                
+                {% else %}<p>Assessment-specific evidence was not captured for this earlier review. Later records are not presented as its supporting evidence.</p>{% if entry.legacy_reasons %}<ul>{% for reason in entry.legacy_reasons %}<li>{{ reason }}</li>{% endfor %}</ul>{% endif %}{% endif %}
             </details>
             {% endfor %}
             {% endif %}

@@ -12,7 +12,7 @@
         {% if reason.limited %}<p class="muted">A complete authorized record link is not established. Supporting material may be missing, restricted or not individually linked.</p>{% endif %}
     </div>
     {% else %}<p>No specific monitoring reason is recorded.</p>{% endfor %}
-    <h4>Evidence supporting this assessment</h4>
+    <h4>Evidence informing this assessment</h4>
     {% for record in trace.records %}
     <article class="assessment-evidence-item" id="{{ prefix }}-{{ record.number }}">
         <div class="assessment-evidence-item-head">
@@ -42,6 +42,7 @@
         </div>
     {% endfor %}
     {% endif %}
+    {% if trace.conflict_details_limited %}<p class="muted">Some conflict details are not available in this view or their current disclosure scope cannot be confirmed.</p>{% endif %}
     <p class="muted">This is a bounded, record-based explanation. Review windows apply to the overall health assessment, not independent validity of each item. Accepted evidence, recorded work and finalized findings do not by themselves prove fault resolution.</p>
 </div>
 {% endmacro %}

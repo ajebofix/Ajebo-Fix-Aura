@@ -1,5 +1,6 @@
 from flask import Blueprint, jsonify
 from flask_login import login_required, current_user
+from evidence.access_scope import reviewed_documents_visible
 
 from models import Car, CarOwnership
 from services.vehicle_intelligence import (
@@ -35,7 +36,8 @@ def get_car_health(car_id):
         is_active=True,
     ).first_or_404()
 
-    health = calculate_vehicle_health(car, ownership, include_trace=True)
+    health = calculate_vehicle_health(car, ownership, include_trace=True,
+                                      trace_documents=reviewed_documents_visible(current_user))
 
     return (
         jsonify(

@@ -11,6 +11,7 @@ from flask import (
     abort,
 )
 from flask_login import login_required, current_user
+from evidence.access_scope import reviewed_documents_visible
 from datetime import datetime, timedelta
 
 from models import (
@@ -890,7 +891,8 @@ def admin_vehicle_records(car_id):
     # ----------------------------------------------
     # Health snapshot (interpreted, non-diagnostic)
     # ------------------------------------------------
-    health = calculate_vehicle_health(car, ownership, include_trace=True, include_history=True)
+    health = calculate_vehicle_health(car, ownership, include_trace=True, include_history=True,
+                                       trace_documents=reviewed_documents_visible(current_user))
 
     conversation_records = ConversationRecord.query.filter_by(vehicle_id=car.id).all()
 

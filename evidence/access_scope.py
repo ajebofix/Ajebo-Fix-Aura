@@ -29,3 +29,11 @@ def client_evidence_in_scope(evidence, ownership):
     return (evidence.uploaded_by_user_id == ownership.user_id
             or any(e.ownership_id == ownership.id and not e.is_deleted and e.visibility == "client"
                    and e.event_type == "evidence.reviewed" for e in events))
+
+
+def reviewed_documents_visible(user):
+    """Reuse the existing reviewed-evidence feature and verified-email boundary."""
+    from flask import current_app, has_app_context
+
+    return bool(has_app_context() and current_app.config.get("EVIDENCE_TIMELINE_ENABLED", False)
+                and user and getattr(user, "email_verified_at", None))

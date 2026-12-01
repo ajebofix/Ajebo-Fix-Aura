@@ -14,6 +14,7 @@ from flask import (
     abort,
 )
 from flask_login import login_required, current_user
+from evidence.access_scope import reviewed_documents_visible
 from datetime import datetime
 import hashlib
 from sqlalchemy.exc import IntegrityError
@@ -255,7 +256,8 @@ def car_detail(car_id):
     ).first_or_404()
 
     car = ownership.car
-    health = calculate_vehicle_health(car, ownership, include_trace=True, include_history=True) if ownership else {}
+    health = calculate_vehicle_health(car, ownership, include_trace=True, include_history=True,
+                                       trace_documents=reviewed_documents_visible(current_user)) if ownership else {}
 
     guidance = RinaCareGuidanceEngine.generate_guidance(car.id, current_user.id)
     care_context = RinaCareContextService.get_active_care_context(
@@ -316,7 +318,8 @@ def car_health(car_id):
         is_active=True,
     ).first_or_404()
 
-    health = calculate_vehicle_health(ownership.car, ownership, include_trace=True)
+    health = calculate_vehicle_health(ownership.car, ownership, include_trace=True,
+                                      trace_documents=reviewed_documents_visible(current_user))
 
     return (
         jsonify(

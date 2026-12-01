@@ -7,6 +7,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from evidence.access_scope import reviewed_documents_visible
 from evidence.models import EvidenceBundleItem, EvidenceExtraction, VehicleEvidence
 from historical_ingestion.service import (
     HistoricalIngestionError,
@@ -19,7 +20,7 @@ from services.rina_contracts import RinaRequest
 from services.rina_memory_service import RinaMemoryBundle
 from services.rina_runtime_flags import rina_advisor_360_enabled
 from services.repair_progress import repair_progress_context
-from models import Car, CarOwnership
+from models import Car, CarOwnership, User
 from services.vehicle_intelligence import calculate_vehicle_health
 
 
@@ -638,7 +639,8 @@ def _trusted_context_payload(
     ownership = CarOwnership.query.filter_by(car_id=context.car_id, is_active=True).first()
     car = Car.query.filter_by(id=context.car_id).first()
     health = calculate_vehicle_health(car, ownership,
-        include_trace=context.authority in {"owner", "advisor", "administrator"}) if car and ownership else {}
+        include_trace=context.authority in {"owner", "advisor", "administrator"},
+        trace_documents=reviewed_documents_visible(User.query.filter_by(id=context.user_id).first())) if car and ownership else {}
     health_summary = {
         key: health.get(key)
         for key in (

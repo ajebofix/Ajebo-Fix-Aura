@@ -37,3 +37,19 @@ def reviewed_documents_visible(user):
 
     return bool(has_app_context() and current_app.config.get("EVIDENCE_TIMELINE_ENABLED", False)
                 and user and getattr(user, "email_verified_at", None))
+
+
+def reviewed_evidence_anchor(evidence_id):
+    """Opaque in-page navigation only; never an authorization grant or media URL."""
+    import hashlib
+    import hmac
+    from flask import current_app, has_app_context
+
+    if not has_app_context():
+        return None
+    secret = current_app.config.get("SECRET_KEY")
+    if not secret:
+        return None
+    key = secret.encode() if isinstance(secret, str) else secret
+    digest = hmac.new(key, f"f12-reviewed-evidence:{evidence_id}".encode(), hashlib.sha256).hexdigest()
+    return "reviewed-evidence-" + digest[:24]

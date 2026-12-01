@@ -5,6 +5,7 @@ from __future__ import annotations
 from flask import Blueprint, before_render_template, current_app, jsonify
 from flask_login import current_user, login_required
 
+from evidence.access_scope import reviewed_evidence_anchor
 from services.evidence_interaction import (
     EvidenceInteractionAccessError,
     EvidenceInteractionNotFound,
@@ -152,6 +153,8 @@ def _provide_vehicle_evidence_record(sender, template, context, **extra):
         return
 
     payload = projection.to_dict()
+    for record in payload["records"]:
+        record["source_anchor"] = reviewed_evidence_anchor(record["evidence_id"])
     payload["mode"] = "reviewed_record"
     context["evidence_record_surface"] = payload
 

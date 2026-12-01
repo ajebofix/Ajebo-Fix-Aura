@@ -5,7 +5,7 @@ Owner projections contain bounded structured facts, never raw notes, IDs or medi
 """
 from datetime import datetime
 
-from evidence.access_scope import client_evidence_in_scope
+from evidence.access_scope import client_evidence_in_scope, reviewed_evidence_anchor
 from evidence.models import EvidenceLink
 from health.observation_models import ObservationDecision
 from models import CarFault, Consultation, TreatmentPlan, VehicleAssessment, VehicleEvent, VehicleHealthSnapshot
@@ -55,10 +55,13 @@ def _code(reason):
     return REASONS.get(reason, "unlinked")
 
 
-def _card(category, title, finding, status, source, *, observed=None, recorded=None, reviewed=None):
+def _card(category, title, finding, status, source, *, observed=None, recorded=None, reviewed=None,
+          record_title=None, record_summary=None):
     return dict(category=category, title=title, finding=finding, verification=status,
                 source=source, observed_at=_date(observed), recorded_at=_date(recorded),
-                reviewed_at=_date(reviewed))
+                reviewed_at=_date(reviewed),
+                record_title=(record_title or "").strip()[:200] or None,
+                record_summary=(record_summary or "").strip()[:500] or None)
 
 
 def _catalog(car, ownership):
@@ -102,7 +105,7 @@ def _catalog(car, ownership):
                       and ownership.start_date and utc_naive(c.reported_at) >= utc_naive(ownership.start_date))
         if c.id in prior_concern_ids or (not own_report and c.id not in concern_event_ids):
             continue
-        # Never copy an advisor note or free-text title into this shared projection.
+        # Only owner-authored reports contribute original concern prose.
         category = c.category if c.category in {"observation", "engine & powertrain", "transmission & drivetrain",
             "brakes", "electrical & electronics", "fuel & emissions", "body & interior",
             "cooling & HVAC", "suspension & steering", "warning_light", "other"} else "vehicle concern"
@@ -112,7 +115,9 @@ def _catalog(car, ownership):
             "Reported observation; not a confirmed diagnosis",
             "Client report" if c.source == "client" else "Recorded observation",
             observed=c.observed_at, recorded=c.reported_at,
-            reviewed=c.reviewed_at if c.reviewed_by else None), ("reported_concern", c.id))
+            reviewed=c.reviewed_at if c.reviewed_by else None,
+            record_title=c.title if own_report else None,
+            record_summary=c.description if own_report else None), ("reported_concern", c.id))
 
     plans = {p.id for p in TreatmentPlan.query.join(Consultation).filter(
         TreatmentPlan.car_id == car.id, Consultation.car_id == car.id,
@@ -126,7 +131,7 @@ def _catalog(car, ownership):
             "Recorded intervention state: " + _state(a.status),
             "Completed intervention — outcome not implied" if completed else "Recorded care activity",
             "Treatment record", observed=a.completed_at if completed else a.started_at,
-            recorded=a.created_at), ("treatment_action", a.id))
+            recorded=a.created_at, record_title=a.title, record_summary=a.client_summary), ("treatment_action", a.id))
     outcomes = {o.id: o for o in TreatmentOutcome.query.filter_by(car_id=car.id, visibility="client").all()
                 if o.treatment_plan_id in plans and o.treatment_action_id in actions
                 and actions[o.treatment_action_id].treatment_plan_id == o.treatment_plan_id}
@@ -137,7 +142,7 @@ def _catalog(car, ownership):
             "Professionally recorded outcome" if professional else "Outcome not professionally verified",
             "Reviewed evidence" if o.provenance_kind == "reviewed_evidence" else
             ("Professional observation" if professional else "Recorded observation"),
-            observed=o.observed_at, recorded=o.created_at), ("treatment_outcome", o.id))
+            observed=o.observed_at, recorded=o.created_at, record_summary=o.summary), ("treatment_outcome", o.id))
 
     for e in events.values():
         if e.event_type not in SIGNALS | {"service", "driver_behavior", "prediction", "assessment.corrected",
@@ -150,7 +155,10 @@ def _catalog(car, ownership):
                  "prediction": "Recorded predictive indicator", "assessment.corrected": "Assessment correction",
                  "concern.resolved": "Recorded concern closure", "concern.reopened": "Concern reopened",
                  "concern.reported": "Concern reported"}.get(e.event_type, e.event_type.capitalize() + " system record")
-        put(f"event:{e.id}", _card(category, title, "Recorded care information",
+        finding = "Recorded care information"
+        if e.event_type in SIGNALS and e.severity in {"low", "medium", "high", "critical"}:
+            finding += "; recorded severity: " + e.severity + "."
+        put(f"event:{e.id}", _card(category, title, finding,
             "Recorded activity — not independent diagnostic verification", "Vehicle care record",
             observed=e.occurred_at or e.event_date, recorded=e.recorded_at), ("vehicle_event", e.id))
 
@@ -248,6 +256,9 @@ def build_assessment_trace(car, ownership, evidence, health, review):
             associate(code, [key])
     for p in evidence["protocols"]:
         key = f"protocol:{p['concern_id']}:{p['version']}"
+        if key in catalog:
+            catalog[key] = {**catalog[key], "finding": catalog[key]["finding"] +
+                            "; current effective state: " + _state(p["state"])}
         associate("monitoring" if p["state"] != "verified" else "verified_monitoring",
                   [f"concern:{p['concern_id']}", key])
     if review and review.reviewed_by_user_id:
@@ -289,8 +300,13 @@ def build_assessment_trace(car, ownership, evidence, health, review):
                 break
     reasons = []
     seen = set()
-    for reason in health["risk_reasons"]:
-        code = _code(reason)
+    explanations = list(health["risk_reasons"])
+    if evidence["critical"] and assessment:
+        explanations.append("Finalized professional assessment records a critical system finding or immediate risk.")
+        associate("critical_assessment", [f"assessment:{assessment[0]}"])
+    for reason in explanations:
+        code = ("critical_assessment" if reason.startswith("Finalized professional assessment records a critical")
+                else _code(reason))
         if (code, reason) in seen:
             continue
         seen.add((code, reason))
@@ -299,7 +315,8 @@ def build_assessment_trace(car, ownership, evidence, health, review):
         linked = [k for k, subject in subjects.items() if k.startswith("document:")
                   and subject in {subjects.get(v) for v in visible}]
         reasons.append({"code": code, "reason": reason, "keys": visible + sorted(linked),
-                        "limited": not visible or len(visible) != len(keys)})
+                        "limited": not visible or len(visible) != len(keys) or
+                        (code == "conflict" and evidence["conflicts"]["open_count"] > len(conflicts))})
     # Evidence basis and recorded verified outcomes are contextual, not
     # claims that every input supports the final status.
     basis = []
@@ -330,11 +347,20 @@ def publish_trace(trace, catalog):
     """Recheck live visibility for frozen material; never replace frozen facts."""
     records = []
     numbers = {}
+    text_withheld = False
     for key, row in trace.get("records", {}).items():
         if key not in catalog:
             continue
         numbers[key] = len(records) + 1
-        records.append({"number": numbers[key], **row})
+        card = {**row}
+        # Never reintroduce frozen prose changed or redacted in the source.
+        for field in ("record_title", "record_summary"):
+            if card.get(field) != catalog[key].get(field):
+                card[field] = None
+                text_withheld = True
+        if key.startswith("document:"):
+            card["source_anchor"] = reviewed_evidence_anchor(int(key.split(":")[1]))
+        records.append({"number": numbers[key], **card})
     reasons = [{"code": r["code"], "reason": r["reason"],
                 "records": [numbers[k] for k in r["keys"] if k in numbers],
                 "limited": r["limited"] or any(k not in numbers for k in r["keys"])}
@@ -343,7 +369,7 @@ def publish_trace(trace, catalog):
                  if c.get("keys") and all(key in numbers for key in c["keys"])]
     return {"records": records, "reasons": reasons,
             "basis": [numbers[k] for k in trace.get("basis", []) if k in numbers],
-            "limited": bool(trace.get("limited") or len(records) != len(trace.get("records", {}))
+            "limited": bool(text_withheld or trace.get("limited") or len(records) != len(trace.get("records", {}))
                             or any(r["limited"] for r in reasons)),
             "conflicts": conflicts,
             "conflict_details_limited": bool(trace.get("conflict_details_limited") or

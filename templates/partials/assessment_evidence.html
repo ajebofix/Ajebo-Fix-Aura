@@ -19,6 +19,8 @@
             <strong>{{ record.title }}</strong>
             <span class="assessment-evidence-number">Record {{ record.number }}</span>
         </div>
+        {% if record.record_title %}<p><strong>{{ record.record_title }}</strong></p>{% endif %}
+        {% if record.record_summary %}<p>{{ record.record_summary }}</p>{% endif %}
         <p>{{ record.finding }}</p>
         <span class="assessment-evidence-verification">{{ record.verification }}</span>
         <dl>
@@ -27,6 +29,7 @@
             <div><dt>Recorded</dt><dd>{{ record.recorded_at[:10] if record.recorded_at else "Not recorded" }}</dd></div>
             <div><dt>Reviewed / finalized</dt><dd>{{ record.reviewed_at[:10] if record.reviewed_at else "Not recorded" }}</dd></div>
         </dl>
+        {% if record.source_anchor %}<a href="#{{ record.source_anchor }}">Open reviewed evidence entry</a>{% endif %}
         {% if record.number in trace.basis %}<p class="muted">Recorded assessment or care context; not by itself clearance of the vehicle.</p>{% endif %}
     </article>
     {% else %}<p>No assessment-specific authorized record can be shown yet.</p>{% endfor %}
@@ -42,6 +45,7 @@
         </div>
     {% endfor %}
     {% endif %}
+    {% if trace.limited %}<p class="muted">This trace may be incomplete: records can be missing, restricted, changed or outside the displayed limit.</p>{% endif %}
     {% if trace.conflict_details_limited %}<p class="muted">Some conflict details are not available in this view or their current disclosure scope cannot be confirmed.</p>{% endif %}
     <p class="muted">This is a bounded, record-based explanation. Review windows apply to the overall health assessment, not independent validity of each item. Accepted evidence, recorded work and finalized findings do not by themselves prove fault resolution.</p>
 </div>

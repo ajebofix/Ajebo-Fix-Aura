@@ -5,7 +5,8 @@ Owner projections contain bounded structured facts, never raw notes, IDs or medi
 """
 from datetime import datetime
 
-from evidence.models import EvidenceLink, VehicleEvidence
+from evidence.access_scope import client_evidence_in_scope
+from evidence.models import EvidenceLink
 from health.observation_models import ObservationDecision
 from models import CarFault, Consultation, TreatmentPlan, VehicleAssessment, VehicleEvent, VehicleHealthSnapshot
 from services.health_evidence import utc_naive, verified_action_outcome
@@ -185,7 +186,7 @@ def _catalog(car, ownership):
         review = review_events.get(link.evidence_id)
         ev = link.evidence
         if (not event or event.subject_id != link.evidence_id or not review or review.new_state != "accepted"
-                or not ev or ev.car_id != car.id or ev.visibility != "client"
+                or not ev or not client_evidence_in_scope(ev, ownership)
                 or ev.review_status != "accepted" or ev.storage_state != "available" or ev.deleted_at
                 or not ev.reviewed_at or not ev.reviewed_by_user_id
                 or (ev.retention_until and utc_naive(ev.retention_until) <= datetime.utcnow())

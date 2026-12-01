@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from evidence.access_scope import active_evidence_ownership, client_evidence_in_scope
 from evidence.models import EvidenceLink, VehicleEvidence
 from models import Car, CarFault, VehicleEvent
 from security.access import resolve_vehicle_authority
@@ -229,6 +230,7 @@ def _safe_links(
     *,
     evidence: VehicleEvidence,
     link_events: list[VehicleEvent],
+    ownership=None,
 ) -> tuple[SafeConcernLink, ...]:
     events_by_link_id: dict[int, VehicleEvent] = {}
     for event in link_events:
@@ -261,6 +263,15 @@ def _safe_links(
         ).first()
         if concern is None:
             continue
+        if ownership is not None:
+            prior_event = VehicleEvent.query.filter(
+                VehicleEvent.car_id == evidence.car_id,
+                VehicleEvent.ownership_id != ownership.id,
+                VehicleEvent.subject_type == "reported_concern",
+                VehicleEvent.subject_id == concern.id,
+            ).first()
+            if prior_event is not None:
+                continue
         linked_at = event.occurred_at or event.recorded_at or event.created_at
         safe.append(
             SafeConcernLink(
@@ -293,12 +304,18 @@ def get_evidence_timeline(
         .order_by(VehicleEvidence.reviewed_at.desc(), VehicleEvidence.id.desc())
         .all()
     )
+    ownership = active_evidence_ownership(car_id) if not advisor_view else None
+    if not advisor_view:
+        evidence_rows = [row for row in evidence_rows if client_evidence_in_scope(row, ownership)]
     evidence_ids = tuple(row.id for row in evidence_rows)
     events = _canonical_events_for(
         car_id=car_id,
         evidence_ids=evidence_ids,
         authority=authority,
     )
+
+    if not advisor_view:
+        events = [e for e in events if ownership and e.ownership_id == ownership.id]
 
     review_events: dict[int, VehicleEvent] = {}
     link_events: dict[int, list[VehicleEvent]] = {}
@@ -335,6 +352,7 @@ def get_evidence_timeline(
                 linked_concerns=_safe_links(
                     evidence=evidence,
                     link_events=link_events.get(evidence.id, []),
+                    ownership=ownership,
                 ),
                 uploaded_by_self=evidence.uploaded_by_user_id == viewer_user_id,
                 can_request_private_content=True,

@@ -274,3 +274,29 @@ def test_reconciliation_repairs_missing_delete_pending_and_orphan_risk(app):
         assert orphan.storage_state == "failed"
         assert orphan.storage_failure_reason_code == "orphan_cleanup_completed"
         assert orphan.object_key not in store.objects
+
+
+def test_transfer_blocks_old_owner_evidence_even_with_new_active_authority(app):
+    from datetime import timedelta
+    from services.evidence_timeline import get_client_safe_evidence_timeline
+    from evidence.review import review_evidence
+
+    with app.app_context():
+        former = _create_user(suffix=80)
+        current = _create_user(suffix=81)
+        advisor = _create_user(suffix=82, role="admin")
+        car = _create_owned_car(former, suffix=80)
+        store = MemoryPrivateStore()
+        evidence = _create_evidence(car=car, uploader=former, store=store, suffix=80)
+        review_evidence(reviewer_user_id=advisor.id, evidence_id=evidence.id,
+                        decision="accepted", reason_code="advisor_verified")
+        old = CarOwnership.query.filter_by(car_id=car.id, is_active=True).one()
+        old.is_active = False
+        old.end_date = datetime.utcnow()
+        db.session.add(CarOwnership(car_id=car.id, user_id=current.id, is_active=True,
+            start_date=datetime.utcnow() + timedelta(seconds=1), plate_number="RV-081-LA"))
+        db.session.commit()
+        assert get_client_safe_evidence_timeline(car_id=car.id, viewer_user_id=current.id).records == ()
+        with pytest.raises(EvidenceRetrievalAccessError):
+            create_retrieval_grant(user_id=current.id, evidence_id=evidence.id,
+                                   secret_key=SECRET, grant_seconds=GRANT_SECONDS)

@@ -12,6 +12,7 @@ from typing import Mapping
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from sqlalchemy.exc import SQLAlchemyError
 
+from evidence.access_scope import active_evidence_ownership, client_evidence_in_scope
 from evidence.models import EvidenceLink, VehicleEvidence
 from evidence.storage import (
     EvidenceStorageConfigurationError,
@@ -153,12 +154,13 @@ def _resolve_visible_evidence(*, user_id: int, evidence_id: int) -> tuple[Vehicl
         return evidence, authority
 
     if authority == "owner":
-        if evidence.visibility != "client":
+        if not client_evidence_in_scope(evidence, active_evidence_ownership(evidence.car_id)):
             raise EvidenceRetrievalAccessError("Evidence is not available for this account.")
         return evidence, authority
 
     if authority == "driver":
-        if evidence.visibility != "client" or evidence.uploaded_by_user_id != user_id:
+        if (evidence.uploaded_by_user_id != user_id
+                or not client_evidence_in_scope(evidence, active_evidence_ownership(evidence.car_id))):
             raise EvidenceRetrievalAccessError("Evidence is not available for this account.")
         return evidence, authority
 

@@ -273,6 +273,14 @@ def create_app():
             "form-action 'self'"
         )
 
+        if request.path == "/sharing" or request.path.startswith("/sharing/"):
+            response.headers["Referrer-Policy"] = "no-referrer"
+            response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'none'; style-src 'self' 'unsafe-inline'; "
+                "form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+            )
+
         if is_production:
             response.headers["Strict-Transport-Security"] = (
                 "max-age=31536000; includeSubDomains"
@@ -283,6 +291,7 @@ def create_app():
     from public_site.routes import public_site_bp
     from auth.routes import auth_bp, advisor_bp
     from cars.routes import cars_bp
+    from sharing.routes import sharing_bp
     from admin.routes import admin_bp
     from partnerships.routes import gulf_bp
     from admin.progression_routes import concern_progression_bp
@@ -322,6 +331,7 @@ def create_app():
     app.register_blueprint(email_verification_bp)
     app.register_blueprint(session_registry_bp)
     app.register_blueprint(cars_bp)
+    app.register_blueprint(sharing_bp)
     app.register_blueprint(client_billing_bp)
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(driver_bp)

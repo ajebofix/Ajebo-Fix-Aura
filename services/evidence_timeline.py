@@ -293,6 +293,9 @@ def get_evidence_timeline(
         .order_by(VehicleEvidence.reviewed_at.desc(), VehicleEvidence.id.desc())
         .all()
     )
+    if not advisor_view:
+        from evidence.stewardship import current_stewardship_allows
+        evidence_rows = [row for row in evidence_rows if current_stewardship_allows(row)]
     evidence_ids = tuple(row.id for row in evidence_rows)
     events = _canonical_events_for(
         car_id=car_id,

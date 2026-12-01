@@ -269,9 +269,11 @@ def car_detail(car_id):
         .all()
     )
 
-    consultations = Consultation.query.filter_by(car_id=car.id).all()
+    consultations = Consultation.query.filter_by(car_id=car.id, ownership_id=ownership.id, client_id=current_user.id).all()
 
-    assessments = VehicleAssessment.query.filter_by(car_id=car.id).all()
+    assessments = VehicleAssessment.query.join(Consultation).filter(
+        VehicleAssessment.car_id == car.id, Consultation.car_id == car.id,
+        Consultation.ownership_id == ownership.id, Consultation.client_id == current_user.id).all()
 
     has_active_consultation = any(c.status == "in_progress" for c in consultations)
 

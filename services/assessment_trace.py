@@ -6,6 +6,7 @@ never serialize identifiers, arbitrary event payloads, reviewer prose or media.
 from datetime import datetime
 
 from evidence.models import EvidenceLink, VehicleEvidence
+from health.observation_models import ObservationDecision
 from models import CarFault, Consultation, TreatmentPlan, VehicleAssessment, VehicleEvent, VehicleHealthSnapshot
 from services.health_evidence import utc_naive, verified_action_outcome
 from treatment.models import TreatmentAction, TreatmentOutcome
@@ -108,6 +109,20 @@ def _catalog(car, ownership):
             "Professionally recorded outcome" if o.provenance_kind in {"professional_observation", "reviewed_evidence"}
             else "Insufficient verification", observed=o.observed_at, recorded=o.created_at,
             subject=("treatment_outcome", o.id))
+    for decision in ObservationDecision.query.filter_by(car_id=car.id, ownership_id=ownership.id).all():
+        if decision.concern_id not in concerns:
+            continue
+        add("monitoring", decision.id, "Professional monitoring decision",
+            {"planned": "Protocol defined", "monitoring": "Monitoring continues", "recurrence": "Recurrence recorded",
+             "verified": "Protocol verification recorded", "escalated": "Professional escalation recorded"}.get(decision.state, "Not established"),
+            "Recorded protocol decision — not overall health approval", recorded=decision.created_at,
+            reviewed=decision.created_at if decision.state == "verified" else None)
+        catalog[f"monitoring:{decision.id}"]["concern"] = decision.concern_id
+    for review in VehicleHealthSnapshot.query.filter_by(car_id=car.id, ownership_id=ownership.id,
+                                                          triggered_by="advisor_health_review").all():
+        if review.reviewed_by_user_id:
+            add("review", review.id, "Professional overall health review", _state(review.health_status),
+                "Recorded professional health decision", reviewed=review.created_at)
     event_labels = {"service": "Maintenance record", "assessment.corrected": "Assessment correction",
                     "driver_behavior": "Recorded driving observation", "prediction": "Recorded predictive indicator",
                     **{s: "Recorded system signal" for s in ("engine", "suspension", "transmission", "brake", "electrical", "cooling", "body_repair")}}
@@ -155,6 +170,10 @@ def build_manifest(car, ownership, evidence, reasons, review):
     catalog, actions, outcomes = _catalog(car, ownership)
     refs = evidence["refs"]
     groups = {}
+    # Use the actual outcome set evaluated by the canonical gate, including
+    # undisclosable rows; only the authorized subset is ever projected.
+    all_outcomes = TreatmentOutcome.query.filter_by(car_id=car.id).all()
+    all_actions = {a.id: a for a in TreatmentAction.query.filter_by(car_id=car.id).all()}
 
     def group(key, reason):
         return groups.setdefault(key, {"reason": reason, "references": [], "incomplete": False})
@@ -169,7 +188,7 @@ def build_manifest(car, ownership, evidence, reasons, review):
 
     for reason in reasons:
         key = _reason_key(reason)
-        group(key, reason if key != "unlinked" else "Other recorded health consideration")
+        group(key, "Recorded system signals require review" if key == "signals" else reason if key != "unlinked" else "Other recorded health consideration")
         if key == "assessment_findings" and refs["assessment"]:
             attach(key, f"assessment:{refs['assessment'][0]}", "Finding requires review")
         elif key == "concerns":
@@ -178,15 +197,15 @@ def build_manifest(car, ownership, evidence, reasons, review):
                     attach(key, f"concern:{row[0]}", "Outstanding observation prevents reassurance")
         elif key in {"repair", "treatment"}:
             for row in refs["actions"]:
-                action = actions.get(row[0])
+                action = all_actions.get(row[0])
                 if key == "repair" and row[1] == "completed":
                     # A hidden outcome may also have influenced the gate; do not imply
                     # the visible subset is the complete set of professional findings.
-                    if action and verified_action_outcome(action, list(outcomes.values())):
+                    if action and verified_action_outcome(action, all_outcomes):
                         continue
                     attach(key, f"repair:{row[0]}", "Work recorded; resolution not established")
                     for outcome in refs["outcomes"]:
-                        if outcome[1] == row[0]:
+                        if outcome[1] == row[0] and action and action.completed_at and outcome[4] and utc_naive(datetime.fromisoformat(outcome[4])) >= utc_naive(action.completed_at):
                             attach(key, f"outcome:{outcome[0]}", "Recorded outcome requiring review")
                 elif key == "treatment" and row[1] in {"planned", "scheduled", "in_progress", "deferred"}:
                     attach(key, f"repair:{row[0]}", "Outstanding treatment")
@@ -195,8 +214,47 @@ def build_manifest(car, ownership, evidence, reasons, review):
                      "behavior": {"driver_behavior"}, "prediction": {"prediction"}, "assessment_correction": {"assessment.corrected"}}[key]
             for row in refs["events"]:
                 if row[1] in kinds:
+                    if key == "assessment_correction" and (not refs["assessment"] or not row[4]
+                            or utc_naive(datetime.fromisoformat(row[4])) < utc_naive(datetime.fromisoformat(refs["assessment"][1]))):
+                        continue
                     attach(key, f"event:{row[0]}", "Recorded information considered by health engine")
-        elif key in {"conflict", "monitoring", "review", "review_changed", "review_expired", "unlinked"}:
+        elif key == "conflict":
+            from services.evidence_conflicts import conflict_projection
+            cases, _, _ = conflict_projection(car, ownership)
+            for case in cases:
+                if case["state"] == "reconciled":
+                    continue
+                for source in case["sources"]:
+                    if source["visibility"] != "client":
+                        groups[key]["incomplete"] = True
+                        continue
+                    parts = source["key"].split(":")
+                    if parts[0] == "assessment":
+                        attach(key, ":".join(parts[:2]), "Competing professional finding; reconciliation required")
+                    elif parts[0] == "outcome":
+                        attach(key, source["key"], "Competing treatment outcome; reconciliation required")
+                    elif parts[0] == "action":
+                        attach(key, "repair:" + parts[1], "Competing work record; reconciliation required")
+                    else:
+                        groups[key]["incomplete"] = True
+        elif key == "monitoring":
+            for p in evidence["protocols"]:
+                if p["state"] == "verified":
+                    continue
+                decision = ObservationDecision.query.filter_by(car_id=car.id, ownership_id=ownership.id,
+                    concern_id=p["concern_id"], version=p["version"]).first()
+                if p["client_visible"]:
+                    attach(key, f"concern:{p['concern_id']}", "Concern requiring monitoring")
+                    if decision:
+                        attach(key, f"monitoring:{decision.id}", "Recorded protocol; current verification remains outstanding")
+                else:
+                    groups[key]["incomplete"] = True
+        elif key in {"review", "review_changed", "review_expired"}:
+            if review:
+                attach(key, f"review:{review.id}", "Previous recorded review; current requirements still apply")
+            else:
+                groups[key]["incomplete"] = True
+        elif key == "unlinked":
             groups[key]["incomplete"] = True
     if refs["assessment"]:
         group("assessment_basis", "Professional assessment considered")
@@ -204,15 +262,18 @@ def build_manifest(car, ownership, evidence, reasons, review):
     if "repair" not in groups:
         for row in refs["actions"]:
             action = actions.get(row[0])
-            if row[1] == "completed" and action and verified_action_outcome(action, list(outcomes.values())):
+            if row[1] == "completed" and action and verified_action_outcome(action, all_outcomes):
                 group("repair_basis", "Recorded repair outcome considered")
                 attach("repair_basis", f"repair:{row[0]}", "Completed work considered")
-                applicable = [o for o in outcomes.values() if o.treatment_action_id == action.id
-                              and utc_naive(o.observed_at) >= utc_naive(action.completed_at)]
+                applicable = [o for o in all_outcomes if o.treatment_action_id == action.id and o.treatment_plan_id == action.treatment_plan_id
+                              and o.observed_at and utc_naive(o.observed_at) >= utc_naive(action.completed_at)]
                 latest = max(utc_naive(o.observed_at) for o in applicable)
                 for o in applicable:
                     if utc_naive(o.observed_at) == latest:
                         attach("repair_basis", f"outcome:{o.id}", "Subsequent professional resolution observation")
+    if not reasons and review:
+        group("review_basis", "Recorded professional review considered")
+        attach("review_basis", f"review:{review.id}", "Recorded professional health review")
     # Related accepted documents are shown separately from directly evaluated inputs.
     for value in groups.values():
         direct = {r["source"] for r in value["references"]}
@@ -238,7 +299,7 @@ def public_projection(manifest, *, catalog=None):
             if not old or (catalog is not None and key not in catalog):
                 incomplete = True
                 continue
-            if catalog is not None and old.get("linked_to") != catalog[key].get("linked_to"):
+            if catalog is not None and (old.get("linked_to") != catalog[key].get("linked_to") or (old["category"] == "document" and old.get("reviewed_at") != catalog[key].get("reviewed_at"))):
                 incomplete = True
                 continue
             record = {k: old[k] for k in ("category", "title", "finding", "verification", "observed_at",

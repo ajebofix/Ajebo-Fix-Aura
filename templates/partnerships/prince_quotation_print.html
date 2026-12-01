@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow,noarchive">
-  <title>{{ quotation_ref }} · Prince quotation preview</title>
+  <title>{{ quotation_ref }} · {{ "Customer estimate" if customer_copy else "Prince quotation preview" }}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/prince_quotation_print.css') }}">
   <script defer src="{{ url_for('static', filename='js/prince_quotation_print.js') }}"></script>
 </head>
@@ -13,19 +13,19 @@
 <nav class="print-toolbar" aria-label="Print options">
   <a href="{{ url_for('prince_pilot.estimate_workspace', slug=slug, job_id=job.job_id) }}">Back to estimate</a>
   <button type="button" id="print-quotation">Print / Save as PDF</button>
-  <p>Use your browser's print menu to save a PDF. {% if training %}This is a fictional training document only; do not send it to customers.{% else %}Internal estimate preview; continue the approved customer quotation procedure.{% endif %}</p>
+  <p>Use your browser's print menu to save a PDF. {% if training %}This is a fictional training document only; do not send it to customers.{% elif customer_copy %}Customer estimate. In the print dialog disable browser headers and footers for a clean PDF. Generation is logged; delivery is not automatic.{% else %}Internal estimate preview; continue the approved customer quotation procedure.{% endif %}</p>
 </nav>
 <main class="quotation">
-  <div class="demo-notice">{% if training %}TRAINING SAMPLE · NOT FOR CUSTOMER ISSUE{% else %}INTERNAL PILOT ESTIMATE · NOT FOR CUSTOMER ISSUE{% endif %}</div>
+  {% if not customer_copy %}<div class="demo-notice">{% if training %}TRAINING SAMPLE · NOT FOR CUSTOMER ISSUE{% else %}INTERNAL PILOT ESTIMATE · NOT FOR CUSTOMER ISSUE{% endif %}</div>{% endif %}
   <header class="letterhead">
     <div class="brand"><img src="{{ url_for('static', filename='img/prince-workshop-logo-pilot.jpg') }}" alt="Prince Automobile Clinic logo" width="68" height="68">
-      <div><h1>{{ workshop_name }}</h1><p>Workshop services · Powered by Aura</p></div>
+      <div><h1>{{ workshop_name }}</h1><p>Workshop services · Powered by Aura</p>{% if customer_copy %}<p>08033305930 · princeautomobileclinic@gmail.com</p>{% endif %}</div>
     </div>
     <div class="document-title"><strong>ESTIMATE</strong><span>{{ quotation_ref }}</span><span>Version {{ quotation.version }}</span></div>
   </header>
   <section class="metadata">
     <div><h2>Prepared for</h2><strong>{{ job.customer }}</strong><p>{{ job.brand }} {{ job.model }}{% if job.year %} · {{ job.year }}{% endif %}</p></div>
-    <div><h2>Estimate details</h2><p>Job reference: #{{ job.job_id }}</p><p>Internally approved: {{ approved_date }} (UTC)</p><p>Currency: Nigerian naira (NGN)</p></div>
+    <div><h2>Estimate details</h2><p>Job reference: #{{ job.job_id }}</p>{% if customer_copy %}<p>Issued: {{ issued_date }}</p>{% else %}<p>Internally approved: {{ approved_date }} (UTC)</p>{% endif %}<p>Currency: Nigerian naira (NGN)</p></div>
   </section>
   <table class="items">
     <thead><tr><th scope="col">Description</th><th scope="col">Qty</th><th scope="col">Unit price</th><th scope="col">Amount</th></tr></thead>
@@ -40,8 +40,8 @@
     <div><span>Discount</span><strong>{{ money(quotation.discount_kobo) }}</strong></div>
     <div class="grand-total"><span>Estimated total</span><strong>{{ money(quotation.total_kobo) }}</strong></div>
   </section>
-  <section class="terms"><h2>Quotation status</h2><p>{% if training %}This fictional estimate has been approved internally for training.{% else %}This estimate has been approved internally for the restricted pilot.{% endif %} This document does not establish customer authorization; any customer decision is recorded separately. It is not an invoice, receipt, payment request or proof of completed work.</p><p>Taxes have not been assessed in this pilot. Real quotation issuance, validity and applicable taxes must be confirmed separately.</p></section>
-  <footer>Prince Automobile Clinic · Aura workshop pilot · {{ "TRAINING SAMPLE" if training else "INTERNAL PILOT RECORD" }}</footer>
+  {% if customer_copy %}<section class="terms"><h2>Estimate terms</h2><p>The estimated total covers the listed work and includes applicable charges as reviewed by Prince Automobile Clinic. Please confirm price and availability with the workshop before acceptance; additional work or changes require a revised written agreement.</p><p>Written customer authorization is required before chargeable work begins. This estimate is not an invoice, tax receipt, payment demand or proof of completed work.</p><p>For clarification, contact Prince Automobile Clinic at 08033305930 or princeautomobileclinic@gmail.com.</p></section>{% else %}<section class="terms"><h2>Quotation status</h2><p>{% if training %}This fictional estimate has been approved internally for training.{% else %}This estimate has been approved internally for the restricted pilot.{% endif %} This document does not establish customer authorization; any customer decision is recorded separately. It is not an invoice, receipt, payment request or proof of completed work.</p><p>Taxes have not been assessed in this pilot. Real quotation issuance, validity and applicable taxes must be confirmed separately.</p></section>{% endif %}
+  <footer>Prince Automobile Clinic · {{ "Customer estimate · Powered by Aura" if customer_copy else ("Aura workshop pilot · TRAINING SAMPLE" if training else "Aura workshop pilot · INTERNAL PILOT RECORD") }}</footer>
 </main>
 </body>
 </html>

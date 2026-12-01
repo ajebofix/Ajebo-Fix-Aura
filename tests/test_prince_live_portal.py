@@ -687,3 +687,58 @@ def test_returning_vehicle_operator_cannot_lookup_unassigned(live, app, client, 
                                headers={"X-CSRF-Token": csrf})
         assert response.status_code == 404
         assert b"Synthetic other customer" not in response.data
+
+
+def test_customer_estimate_copy_preserves_approved_total_and_audit(live, app, client, monkeypatch):
+    from partnerships.prince_models import PrinceAudit, PrinceEstimate, PrinceCustomerAuthorization
+    app.config.update(PRINCE_LIVE_WORKSHOP_APPROVED=True, PRINCE_LIVE_STAFF_ADMIN_APPROVED=True,
+                      PRINCE_LIVE_AUTHORIZATION_APPROVED=True, PRINCE_LIVE_FINANCE_APPROVED=True)
+    monkeypatch.setenv("PRINCE_LIVE_PRIVACY_NOTICE_VERSION", "prince-notice-v1")
+    tenant = PrinceTenant.query.filter_by(slug="prince").one()
+    tenant.approved_privacy_notice_version = "prince-notice-v1"
+    tenant.intake_enabled = True
+    db.session.commit()
+    assert _sign_in(client).status_code == 303
+    root = "/pilot/workshops/prince"
+    client.get(root + "/operator")
+    with client.session_transaction() as sess:
+        csrf = sess["_csrf_token"]
+    def post(path, data):
+        return client.post(path, json=data, headers={"X-CSRF-Token": csrf})
+    created = post(root + "/intake", {"full_name": "Synthetic customer", "vehicle_brand": "Toyota",
+                                      "vehicle_model": "Camry", "privacy_notice_version": "prince-notice-v1",
+                                      "participation_confirmed": True})
+    assert created.status_code == 201
+    job = root + "/jobs/" + str(created.json["job_id"])
+    assert post(job + "/estimates", {"expected_version": 0, "discount_kobo": 10000,
+                "items": [{"category": "labour", "description": "Inspection service",
+                           "quantity": 1, "unit_kobo": 110000}]}).status_code == 201
+    path = job + "/estimates/1/customer-copy"
+    assert _staff_post(client, path, {"issue_attested": "yes"}).status_code == 404
+    assert post(job + "/estimates/1/approve", {"approval_note": "Private approval note for test scope."}).status_code == 200
+    assert client.get(path).status_code == 405 or client.get(path).status_code == 404
+    assert client.post(path, data={"issue_attested": "yes"}).status_code == 400
+    assert _staff_post(client, path, {}).status_code == 400
+    internal = client.get(job + "/estimates/1/print")
+    assert b"NOT FOR CUSTOMER ISSUE" in internal.data
+    copy = _staff_post(client, path, {"issue_attested": "yes"})
+    assert copy.status_code == 200
+    assert b"NOT FOR CUSTOMER ISSUE" not in copy.data
+    assert b"Private approval note" not in copy.data and b"Synthetic staff" not in copy.data
+    assert b"princeautomobileclinic@gmail.com" in copy.data
+    assert "₦1,000.00".encode() in copy.data
+    assert PrinceEstimate.query.one().total_kobo == 100000
+    assert PrinceCustomerAuthorization.query.count() == 0
+    assert _staff_post(client, path, {"issue_attested": "yes"}).status_code == 200
+    assert PrinceAudit.query.filter_by(action="customer_estimate_issued").count() == 1
+    assert PrinceAudit.query.filter_by(action="customer_estimate_copy_generated").count() == 1
+    workspace = client.get(job + "/estimate")
+    assert b"Prepared by Synthetic staff" in workspace.data
+    assert b"Customer Estimate Issued" in workspace.data
+    audit = client.get("/prince-staff/audit?kind=estimate")
+    assert audit.status_code == 200 and b"Customer Estimate Issued" in audit.data
+    member = db.session.get(PrinceMembership, live)
+    member.role = "operator"
+    db.session.commit()
+    assert client.get("/prince-staff/audit").status_code == 404
+    assert _staff_post(client, path, {"issue_attested": "yes"}).status_code == 404

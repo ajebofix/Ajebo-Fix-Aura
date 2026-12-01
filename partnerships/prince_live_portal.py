@@ -103,7 +103,7 @@ AUTHORIZATION_ENDPOINTS = frozenset({
 
 
 FINANCE_ENDPOINTS = frozenset({
-    "prince_pilot.print_estimate", "prince_pilot.invoice_workspace",
+    "prince_pilot.print_estimate", "prince_pilot.customer_estimate_copy", "prince_pilot.invoice_workspace",
     "prince_pilot.invoice_detail", "prince_pilot.issue_invoice",
     "prince_pilot.payment_history", "prince_pilot.report_payment",
     "prince_pilot.review_payment", "prince_pilot.issue_receipt",
@@ -150,6 +150,7 @@ STAFF_ADMIN_ENDPOINTS = frozenset({
     "prince_live.change_own_email", "prince_live.suspend_operator",
     "prince_live.change_staff_role", "prince_live.release_setup",
     "prince_live.change_password", "prince_live.issue_recovery_code", "prince_live.approve_vehicle_details",
+    "prince_live.workshop_audit",
 })
 
 
@@ -286,6 +287,10 @@ def sign_in():
         abort(401)
     session["prince_live_staff_id"] = user.id
     session.permanent = False
+    member = _staff_member(user)
+    db.session.add(PrinceAudit(tenant_id=member.tenant_id, actor_user_id=user.id,
+                               action="staff_signed_in", target_kind="staff_session", target_id=user.id))
+    db.session.commit()
     return redirect(url_for("prince_live.landing"), code=303)
 
 
@@ -310,6 +315,10 @@ def sign_out():
         abort(404)
     if not _dedicated_environment() or not _authorized_staff():
         abort(404)
+    member = _staff_member(current_user)
+    db.session.add(PrinceAudit(tenant_id=member.tenant_id, actor_user_id=current_user.id,
+                               action="staff_signed_out", target_kind="staff_session", target_id=current_user.id))
+    db.session.commit()
     logout_user()
     session.clear()
     return redirect(url_for("prince_live.sign_in"), code=303)
@@ -620,3 +629,35 @@ def approve_vehicle_details():
                                target_kind="prince_tenant", target_id=tenant.id))
     _commit_staff_change()
     return redirect(url_for("prince_live.release_setup"), code=303)
+
+
+@live_bp.get("/audit")
+def workshop_audit():
+    """Read-only, principal-only audit register. Never expose secrets or raw PII."""
+    from partnerships.prince_routes import _prince_staff_names, _lagos_time
+    _, member = _staff_admin_actor(principal=True)
+    kinds = [row[0] for row in db.session.query(PrinceAudit.target_kind).filter_by(
+        tenant_id=member.tenant_id).distinct().order_by(PrinceAudit.target_kind).all()]
+    kind = request.args.get("kind", "")
+    if kind and kind not in kinds:
+        abort(400)
+    names = _prince_staff_names(member.tenant_id)
+    actor_id = request.args.get("actor", type=int)
+    if actor_id is not None and actor_id not in names:
+        abort(400)
+    before = request.args.get("before", type=int)
+    query = PrinceAudit.query.filter_by(tenant_id=member.tenant_id)
+    if kind:
+        query = query.filter_by(target_kind=kind)
+    if actor_id is not None:
+        query = query.filter_by(actor_user_id=actor_id)
+    if before is not None:
+        query = query.filter(PrinceAudit.id < before)
+    events = query.order_by(PrinceAudit.id.desc()).limit(101).all()
+    next_before = events[99].id if len(events) > 100 else None
+    rows = [{"id": event.id, "action": event.action, "kind": event.target_kind,
+             "target": event.target_id, "actor": names.get(event.actor_user_id, f"Account #{event.actor_user_id}"),
+             "actor_id": event.actor_user_id, "date": _lagos_time(event.created_at)}
+            for event in events[:100]]
+    return render_template("partnerships/prince_live_audit.html", rows=rows, kinds=kinds,
+                           names=names, kind=kind, actor_id=actor_id, next_before=next_before)

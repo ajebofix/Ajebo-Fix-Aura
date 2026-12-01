@@ -7,7 +7,7 @@ not caller-supplied role, tenant IDs or assignments.
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from flask import Blueprint, abort, current_app, jsonify, render_template, request
 from flask_login import current_user
@@ -295,6 +295,7 @@ def intake(slug):
             )
             db.session.add(vehicle)
             db.session.flush()
+            _audit(tenant.id, actor.user_id, "vehicle_registered", "vehicle", vehicle.id)
             job = PrinceJob(
                 tenant_id=tenant.id, customer_id=customer.id,
                 vehicle_id=vehicle.id, assigned_user_id=actor.user_id,
@@ -1215,6 +1216,28 @@ def estimate_workspace(slug, job_id):
     _allow(actor, tenant, PrinceAction.ESTIMATE_DRAFT, job.assigned_user_id)
     versions = _estimate_history(tenant, actor, job)
     authorization = []
+    estimate_activity = []
+    staff_names = {}
+    customer_copy_available = False
+    customer_copy_issued = False
+    if actor.role == PrinceRole.PRINCIPAL:
+        staff_names = _prince_staff_names(tenant.id)
+        estimate_ids = {record.id: record.version for record in PrinceEstimate.query.filter_by(
+            tenant_id=tenant.id, job_id=job.id).all()}
+        if estimate_ids:
+            events = PrinceAudit.query.filter(
+                PrinceAudit.tenant_id == tenant.id, PrinceAudit.target_kind == "estimate",
+                PrinceAudit.target_id.in_(estimate_ids),
+            ).order_by(PrinceAudit.id.desc()).limit(100).all()
+            estimate_activity = [{"action": event.action, "version": estimate_ids[event.target_id],
+                                  "actor": staff_names.get(event.actor_user_id, f"Account #{event.actor_user_id}"),
+                                  "actor_id": event.actor_user_id, "date": _lagos_time(event.created_at)}
+                                 for event in events]
+        customer_copy_available = bool(current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN")
+                                       and _finance_available() and versions and versions[0]["internally_approved"])
+        if customer_copy_available:
+            record = _estimate_latest(tenant.id, job.id)
+            customer_copy_issued = _first_customer_copy(tenant.id, record.id) is not None
     if actor.role == PrinceRole.PRINCIPAL and versions and versions[0]["internally_approved"]:
         authorization = [
             _customer_authorization_response(event) for event in
@@ -1227,7 +1250,8 @@ def estimate_workspace(slug, job_id):
         latest=versions[0] if versions else None,
         principal=actor.role == PrinceRole.PRINCIPAL,
         categories=ESTIMATE_CATEGORIES,
-        authorization=authorization,
+        authorization=authorization, staff_names=staff_names, estimate_activity=estimate_activity,
+        customer_copy_available=customer_copy_available, customer_copy_issued=customer_copy_issued,
         authorization_options=CUSTOMER_DECISIONS[authorization[0]["decision"] if authorization else "not_recorded"],
         authorization_channels=AUTHORIZATION_CHANNELS,
     )
@@ -1379,6 +1403,9 @@ def print_estimate(slug, job_id, version):
     # Explicit projection: never include contact details, review notes,
     # account identifiers, banking credentials, tax IDs or technician notes.
     quotation = _estimate_response(record)
+    if current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN"):
+        _audit(tenant.id, actor.user_id, "internal_estimate_preview_opened", "estimate", record.id)
+        db.session.commit()
     response = current_app.make_response(render_template(
         "partnerships/prince_quotation_print.html",
         slug=slug, workshop_name=tenant.display_name,
@@ -1390,6 +1417,75 @@ def print_estimate(slug, job_id, version):
         approved_date=record.approved_at.strftime("%d %B %Y"),
         categories=ESTIMATE_CATEGORIES,
     ))
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+
+def _prince_staff_names(tenant_id):
+    # Include inactive members for historical attribution, not emails or global users.
+    return dict(db.session.query(User.id, User.name).join(
+        PrinceMembership, PrinceMembership.user_id == User.id).filter(
+        PrinceMembership.tenant_id == tenant_id).all())
+
+
+def _lagos_time(value):
+    # All stored naive timestamps represent UTC. Nigeria uses WAT (UTC+1).
+    return (value + timedelta(hours=1)).strftime("%d %b %Y, %I:%M %p WAT")
+
+
+def _first_customer_copy(tenant_id, estimate_id):
+    return PrinceAudit.query.filter_by(
+        tenant_id=tenant_id, target_kind="estimate", target_id=estimate_id,
+        action="customer_estimate_issued",
+    ).order_by(PrinceAudit.id.asc()).first()
+
+
+@prince_pilot_bp.post("/<slug>/jobs/<int:job_id>/estimates/<int:version>/customer-copy")
+@limiter.limit("15 per minute; 100 per hour")
+def customer_estimate_copy(slug, job_id, version):
+    """Generate a customer quotation from an immutable, approved estimate.
+
+    The audit records generation, not proof of printing, delivery or acceptance.
+    No payment/tax invoice is issued and no customer authorization is inferred.
+    """
+    tenant, actor = _scope(slug)
+    _allow(actor, tenant, PrinceAction.ESTIMATE_APPROVE)
+    if not current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN") or not _finance_available():
+        abort(404)
+    if request.content_length and request.content_length > 4096:
+        abort(413)
+    if request.form.get("issue_attested") != "yes":
+        abort(400, description="Confirm that the exact scope, total and applicable tax treatment are reviewed.")
+    job, customer, vehicle = _find_authorized_job(tenant, actor, job_id, lock=True)
+    record = _estimate_latest(tenant.id, job.id)
+    if record is None or record.version != version or record.approved_at is None:
+        abort(404)
+    first = _first_customer_copy(tenant.id, record.id)
+    if not first and job.status == "closed":
+        abort(409, description="A new quotation cannot be issued for a closed job.")
+    action = "customer_estimate_copy_generated" if first else "customer_estimate_issued"
+    _audit(tenant.id, actor.user_id, action, "estimate", record.id)
+    try:
+        db.session.flush()
+        first = _first_customer_copy(tenant.id, record.id)
+        response = current_app.make_response(render_template(
+            "partnerships/prince_quotation_print.html",
+            slug=slug, workshop_name=tenant.display_name, customer_copy=True,
+            job={"job_id": job.id, "customer": _public_concern(customer.full_name),
+                 "brand": _public_concern(vehicle.brand), "model": _public_concern(vehicle.model),
+                 "year": vehicle.year},
+            quotation=_estimate_response(record),
+            quotation_ref=_finance_ref(f"PAC-{job.id:06d}-V{record.version:02d}"),
+            issued_date=(first.created_at + timedelta(hours=1)).strftime("%d %B %Y"),
+            categories=ESTIMATE_CATEGORIES,
+        ))
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        abort(503, description="Customer quotation could not be generated.")
     response.headers["Cache-Control"] = "no-store, private"
     response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
     response.headers["Referrer-Policy"] = "no-referrer"

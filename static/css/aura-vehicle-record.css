@@ -318,3 +318,95 @@
 }
 .aura-evidence-health-conflict strong { color: #f0ce85; }
 .aura-evidence-health .aura-evidence-health-conflict p { margin-top: 6px; font-size: .9rem; }
+
+
+/* Observation records use the available width, even when the checklist opens. */
+.aura-record-page .aura-record-hero[data-observation-layout="true"] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+}
+.aura-record-hero[data-observation-layout="true"] .aura-record-hero-actions { margin-top: 16px; }
+.aura-record-hero[data-observation-layout="true"] .aura-record-summary { width: 100%; }
+.aura-evidence-health .aura-observation-exit {
+    margin-top: 18px;
+    padding: 0;
+    border-block: 1px solid #405664;
+}
+.aura-evidence-health .aura-observation-exit > summary {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 0;
+    min-height: 44px;
+    cursor: pointer;
+    list-style: none;
+    font-weight: 600;
+    color: #edf5f8;
+}
+.aura-observation-exit > summary::-webkit-details-marker { display: none; }
+.aura-observation-exit > summary::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    flex: 0 0 7px;
+    border-right: 2px solid #b1c7d5;
+    border-bottom: 2px solid #b1c7d5;
+    transform: rotate(-45deg);
+}
+.aura-observation-exit[open] > summary::before { transform: rotate(45deg); }
+.aura-observation-exit > summary:focus-visible { outline: 2px solid #f0ce85; outline-offset: 3px; }
+.aura-observation-count { margin-inline-start: auto; font-size: .75rem; font-weight: 500; color: #b1c7d5; flex-shrink: 0; }
+.aura-evidence-health .aura-observation-exit p.aura-observation-intro,
+.aura-evidence-health .aura-observation-exit p.aura-observation-caution {
+    font-size: .82rem;
+    color: #b1c7d5;
+    line-height: 1.55;
+    margin: 0 0 14px;
+}
+.aura-observation-exit h4 {
+    color: #b1c7d5;
+    font-size: .76rem;
+    font-weight: 600;
+    letter-spacing: .035em;
+    text-transform: uppercase;
+    margin: 18px 0 8px;
+}
+.aura-evidence-health .aura-observation-list {
+    list-style: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    margin: 0 0 18px;
+    padding: 0;
+}
+.aura-observation-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    min-width: 0;
+    border: 1px solid #344b5a;
+    border-radius: 10px;
+    background: #182d39;
+    padding: 12px;
+    --aura-requirement-color: #b1c7d5;
+}
+.aura-observation-item[data-requirement-state="outstanding"] { --aura-requirement-color: #f0ce85; }
+.aura-observation-item[data-requirement-state="satisfied"] { --aura-requirement-color: #a8dfc0; }
+.aura-observation-icon { flex: 0 0 22px; color: var(--aura-requirement-color); line-height: 0; margin-top: 1px; }
+.aura-observation-icon svg { display: block; width: 22px; height: 22px; }
+.aura-observation-item-body { min-width: 0; flex: 1; }
+.aura-observation-item-body > strong { display: block; font-size: .95rem; font-weight: 600; line-height: 1.45; }
+.aura-observation-state { display: block; color: var(--aura-requirement-color); font-size: .78rem; font-weight: 600; margin-top: 3px; }
+.aura-observation-item-body > small { display: block; font-size: .82rem; line-height: 1.5; color: #c5d7e2; margin-top: 7px; }
+.aura-observation-protocol { border: 1px solid #405664; border-radius: 10px; padding: 12px; margin-bottom: 14px; }
+.aura-observation-protocol > dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px),1fr)); gap: 12px; margin: 12px 0; }
+.aura-evidence-health .aura-observation-protocol p { font-size: .82rem; margin: 8px 0 0; }
+@container (min-width: 660px) {
+    .aura-evidence-health .aura-observation-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .aura-record-hero[data-observation-layout="true"] .aura-evidence-health-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@container (max-width: 330px) {
+    .aura-evidence-health .aura-observation-exit > summary { flex-wrap: wrap; }
+    .aura-observation-count { margin-inline-start: 17px; }
+    .aura-observation-item { padding: 10px; gap: 8px; }
+}

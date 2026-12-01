@@ -13,7 +13,7 @@
 <div class="aura-record-page">
 {% set aura_health_state = health.health_status|default("unknown", true) %}
 
-<section class="aura-record-hero" aria-labelledby="aura-record-title">
+<section class="aura-record-hero" {% if aura_health_state == 'attention' and health.observation_readiness %}data-observation-layout="true"{% endif %} aria-labelledby="aura-record-title">
     <div class="aura-record-hero-primary">
         <p class="aura-record-eyebrow">
             Aura / {{ "Advisor vehicle record" if is_admin_view else "Private vehicle record" }}

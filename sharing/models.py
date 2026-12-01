@@ -33,7 +33,7 @@ class VehicleShareGrant(db.Model):
         db.CheckConstraint("expires_at > created_at", name="ck_vehicle_share_expiry"),
         db.CheckConstraint("snapshot_version = 1", name="ck_vehicle_share_version"),
         db.CheckConstraint("length(token_hash) = 64 AND length(snapshot_digest) = 64 AND length(recipient_identity_digest) = 64", name="ck_vehicle_share_digests"),
-        db.CheckConstraint("(invalidated_at IS NULL AND invalidation_reason IS NULL) OR (invalidated_at IS NOT NULL AND invalidation_reason IN ('invalidated', 'superseded'))", name="ck_vehicle_share_invalidation"),
+        db.CheckConstraint("(invalidated_at IS NULL AND invalidation_reason IS NULL) OR (invalidated_at IS NOT NULL AND invalidation_reason IS NOT NULL AND invalidation_reason IN ('invalidated', 'superseded'))", name="ck_vehicle_share_invalidation"),
     )
 
 

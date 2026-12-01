@@ -91,6 +91,7 @@ WORKSHOP_ENDPOINTS = frozenset({
     "prince_pilot.principal_review_entry", "prince_pilot.principal_assign_job",
     "prince_pilot.estimate_workspace", "prince_pilot.estimate_history",
     "prince_pilot.create_estimate_version", "prince_pilot.approve_estimate",
+    "prince_pilot.correct_estimate_categories",
 })
 
 

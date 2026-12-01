@@ -189,6 +189,7 @@
           quantity, unit_kobo: kobo(row.querySelector('[name="unit_price"]').value),
         };
       });
+      if (items.some(item => !item.category)) throw Error("Choose Parts, Labour or Other for every line.");
       const discount_kobo = kobo(form.elements.discount.value);
       const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unit_kobo, 0);
       if (subtotal > max || discount_kobo > subtotal) throw Error("Check subtotal and discount.");
@@ -231,6 +232,12 @@
       } catch (error) { feedback.textContent = error.message; }
     });
     refresh();
+  }
+  for (const correction of document.querySelectorAll(".estimate-category-form")) {
+    correction.addEventListener("submit", event => {
+      event.preventDefault();
+      submit(correction, {categories: [...correction.querySelectorAll('select[name="category"]')].map(field => field.value), correction_attested: correction.elements.correction_attested.checked});
+    });
   }
   for (const approval of document.querySelectorAll(".estimate-approve-form")) {
     approval.addEventListener("submit", event => {

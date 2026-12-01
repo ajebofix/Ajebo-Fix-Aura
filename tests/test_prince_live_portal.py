@@ -742,3 +742,52 @@ def test_customer_estimate_copy_preserves_approved_total_and_audit(live, app, cl
     db.session.commit()
     assert client.get("/prince-staff/audit").status_code == 404
     assert _staff_post(client, path, {"issue_attested": "yes"}).status_code == 404
+
+
+def test_approved_estimate_category_correction_preserves_original(live, app, client, monkeypatch):
+    from partnerships.prince_models import PrinceAudit, PrinceEstimate
+    app.config.update(PRINCE_LIVE_WORKSHOP_APPROVED=True, PRINCE_LIVE_STAFF_ADMIN_APPROVED=True,
+                      PRINCE_LIVE_AUTHORIZATION_APPROVED=True, PRINCE_LIVE_FINANCE_APPROVED=True)
+    monkeypatch.setenv("PRINCE_LIVE_PRIVACY_NOTICE_VERSION", "prince-notice-v1")
+    tenant = PrinceTenant.query.filter_by(slug="prince").one()
+    tenant.approved_privacy_notice_version = "prince-notice-v1"
+    tenant.intake_enabled = True
+    db.session.commit()
+    assert _sign_in(client).status_code == 303
+    root = "/pilot/workshops/prince"
+    client.get(root + "/operator")
+    with client.session_transaction() as sess:
+        csrf = sess["_csrf_token"]
+    def post(path, data):
+        return client.post(path, json=data, headers={"X-CSRF-Token": csrf})
+    created = post(root + "/intake", {"full_name": "Synthetic customer", "vehicle_brand": "Toyota",
+                                      "vehicle_model": "Camry", "privacy_notice_version": "prince-notice-v1",
+                                      "participation_confirmed": True})
+    assert created.status_code == 201
+    job = root + "/jobs/" + str(created.json["job_id"])
+    assert b"Choose Parts, Labour or Other" in client.get(job + "/estimate").data
+    assert post(job + "/estimates", {"expected_version": 0, "discount_kobo": 0,
+                "items": [{"category": "parts", "description": "AC workmanship",
+                           "quantity": 1, "unit_kobo": 1000000},
+                          {"category": "parts", "description": "Technician for electrical system",
+                           "quantity": 1, "unit_kobo": 3500000}]}).status_code == 201
+    assert post(job + "/estimates/1/approve", {"approval_note": "Reviewed original test estimate."}).status_code == 200
+    path = job + "/estimates/1/correct-categories"
+    assert b"Correct item categories" in client.get(job + "/estimate").data
+    assert post(path, {"categories": ["labour", "labour"], "correction_attested": False}).status_code == 400
+    assert post(path, {"categories": ["parts", "parts"], "correction_attested": True}).status_code == 400
+    result = post(path, {"categories": ["labour", "labour"], "correction_attested": True})
+    assert result.status_code == 201
+    assert result.json["estimate"]["version"] == 2
+    versions = PrinceEstimate.query.order_by(PrinceEstimate.version).all()
+    assert versions[0].approved_at and versions[1].approved_at is None
+    assert versions[0].total_kobo == versions[1].total_kobo == 4500000
+    assert [item["category"] for item in versions[0].items] == ["parts", "parts"]
+    assert [item["category"] for item in versions[1].items] == ["labour", "labour"]
+    assert PrinceAudit.query.filter_by(action="estimate_category_correction_created").count() == 1
+    assert client.get(job + "/estimates/1/print").status_code == 404
+    assert post(path, {"categories": ["labour", "labour"], "correction_attested": True}).status_code == 409
+    assert post(job + "/estimates/2/approve", {"approval_note": "Verified corrected labour classification."}).status_code == 200
+    assert _staff_post(client, job + "/estimates/2/customer-copy", {"issue_attested": "yes"}).status_code == 200
+    assert post(job + "/estimates/2/correct-categories",
+                {"categories": ["parts", "parts"], "correction_attested": True}).status_code == 409

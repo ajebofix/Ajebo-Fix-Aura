@@ -32,21 +32,29 @@
       <p class="tiny">This logs document generation, not actual delivery or customer acceptance.</p>
     </form>{% endif %}
     {% if principal %}<p>Prepared by {{ staff_names.get(latest.created_by_user_id, "Account #" ~ latest.created_by_user_id) }} · {{ latest.created_at }} (UTC)</p>{% endif %}
+    {% if can_correct_categories %}
+    <details class="lifecycle-panel" id="category-correction"><summary>Correct item categories (no price changes)</summary>
+    <p class="tiny">Review suggested categories. This creates an unapproved new version, preserves the original and requires fresh principal approval. Do not use if the estimate has already been communicated to the customer outside Aura; contact a principal to reconcile it.</p>
+    <form class="assignment-form estimate-category-form" data-url="{{ url_for('prince_pilot.correct_estimate_categories', slug=slug, job_id=job.job_id, version=latest.version) }}">
+    {% for item in latest['items'] %}{% set suggested = category_suggestions[loop.index0] %}<label>{{ item.description }} · {{ money(item.line_kobo) }} (was {{ categories[item.category] }})<select name="category" required>{% for key, label in categories.items() %}<option value="{{ key }}"{% if key == suggested %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>{% endfor %}
+    <label><input type="checkbox" name="correction_attested" required> I confirm this is a category-only correction, the original has not been issued or accepted outside Aura, and the new version must be reviewed and approved before use.</label>
+    <div class="assign-controls"><button type="submit">Save corrected draft version</button><span class="estimate-feedback" role="status"></span></div>
+    </form></details>{% endif %}
     {% if principal and latest.internally_approved %}<p>Approved by {{ staff_names.get(latest.approved_by_user_id, "Account #" ~ latest.approved_by_user_id) }} · {{ latest.approved_at }} (UTC)</p><p>{{ latest.approval_note }}</p>{% endif %}
     {% if principal and not latest.internally_approved and job.job_status != "closed" %}
     <form class="assignment-form estimate-approve-form" data-url="{{ url_for('prince_pilot.approve_estimate', slug=slug, job_id=job.job_id, version=latest.version) }}">
       <label>Internal approval reason<textarea name="approval_note" minlength="20" maxlength="700" rows="3" required></textarea></label>
-      <p class="tiny">Approval locks this version. A correction or supersession requires a separate future workflow. No customer authorization is implied.</p>
+      <p class="tiny">Approval locks this version. Category-only corrections may create a new draft before issue or acceptance; other changes require a separate workflow. No customer authorization is implied.</p>
       <div class="assign-controls"><button type="submit">Approve estimate internally</button><span class="estimate-feedback" role="status"></span></div>
     </form>{% endif %}
   </section>{% endif %}
   {% if job.job_status != "closed" and (not latest or not latest.internally_approved) %}
-  <section class="panel management-panel"><h2>{{ "Revise draft" if latest else "Create estimate" }}</h2><p class="muted">Amounts are in naira. Each save creates a new version. Taxes are not calculated in this pilot.</p>
+  <section class="panel management-panel"><h2>{{ "Revise draft" if latest else "Create estimate" }}</h2><p class="muted">Amounts are in naira. Choose a category for every line: Parts for components, Labour for workmanship/technician fees, Other for miscellaneous charges. Each save creates a new version. Taxes are not calculated in this pilot.</p>
     <form class="estimate-draft-form assignment-form" data-url="{{ url_for('prince_pilot.create_estimate_version', slug=slug, job_id=job.job_id) }}" data-version="{{ latest.version if latest else 0 }}">
       <div class="estimate-lines">
       {% for item in (latest['items'] if latest else [none]) %}
       <div class="estimate-line">
-        <label>Category<select name="category" required>{% for key, label in categories.items() %}<option value="{{ key }}" {% if item and item.category == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+        <label>Category<select name="category" required><option value="" disabled{% if not item %} selected{% endif %}>Choose Parts, Labour or Other</option>{% for key, label in categories.items() %}<option value="{{ key }}" {% if item and item.category == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
         <label>Description<input name="description" required maxlength="180" value="{{ item.description if item else '' }}" placeholder="{{ 'Demo: fictional part or labour' if config.get('PRINCE_STAGING_LOCKDOWN') else 'Part or labour' }}"></label>
         <label>Quantity<input name="quantity" inputmode="numeric" pattern="[0-9]+" required value="{{ item.quantity if item else 1 }}"></label>
         <label>Unit price (₦)<input name="unit_price" inputmode="decimal" required value="{{ '%d.%02d'|format(item.unit_kobo // 100, item.unit_kobo % 100) if item else '' }}" placeholder="0.00"></label>

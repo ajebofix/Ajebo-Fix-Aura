@@ -1220,6 +1220,8 @@ def estimate_workspace(slug, job_id):
     staff_names = {}
     customer_copy_available = False
     customer_copy_issued = False
+    can_correct_categories = False
+    category_suggestions = []
     if actor.role == PrinceRole.PRINCIPAL:
         staff_names = _prince_staff_names(tenant.id)
         estimate_ids = {record.id: record.version for record in PrinceEstimate.query.filter_by(
@@ -1238,6 +1240,11 @@ def estimate_workspace(slug, job_id):
         if customer_copy_available:
             record = _estimate_latest(tenant.id, job.id)
             customer_copy_issued = _first_customer_copy(tenant.id, record.id) is not None
+        if versions and versions[0]["internally_approved"]:
+            record = _estimate_latest(tenant.id, job.id)
+            can_correct_categories = _category_correction_allowed(tenant, job, record)
+            if can_correct_categories:
+                category_suggestions = [_suggest_estimate_category(item) for item in record.items]
     if actor.role == PrinceRole.PRINCIPAL and versions and versions[0]["internally_approved"]:
         authorization = [
             _customer_authorization_response(event) for event in
@@ -1252,6 +1259,7 @@ def estimate_workspace(slug, job_id):
         categories=ESTIMATE_CATEGORIES,
         authorization=authorization, staff_names=staff_names, estimate_activity=estimate_activity,
         customer_copy_available=customer_copy_available, customer_copy_issued=customer_copy_issued,
+        can_correct_categories=can_correct_categories, category_suggestions=category_suggestions,
         authorization_options=CUSTOMER_DECISIONS[authorization[0]["decision"] if authorization else "not_recorded"],
         authorization_channels=AUTHORIZATION_CHANNELS,
     )
@@ -1364,6 +1372,67 @@ def approve_estimate(slug, job_id, version):
         db.session.rollback()
         return jsonify({"error": "Estimate approval could not be saved."}), 503
     return jsonify({"job_id": job.id, "estimate": response})
+
+
+def _suggest_estimate_category(item):
+    """Conservative suggestions only: a principal must review before saving."""
+    if item["category"] == "parts" and re.search(
+        r"\b(?:workmanship|technician|electrician|labou?r)\b", item["description"], re.I
+    ):
+        return "labour"
+    return item["category"]
+
+
+def _category_correction_allowed(tenant, job, record):
+    # Reclassification may change the tax treatment. Never silently carry forward
+    # customer acceptance, issued quotations, invoices or work already authorized.
+    return bool(current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN")
+                and record and record.approved_at is not None
+                and job.status in {"draft", "awaiting_approval"}
+                and _first_customer_copy(tenant.id, record.id) is None
+                and PrinceCustomerAuthorization.query.filter_by(tenant_id=tenant.id, job_id=job.id).first() is None
+                and _invoice_for_job(job) is None)
+
+
+@prince_pilot_bp.post("/<slug>/jobs/<int:job_id>/estimates/<int:version>/correct-categories")
+@limiter.limit("10 per minute; 50 per hour")
+def correct_estimate_categories(slug, job_id, version):
+    tenant, actor = _scope(slug)
+    _allow(actor, tenant, PrinceAction.ESTIMATE_APPROVE)
+    job, _, _ = _find_authorized_job(tenant, actor, job_id, lock=True)
+    record = _estimate_latest(tenant.id, job.id)
+    if record is None or record.version != version or not _category_correction_allowed(tenant, job, record):
+        return jsonify({"error": "Correction unavailable: estimate changed or a customer decision, issue, invoice or advanced job already exists."}), 409
+    if request.content_length and request.content_length > 4000:
+        abort(413)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or set(data) != {"categories", "correction_attested"}:
+        abort(400)
+    categories = data["categories"]
+    if (data["correction_attested"] is not True or not isinstance(categories, list)
+            or len(categories) != len(record.items)
+            or any(not isinstance(value, str) or value not in ESTIMATE_CATEGORIES for value in categories)):
+        abort(400)
+    if all(item["category"] == category for item, category in zip(record.items, categories)):
+        return jsonify({"error": "No category changes selected."}), 400
+    # Copy the prior version exactly except category; original remains immutable.
+    corrected = PrinceEstimate(
+        tenant_id=tenant.id, job_id=job.id, version=version + 1,
+        items=[{**item, "category": category} for item, category in zip(record.items, categories)],
+        subtotal_kobo=record.subtotal_kobo, discount_kobo=record.discount_kobo,
+        total_kobo=record.total_kobo, created_by_user_id=actor.user_id,
+    )
+    try:
+        db.session.add(corrected)
+        db.session.flush()
+        _audit(tenant.id, actor.user_id, "estimate_category_correction_created", "estimate", corrected.id)
+        _audit(tenant.id, actor.user_id, "estimate_superseded_for_category_correction", "estimate", record.id)
+        result = _estimate_response(corrected, principal=True)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        return jsonify({"error": "Correction not confirmed. Reload before retrying."}), 503
+    return jsonify({"job_id": job.id, "estimate": result}), 201
 
 
 def _finance_available():

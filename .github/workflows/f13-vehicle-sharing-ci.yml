@@ -9,6 +9,7 @@ on:
       - "tests/test_vehicle_sharing*.py"
       - "sharing/**"
       - "app.py"
+      - "templates/car_detail.html"
       - "templates/sharing/**"
       - "migrations/versions/*sharing*.py"
       - ".github/workflows/f13-vehicle-sharing-ci.yml"
@@ -38,4 +39,4 @@ jobs:
       - name: Install existing test dependencies
         run: python -m pip install -q -r requirements-dev.txt
       - name: Test F13 disclosure and F12 regression
-        run: pytest -q --tb=short tests/test_vehicle_sharing_policy.py tests/test_vehicle_sharing_persistence.py tests/test_vehicle_sharing_lifecycle.py tests/test_assessment_trace.py
+        run: pytest -q --tb=short tests/test_vehicle_sharing_policy.py tests/test_vehicle_sharing_persistence.py tests/test_vehicle_sharing_lifecycle.py tests/test_vehicle_sharing_routes.py tests/test_assessment_trace.py

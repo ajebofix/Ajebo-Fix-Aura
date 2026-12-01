@@ -228,6 +228,7 @@ def create_app():
     from models import User
     import health.conflict_models  # noqa: F401 — conflict ledger database metadata
     import health.observation_models  # noqa: F401 — observation ledger database metadata
+    import sharing.models  # noqa: F401 — F13 sharing grant metadata; no routes
     from profiles.models import ClientProfile, ProfileAuditEvent  # noqa: F401
     import partnerships.models  # noqa: F401 — Gulf admin-only database metadata
     from historical_ingestion.models import HistoricalServiceEpisode  # noqa: F401

@@ -93,6 +93,7 @@ def create_app():
     )
 
     app.config["APP_ENV"] = environment
+    app.config["VEHICLE_RECORD_SHARING_ENABLED"] = _environment_flag("VEHICLE_RECORD_SHARING_ENABLED", default=False)
     app.config["RUNTIME_COMMIT"] = runtime_commit
     app.config["AURA_PRIVATE_ACCESS_ONLY"] = _environment_flag(
         "AURA_PRIVATE_ACCESS_ONLY", default=is_production

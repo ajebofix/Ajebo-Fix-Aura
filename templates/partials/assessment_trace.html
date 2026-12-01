@@ -1,0 +1,23 @@
+<section class="aura-assessment-trace" aria-label="Assessment-specific evidence">
+    <p class="muted">Records below are linked to the reasons that can be traced reliably. Related accepted material is shown separately from the records directly considered. This is not a live diagnosis.</p>
+    {% if trace.legacy %}<p class="muted">Assessment-specific evidence was not captured in this older review. Later records are not substituted.</p>{% endif %}
+    {% for group in trace.groups %}
+    <details class="aura-trace-group" {% if loop.first %}open{% endif %}>
+        <summary>{{ group.reason }}</summary>
+        {% for record in group.records %}
+        <article class="aura-trace-record">
+            <div class="aura-trace-title"><strong>{{ record.title }}</strong><span>{{ record.verification }}</span></div>
+            {% if record.system %}<p>{{ record.system }}</p>{% endif %}
+            <p>{{ record.finding }}</p>
+            <p class="aura-trace-relevance">{{ record.relevance }}</p>
+            <dl>
+                <div><dt>Observed</dt><dd>{{ record.observed_at[:10] if record.observed_at else "Not recorded" }}</dd></div>
+                <div><dt>Recorded</dt><dd>{{ record.recorded_at[:10] if record.recorded_at else "Not recorded" }}</dd></div>
+                <div><dt>Reviewed / finalized</dt><dd>{{ record.reviewed_at[:10] if record.reviewed_at else "Not recorded" }}</dd></div>
+            </dl>
+        </article>
+        {% endfor %}
+        {% if group.incomplete %}<p class="muted">Some supporting details cannot be reliably linked or disclosed in this view.</p>{% elif group.missing %}<p class="muted">No supporting record established for this requirement.</p>{% endif %}
+    </details>
+    {% else %}<p class="muted">No assessment-specific records are available in this view.</p>{% endfor %}
+</section>

@@ -255,7 +255,7 @@ def car_detail(car_id):
     ).first_or_404()
 
     car = ownership.car
-    health = calculate_vehicle_health(car, ownership) if ownership else {}
+    health = calculate_vehicle_health(car, ownership, include_trace=True) if ownership else {}
 
     guidance = RinaCareGuidanceEngine.generate_guidance(car.id, current_user.id)
     care_context = RinaCareContextService.get_active_care_context(

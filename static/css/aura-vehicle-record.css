@@ -410,3 +410,16 @@
     .aura-observation-count { margin-inline-start: 17px; }
     .aura-observation-item { padding: 10px; gap: 8px; }
 }
+
+/* F12 — evidence behind a recorded assessment */
+.aura-assessment-trace { display: grid; gap: 12px; min-width: 0; margin: 16px 0; }
+.aura-trace-group { border: 1px solid #d5e1e6; border-radius: 12px; padding: 12px 16px; min-width: 0; }
+.aura-trace-group > summary { cursor: pointer; font-weight: 650; line-height: 1.5; padding-block: 7px; }
+.aura-trace-group > summary:focus-visible { outline: 2px solid #31566b; outline-offset: 3px; }
+.aura-trace-record { padding: 14px 0; border-top: 1px solid #dfe5e6; overflow-wrap: anywhere; }
+.aura-trace-title { display: flex; flex-direction: column; gap: 4px; }
+.aura-trace-title span, .aura-trace-relevance { font-size: .83rem; color: #496473; }
+.aura-trace-record p { margin: 7px 0; }
+.aura-trace-record dl { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,130px),1fr)); gap: 9px; margin: 12px 0 0; }
+.aura-trace-record dt { font-size: .75rem; color: #526672; }
+.aura-trace-record dd { margin: 3px 0 0; font-size: .85rem; font-weight: 600; }

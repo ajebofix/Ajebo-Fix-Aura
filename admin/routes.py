@@ -276,7 +276,7 @@ def admin_review_vehicle_health(car_id):
     if not reason or len(reason) > 2000 or due <= datetime.utcnow():
         flash("Enter a review rationale and a future review date.", "error")
         return redirect(url_for("admin.view_vehicle", car_id=car_id))
-    candidate = calculate_vehicle_health(car, ownership, for_review=True)
+    candidate = calculate_vehicle_health(car, ownership, for_review=True, include_trace=True)
     requested = request.form.get("health_status")
     rank = {"healthy": 0, "attention": 1, "critical": 2}
     if requested not in rank:
@@ -568,7 +568,7 @@ def admin_view_vehicle(car_id):
         ).first()
 
         if ownership:
-            health = calculate_vehicle_health(car, ownership)
+            health = calculate_vehicle_health(car, ownership, include_trace=True)
         else:
             health = {
                 "health_status": "unknown",

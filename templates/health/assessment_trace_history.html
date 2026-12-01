@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Past health assessments | Aura{% endblock %}
+{% block page_title %}Past professional health assessments{% endblock %}
+{% block page_subtitle %}Recorded decisions and the evidence available at the time.{% endblock %}
+{% block content %}
+<section class="card">
+    <h2>{{ car.rina_display_name }}</h2>
+    <p>Historical reviews do not establish current vehicle condition. Restricted or unavailable evidence is withheld. Only reviews in the current ownership period are shown.</p>
+    <a class="btn btn-secondary" href="{{ url_for('admin.view_vehicle' if advisor_view else 'cars.car_detail', car_id=car.id) }}#record-supporting-evidence">Return to current assessment</a>
+</section>
+{% for record in records %}
+<section class="card">
+    <h2>{{ record.status }}</h2>
+    <p>Review recorded {{ record.recorded_at[:10] }} · Next review {{ record.next_review_at[:10] if record.next_review_at else "Not scheduled" }}</p>
+    {% set trace = record.trace %}{% include "partials/assessment_trace.html" %}
+</section>
+{% else %}<section class="card"><p>No professional health review has been recorded.</p></section>{% endfor %}
+{% endblock %}

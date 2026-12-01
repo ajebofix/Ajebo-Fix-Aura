@@ -653,7 +653,7 @@ def _trusted_context_payload(
     if context.authority in {"owner", "advisor", "administrator"}:
         trace = health.get("assessment_trace") or {}
         health_summary["assessment_trace"] = {
-            "groups": [{**g, "records": g["records"][:6]} for g in trace.get("groups", [])[:12]],
+            "groups": [{**g, "records": [{k: v for k, v in record.items() if k != "record_anchor"} for record in g["records"][:6]]} for g in trace.get("groups", [])[:12]],
             "incomplete": trace.get("incomplete", True),
         }
     if context.authority in {"advisor", "administrator"} and car and ownership:

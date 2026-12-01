@@ -92,6 +92,7 @@ def _catalog(car, ownership):
             "category": kind, "title": title, "finding": finding, "verification": verification,
             "observed_at": _iso(observed), "recorded_at": _iso(recorded), "reviewed_at": _iso(reviewed),
             "system": system, "subject": subject,
+            "source_label": {"assessment": "Professional assessment record", "concern": "Client report", "repair": "Treatment record", "outcome": "Professional outcome record", "monitoring": "Professional observation protocol", "review": "Professional health review", "event": "Vehicle care ledger", "document": "Accepted evidence record"}.get(kind, "Recorded source"),
         }
 
     for a in assessments.values():
@@ -102,13 +103,13 @@ def _catalog(car, ownership):
     for c in concerns.values():
         category = (c.category or "").lower()
         system = category.title() if category in CATEGORIES else None
-        add("concern", c.id, "Reported concern", _state(c.status),
+        add("concern", c.id, (system + " concern") if system and category not in {"other", "observation"} else "Reported concern", _state(c.status),
             "Client-reported observation — not a diagnosis", observed=c.observed_at,
             recorded=c.reported_at, reviewed=c.reviewed_at if c.reviewed_by else None,
             system=system, subject=("reported_concern", c.id))
     for a in actions.values():
         add("repair", a.id, "Recorded repair or treatment activity", _state(a.status),
-            "Recorded work — not proof of resolution", observed=a.completed_at or a.started_at,
+            "Recorded work — not proof of resolution", observed=a.completed_at or a.started_at, recorded=a.created_at,
             subject=("treatment_action", a.id))
     for o in outcomes.values():
         add("outcome", o.id, "Treatment outcome observation", _state(o.progression_direction),
@@ -127,7 +128,7 @@ def _catalog(car, ownership):
     for review in VehicleHealthSnapshot.query.filter_by(car_id=car.id, ownership_id=ownership.id,
                                                           triggered_by="advisor_health_review").all():
         if review.reviewed_by_user_id:
-            add("review", review.id, "Professional overall health review", _state(review.health_status),
+            add("review", review.id, "Professional overall health review", {"healthy": "Stable", "attention": "Under Observation", "critical": "Critical Review Required"}.get(review.health_status, "Recorded status"),
                 "Recorded professional health decision", reviewed=review.created_at)
     event_labels = {"service": "Maintenance record", "assessment.corrected": "Assessment correction",
                     "driver_behavior": "Recorded driving observation", "prediction": "Recorded predictive indicator",
@@ -311,6 +312,7 @@ def public_projection(manifest, *, catalog=None):
                 continue
             record = {k: old[k] for k in ("category", "title", "finding", "verification", "observed_at",
                                             "recorded_at", "reviewed_at", "system")}
+            record["source_label"] = old.get("source_label", "Recorded source")
             record["relevance"] = ref["relevance"]
             if catalog is None and old.get("record_anchor"):
                 record["record_anchor"] = old["record_anchor"]

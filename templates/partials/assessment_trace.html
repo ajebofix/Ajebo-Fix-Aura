@@ -7,6 +7,7 @@
         {% for record in group.records %}
         <article class="aura-trace-record">
             <div class="aura-trace-title"><strong>{{ record.title }}</strong><span>{{ record.verification }}</span></div>
+            <p class="aura-trace-relevance">Source: {{ record.source_label }}</p>
             {% if record.system %}<p>{{ record.system }}</p>{% endif %}
             <p>{{ record.finding }}</p>
             <p class="aura-trace-relevance">{{ record.relevance }}</p>

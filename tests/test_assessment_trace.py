@@ -76,6 +76,7 @@ def test_current_and_historical_trace_with_visibility_and_owner_permissions(app)
     admin = app.test_client()
     with app.app_context():
         _sign_in(admin, advisor)
+        assert admin.get(f"/admin/cars/{car.id}").status_code == 200
         with admin.session_transaction() as session:
             csrf = session["_csrf_token"]
         result = admin.post(f"/admin/cars/{car.id}/health/review", data={
@@ -141,3 +142,56 @@ def test_transferred_vehicle_does_not_inherit_previous_owner_evidence(app):
         create_retrieval_grant(user_id=new.id, evidence_id=row.id,
                                secret_key="synthetic-only", grant_seconds=60)
     assert not _records(calculate_vehicle_health(car, active, include_trace=True)["assessment_trace"], "document")
+
+
+def test_repair_completion_and_private_outcome_do_not_create_false_reassurance(app):
+    from models import Consultation, TreatmentPlan
+    from treatment.models import TreatmentAction, TreatmentOutcome
+
+    owner = _user(suffix=127)
+    advisor = _user(suffix=128, role="admin")
+    car = _car(suffix=127)
+    ownership = _own(owner=owner, car=car, suffix=127)
+    db.session.commit()
+    assessment = _assessment(car, ownership, advisor, datetime.utcnow(), "healthy")
+    db.session.flush()
+    consultation = assessment.consultation
+    assert isinstance(consultation, Consultation)
+    plan = TreatmentPlan(car_id=car.id, consultation_id=consultation.id,
+                         advisor_id=advisor.id, title="Synthetic repair")
+    db.session.add(plan)
+    db.session.flush()
+    completed = datetime.utcnow() - timedelta(minutes=10)
+    action = TreatmentAction(car_id=car.id, treatment_plan_id=plan.id,
+        created_by_user_id=advisor.id, creation_key="f12-action", title="Synthetic work",
+        status="completed", completed_at=completed, visibility="client")
+    db.session.add(action)
+    db.session.commit()
+
+    health = calculate_vehicle_health(car, ownership, include_trace=True)
+    trace = health["assessment_trace"]
+    assert health["health_status"] == "attention"
+    repair = next(g for g in trace["groups"] if g["key"] == "repair")
+    assert any(r["category"] == "repair" and "not proof of resolution" in r["verification"] for r in repair["records"])
+    assert not _records(trace, "outcome")
+    db.session.add(TreatmentOutcome(car_id=car.id, treatment_plan_id=plan.id, treatment_action_id=action.id,
+        recorded_by_user_id=advisor.id, recording_key="f12-private-outcome", progression_direction="deteriorating",
+        summary="PRIVATE OUTCOME CONTENT", visibility="advisor", provenance_kind="professional_observation",
+        provenance_data={"method": "synthetic"}, observed_at=datetime.utcnow()))
+    db.session.commit()
+    trace = calculate_vehicle_health(car, ownership, include_trace=True)["assessment_trace"]
+    repair = next(g for g in trace["groups"] if g["key"] == "repair")
+    assert repair["incomplete"]
+    assert not _records(trace, "outcome")
+    assert "PRIVATE OUTCOME CONTENT" not in json.dumps(trace)
+
+    old = VehicleHealthSnapshot(car_id=car.id, ownership_id=ownership.id, health_score=60,
+        health_status="attention", triggered_by="advisor_health_review", reviewed_by_user_id=advisor.id,
+        created_at=datetime.utcnow() - timedelta(days=10), review_due_at=datetime.utcnow()-timedelta(days=2),
+        reasons=["Legacy"], evidence_context={"refs": {}})
+    db.session.add(old)
+    db.session.commit()
+    history = historical_projections(car, ownership)
+    assert history[0]["trace"]["legacy"]
+    assert not history[0]["trace"]["groups"]
+    assert calculate_vehicle_health(car, ownership, include_trace=True)["evidence_freshness"] == "review_required"

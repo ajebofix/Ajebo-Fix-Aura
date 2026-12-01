@@ -6,6 +6,7 @@ on:
     paths:
       - "partnerships/prince_*.py"
       - "tests/test_prince_*.py"
+      - "tests/test_prince_management_forms.cjs"
       - "templates/partnerships/prince_operator.html"
       - "static/js/prince_pilot_operator.js"
       - "static/css/prince_pilot.css"
@@ -81,6 +82,8 @@ jobs:
         run: pytest -q --tb=short tests/test_prince_access_policy.py tests/test_prince_pilot_api.py tests/test_prince_pilot_operator_ui.py tests/test_prince_staging_portal.py tests/test_prince_live_portal.py tests/test_prince_live_provisioning.py
       - name: Check mobile JavaScript syntax
         run: node --check static/js/prince_pilot_operator.js && node --check static/js/prince_management.js && node --check static/js/prince_quotation_print.js
+      - name: Verify workshop form submit routing
+        run: node --test tests/test_prince_management_forms.cjs
       - name: Lint Prince pilot code
         run: ruff check --output-format=concise partnerships/prince_models.py partnerships/prince_routes.py partnerships/prince_access_policy.py partnerships/prince_staging_portal.py partnerships/prince_live_portal.py scripts/prince_provision_live_staff.py scripts/prince_seed_synthetic_staging.py scripts/prince_optional_staging_rehearsal.py scripts/prince_verify_synthetic_staging.py tests/test_prince_staging_portal.py tests/test_prince_live_portal.py tests/test_prince_live_provisioning.py tests/test_prince_access_policy.py tests/test_prince_pilot_api.py tests/test_prince_pilot_operator_ui.py
 

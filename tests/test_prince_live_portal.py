@@ -733,6 +733,9 @@ def test_customer_estimate_copy_preserves_approved_total_and_audit(live, app, cl
     assert PrinceAudit.query.filter_by(action="customer_estimate_issued").count() == 1
     assert PrinceAudit.query.filter_by(action="customer_estimate_copy_generated").count() == 1
     workspace = client.get(job + "/estimate")
+    assert b\'class="customer-estimate-form" method="post"\' in workspace.data
+    assert b"Approved estimate preserved." in workspace.data
+    assert b"This estimate workspace is locked for changes." not in workspace.data
     assert b"Prepared by Synthetic staff" in workspace.data
     assert b"Customer Estimate Issued" in workspace.data
     audit = client.get("/prince-staff/audit?kind=estimate")

@@ -4,13 +4,15 @@
 (() => {
   "use strict";
   const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content");
-  for (const form of document.querySelectorAll(".assignment-form")) {
+  for (const form of document.querySelectorAll("form.assignment-form[data-assignment-url]")) {
     const select = form.querySelector('select[name="assignee_user_id"]');
     const expected = form.querySelector('input[name="expected_assignee_user_id"]');
     const reason = form.querySelector('textarea[name="reason"]');
     const feedback = form.querySelector(".assignment-feedback");
     const button = form.querySelector('button[type="submit"]');
     const display = form.closest(".management-job")?.querySelector(".assignee-label");
+    // Other workflow forms share the visual styles, not this handler.
+    if (!select || !expected || !reason || !feedback || !button || !display) continue;
     let saving = false;
     form.addEventListener("submit", async (event) => {
       event.preventDefault();

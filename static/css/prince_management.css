@@ -30,8 +30,8 @@
 .management-job-details strong{color:#274859}
 .management-job-footer{padding:12px 0;margin-top:12px;border-top:1px solid #e2ebf0}
 .management-job-footer a{font-size:12px;font-weight:750;color:#125a80;text-underline-offset:3px}
-.assignment-form{background:#f1f7fa;border:1px solid #d6e7ee;padding:13px;border-radius:11px}
-.assignment-form label{display:block;font-size:12px;font-weight:700;color:#315365;margin:9px 0 5px}
+.assignment-form,.customer-estimate-form{background:#f1f7fa;border:1px solid #d6e7ee;padding:13px;border-radius:11px}
+.assignment-form label,.customer-estimate-form label{display:block;font-size:12px;font-weight:700;color:#315365;margin:9px 0 5px}
 .assignment-form select,.assignment-form textarea{display:block;width:100%;border:1px solid #bcd1dd;background:#fff;color:#183e53;border-radius:9px;font:inherit;font-size:13px;padding:12px;resize:vertical}
 .assignment-form select:focus-visible,.assignment-form textarea:focus-visible{outline:2px solid #257b9c;outline-offset:1px}
 .assignment-form small{font-size:10px;display:block;color:#657f8d;margin:9px 0}

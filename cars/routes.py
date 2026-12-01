@@ -255,7 +255,7 @@ def car_detail(car_id):
     ).first_or_404()
 
     car = ownership.car
-    health = calculate_vehicle_health(car, ownership) if ownership else {}
+    health = calculate_vehicle_health(car, ownership, include_trace=True) if ownership else {}
 
     guidance = RinaCareGuidanceEngine.generate_guidance(car.id, current_user.id)
     care_context = RinaCareContextService.get_active_care_context(
@@ -269,9 +269,11 @@ def car_detail(car_id):
         .all()
     )
 
-    consultations = Consultation.query.filter_by(car_id=car.id).all()
+    consultations = Consultation.query.filter_by(car_id=car.id, ownership_id=ownership.id, client_id=current_user.id).all()
 
-    assessments = VehicleAssessment.query.filter_by(car_id=car.id).all()
+    assessments = VehicleAssessment.query.join(Consultation).filter(
+        VehicleAssessment.car_id == car.id, Consultation.car_id == car.id,
+        Consultation.ownership_id == ownership.id, Consultation.client_id == current_user.id).all()
 
     has_active_consultation = any(c.status == "in_progress" for c in consultations)
 
@@ -747,9 +749,14 @@ def assessment_report(car_id):
 
     # get latest finalized assessment
     assessment = (
-        VehicleAssessment.query.filter_by(
-            car_id=car_id,
-            is_finalized=True,
+        VehicleAssessment.query.join(Consultation).filter(
+            VehicleAssessment.car_id == car_id,
+            Consultation.car_id == car_id,
+            Consultation.ownership_id == ownership.id,
+            Consultation.client_id == current_user.id,
+            VehicleAssessment.is_finalized.is_(True),
+            VehicleAssessment.status == "finalized",
+            VehicleAssessment.finalized_at.isnot(None),
         )
         .order_by(VehicleAssessment.finalized_at.desc())
         .first()

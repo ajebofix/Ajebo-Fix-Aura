@@ -152,6 +152,10 @@ def _resolve_visible_evidence(*, user_id: int, evidence_id: int) -> tuple[Vehicl
     if authority in {"advisor", "administrator"}:
         return evidence, authority
 
+    from evidence.stewardship import current_stewardship_allows
+    if authority in {"owner", "driver"} and not current_stewardship_allows(evidence):
+        raise EvidenceRetrievalAccessError("Evidence is not available for this account.")
+
     if authority == "owner":
         if evidence.visibility != "client":
             raise EvidenceRetrievalAccessError("Evidence is not available for this account.")

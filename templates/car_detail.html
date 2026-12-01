@@ -416,13 +416,18 @@
     <p class="muted">Professional assessment finalized: {{ health.last_assessed_at[:10] if health.last_assessed_at else "Not recorded" }}</p>
     <p class="muted">Assessment source: {{ health.assessment_source or "Available records only" }}</p>
     <details open id="record-supporting-evidence">
-    <summary>Supporting evidence and review dates</summary>
+    <summary>Evidence behind this assessment</summary>
+    {% if health.assessment_trace %}{% set trace = health.assessment_trace %}{% include "partials/assessment_trace.html" %}{% endif %}
+    <h3>Current assessment</h3>
+    <p>{{ health.label }} · {{ health.assessment_source or "Available records only" }}</p>
+    <p><strong>Recommended next action:</strong> {{ health.next_action or "Not recorded" }}</p>
+    <h3>Assessment and review dates</h3>
     <dl class="meta">
         <dt>Status established</dt><dd>{{ health.status_since[:10] if health.status_since else "Not established in recorded history" }}</dd>
         <dt>Last documented matching status</dt><dd>{{ health.last_documented_status_at[:10] if health.last_documented_status_at else "Not recorded" }}</dd>
         <dt>Latest care activity</dt><dd>{{ health.latest_care_activity_at[:10] if health.latest_care_activity_at else "Not recorded" }}{% if health.latest_care_activity_source %} · {{ health.latest_care_activity_source }}{% endif %}</dd>
         <dt>Latest professional care</dt><dd>{{ health.latest_professional_care_at[:10] if health.latest_professional_care_at else "Not recorded" }}{% if health.latest_professional_care_source %} · {{ health.latest_professional_care_source }}{% endif %}</dd>
-        <dt>Latest relevant reviewed evidence</dt><dd>{{ health.latest_evidence_at[:10] if health.latest_evidence_at else "Not recorded" }}</dd>
+        <dt>Latest reviewed care evidence (vehicle record)</dt><dd>{{ health.latest_evidence_at[:10] if health.latest_evidence_at else "Not recorded" }}</dd>
         <dt>Evidence recorded in Aura</dt><dd>{{ health.latest_evidence_recorded_at[:10] if health.latest_evidence_recorded_at else "Not recorded" }}</dd>
         <dt>Last health review</dt><dd>{{ health.last_reviewed_at[:10] if health.last_reviewed_at else "Not recorded" }}</dd>
         <dt>Evidence freshness</dt><dd>{{ {"unknown": "Review not scheduled", "review_required": "Review required", "within_review_window": "Within documented review window"}.get(health.evidence_freshness, "Review not scheduled") }}</dd>
@@ -430,11 +435,14 @@
     </dl>
     <p class="muted">Dates describe recorded events, not live readings. Missing or outdated evidence does not establish deterioration.</p>
     {% if evidence_record_surface is defined and evidence_record_surface and evidence_record_surface.mode == "reviewed_record" %}
-    <a class="btn btn-secondary" href="#reviewed-evidence-record">Open reviewed vehicle evidence</a>
-    <p class="muted">The reviewed evidence record is broader than this health assessment; individual supporting links may not yet be recorded.</p>
+    <h3>Reviewed supporting material</h3>
+    <a class="btn btn-secondary" href="#reviewed-evidence-record">Open reviewed supporting material</a>
+    <p class="muted">This separate collection contains supporting material, such as reviewed images, that may not have informed the current assessment. The reason-linked assessment records above identify the records directly considered.</p>
     {% else %}
-    <p class="muted">A reviewed evidence list is not available in this view. Consult the recorded assessments and care history for further context.</p>
+    <h3>Reviewed supporting material</h3>
+    <p class="muted">The separate reviewed supporting-material collection is unavailable in this view.{% if health.assessment_trace %} The assessment records above remain available and explain the traceable reasons for the current status.{% endif %} Consult the recorded assessments and care history for additional context.</p>
     {% endif %}
+    {% if ownership %}<p><a class="btn btn-secondary" href="{{ url_for('health_records.assessment_trace_history', car_id=car.id) }}">View past professional health assessments</a></p>{% endif %}
     </details>
     {% if is_admin_view and ownership %}
     <p><a class="btn btn-secondary" href="{{ url_for('health_records.evidence_conflicts_workspace', car_id=car.id) }}">Evidence reconciliation workspace</a></p>
@@ -1125,8 +1133,10 @@
         </p>
         {% endif %}
 
-        {% if c.notes %}
+        {% if is_admin_view and c.notes %}
         <p>{{ c.notes }}</p>
+        {% elif c.client_visible_summary %}
+        <p>{{ c.client_visible_summary }}</p>
         {% endif %}
 
     </div>

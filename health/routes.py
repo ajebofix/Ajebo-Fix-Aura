@@ -190,3 +190,22 @@ def observation_workspace(car_id):
     items, history, concerns = protocol_projection(car, ownership)
     return render_template("health/observation.html", car=car, items={p["concern_id"]: p for p in items},
                            history=history, concerns=concerns, health=calculate_vehicle_health(car, ownership))
+
+
+@health_bp.get("/cars/<int:car_id>/assessment-evidence/history")
+@login_required
+def assessment_trace_history(car_id):
+    from flask import abort, render_template
+    from models import Car
+    from services.assessment_trace import historical_projections
+
+    authority = resolve_vehicle_authority(current_user.id, car_id)
+    if authority not in {"owner", "advisor", "administrator"}:
+        abort(404)
+    car = Car.query.get_or_404(car_id)
+    query = CarOwnership.query.filter_by(car_id=car_id, is_active=True)
+    if authority == "owner":
+        query = query.filter_by(user_id=current_user.id)
+    ownership = query.first_or_404()
+    return render_template("health/assessment_trace_history.html", car=car,
+                           records=historical_projections(car, ownership), advisor_view=authority != "owner")

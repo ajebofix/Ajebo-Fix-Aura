@@ -95,7 +95,7 @@ def apply_reported_concern_penalty(car: Car, score: int) -> int:
 
 
 def calculate_vehicle_health(
-    car: Car, ownership: CarOwnership, *, for_review: bool = False
+    car: Car, ownership: CarOwnership, *, for_review: bool = False, include_trace: bool = False
 ) -> Dict:
     """
     Produces interpreted vehicle health.
@@ -319,6 +319,12 @@ def calculate_vehicle_health(
         "next_action": next_step,
         "generated_at": now.isoformat(),
     }
+    if include_trace:
+        from services.assessment_trace import build_manifest, public_projection
+        manifest = build_manifest(car, ownership, evidence, observations, review)
+        result["assessment_trace"] = public_projection(manifest)
+        if for_review:
+            evidence["assessment_trace_manifest"] = manifest
     if for_review:
         result["evidence_context"] = evidence
     return result

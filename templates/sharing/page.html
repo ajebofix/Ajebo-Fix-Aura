@@ -29,6 +29,7 @@ dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:6px 12px
 <p class="brand">Aura by Ajebo Fix · Vehicle record sharing</p>
 {% if mode == "manage" %}
 <h1>Share vehicle record</h1>
+<p><a href="/cars/{{ car_id }}">Return to vehicle record</a></p>
 <p>Make an authorized, dated partial record available to a verified recipient. No access to your private Aura account is granted.</p>
 <section class="panel">
 <form method="post" action="{{ url_for('vehicle_sharing.preview', car_id=car_id) }}">
@@ -49,14 +50,14 @@ dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:6px 12px
 {% for grant in grants %}
 <div class="record">
 <strong>{{ purposes[grant.purpose] }} · {{ grant.state|capitalize }}</strong>
-<dl><dt>Reference</dt><dd>{{ grant.reference }}</dd><dt>Created (UTC)</dt><dd>{{ grant.created_at }}</dd><dt>Expires (UTC)</dt><dd>{{ grant.expires_at }}</dd><dt>Last access (UTC)</dt><dd>{{ grant.last_access_at or "Not accessed" }}</dd><dt>Invitation</dt><dd>{{ "Redeemed" if grant.redeemed else "Not redeemed" }}</dd></dl>
+<dl><dt>Recipient</dt><dd>{{ grant.recipient_email or "Original recipient identity no longer matches" }}</dd><dt>Reference</dt><dd>{{ grant.reference }}</dd><dt>Created (UTC)</dt><dd>{{ grant.created_at }}</dd><dt>Expires (UTC)</dt><dd>{{ grant.expires_at }}</dd><dt>Last access (UTC)</dt><dd>{{ grant.last_access_at or "Not accessed" }}</dd><dt>Invitation</dt><dd>{{ "Redeemed" if grant.redeemed else "Not redeemed" }}</dd></dl>
 {% if grant.state == "active" %}
 <form method="post" action="{{ url_for('vehicle_sharing.revoke', reference=grant.reference) }}">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Revoke access</button>
 </form>{% endif %}
 </div>
 {% else %}<p>No sharing authorizations recorded.</p>{% endfor %}
-<small>Up to 50 recent authorizations shown. Revocation cannot retrieve copies already made.</small>
+<small>Active authorizations are listed first, followed by recent history (up to 50 records). Revocation cannot retrieve copies already made.</small>
 </section>
 {% elif mode in ("preview","record") %}
 <h1>{{ "Preview shared record" if mode == "preview" else "Shared vehicle record" }}</h1>
@@ -64,6 +65,7 @@ dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:6px 12px
 <p class="notice">Nothing has been shared yet. Review the exact disclosure below before authorizing the recipient.</p>
 <dl><dt>Recipient</dt><dd>{{ preview.recipient_email }}</dd><dt>Access duration</dt><dd>{{ preview.hours }} hours after authorization</dd></dl>
 {% else %}
+<p><a href="{{ url_for('vehicle_sharing.received') }}">Previously received records</a></p>
 <p class="notice">Read-only dated partial record authorized by the vehicle owner. It is not a live diagnosis or a guarantee of condition.</p>
 <dl><dt>Report reference</dt><dd>{{ record.reference }}</dd><dt>Generated (UTC)</dt><dd>{{ record.created_at }}</dd><dt>Access expires (UTC)</dt><dd>{{ record.expires_at }}</dd></dl>
 {% endif %}
@@ -99,15 +101,27 @@ dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:6px 12px
 <section class="panel"><p>Give the intended recipient the redemption page address and this one-time code separately. The recipient must sign in to the verified account you selected.</p>
 <p><a href="{{ url_for('vehicle_sharing.redeem') }}">Recipient redemption page</a></p>
 <p class="secret">{{ issued.secret }}</p>
+<p><a href="{{ url_for('vehicle_sharing.manage', car_id=issued.car_id) }}">Manage sharing authorizations</a></p>
 <p>Copy the code now. It will not be displayed again. Do not put it in a URL.</p>
 <dl><dt>Reference</dt><dd>{{ issued.reference }}</dd><dt>Expires (UTC)</dt><dd>{{ issued.expires_at }}</dd></dl></section>
 {% elif mode == "redeem" %}
 <h1>Access a shared vehicle record</h1>
+<p><a href="{{ url_for('vehicle_sharing.received') }}">Previously received records</a></p>
 <section class="panel"><p>Sign in using the recipient identity selected by the owner, then enter the one-time code. No ownership or advisor privileges are granted.</p>
 <form method="post" action="{{ url_for('vehicle_sharing.redeem') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 <label for="secret">Sharing code</label><input id="secret" name="secret" type="text" minlength="43" maxlength="43" autocomplete="off" spellcheck="false" required><button type="submit">Open shared record</button></form></section>
 {% elif mode == "revoked" %}
-<h1>Access revoked</h1><p>Future access through this authorization is blocked. Information already copied cannot be retrieved.</p>
+<h1>Access revoked</h1><p>Future access through this authorization is blocked. Information already copied cannot be retrieved.</p><p><a href="{{ url_for('vehicle_sharing.manage', car_id=car_id) }}">Return to sharing authorizations</a></p>
+{% elif mode == "received" %}
+<h1>Previously received records</h1>
+<p><a href="{{ url_for('vehicle_sharing.redeem') }}">Redeem another code</a></p>
+<section class="panel">
+{% for grant in grants %}
+<div class="record"><strong>{{ purposes[grant.purpose] }}</strong>
+<dl><dt>Reference</dt><dd>{{ grant.reference }}</dd><dt>Issued (UTC)</dt><dd>{{ grant.created_at }}</dd><dt>Expires (UTC)</dt><dd>{{ grant.expires_at }}</dd></dl>
+<a class="button" href="{{ url_for('vehicle_sharing.record', reference=grant.reference) }}">Open shared record</a></div>
+{% else %}<p>No currently available redeemed records.</p>{% endfor %}
+</section>
 {% elif mode == "changed" %}
 <h1>Preview again</h1><p>The authorized disclosure or recipient identity changed. Return to the vehicle record and create a new preview.</p>
 {% else %}

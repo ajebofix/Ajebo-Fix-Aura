@@ -77,8 +77,31 @@ def test_authenticated_sharing_lifecycle(app):
     assert "noindex" in received.headers["X-Robots-Tag"]
     assert "default-src 'none'" in received.headers["Content-Security-Policy"]
     assert get(app, c, path).status_code == 404
+    assert reference.encode() in get(app, b, "/sharing/received").data
+    assert reference.encode() not in get(app, c, "/sharing/received").data
+    assert recipient_email.encode() in get(app, a, manage).data
     assert get(app, b, f"/cars/{car_id}").status_code in (302, 403, 404)
     assert post(app, b, f"/sharing/revoke/{reference}", {}).status_code == 404
     assert post(app, a, f"/sharing/revoke/{reference}", {}).status_code == 200
     assert get(app, b, path).status_code == 404
     assert b"Revoked" in get(app, a, manage).data
+    assert reference.encode() not in get(app, b, "/sharing/received").data
+
+
+def test_preview_rate_limit(app):
+    owner = _user(suffix=881)
+    recipient = _user(suffix=882)
+    car = _car(suffix=881)
+    _own(owner=owner, car=car, suffix=881)
+    db.session.commit()
+    app.config["VEHICLE_RECORD_SHARING_ENABLED"] = True
+    a = login(app, owner)
+    path = f"/sharing/vehicles/{car.id}"
+    assert get(app, a, path).status_code == 200
+    fields = {"email": recipient.email, "purpose": "buyer", "hours": "24"}
+    # Both valid and invalid recipient lookups consume the same account budget.
+    for i in range(10):
+        result = post(app, a, path + "/preview", dict(fields, email=f"missing-{i}@example.com"))
+        assert result.status_code == 404
+    assert post(app, a, path + "/preview", fields).status_code == 429
+    assert VehicleShareGrant.query.count() == 0

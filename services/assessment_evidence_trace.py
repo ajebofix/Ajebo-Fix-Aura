@@ -90,13 +90,16 @@ def _catalog(car, ownership):
             "Finalized professional finding — not independent diagnostic verification",
             "Professional assessment", recorded=a.created_at, reviewed=a.finalized_at), ("assessment", a.id))
 
+    prior_concern_ids = {e.subject_id for e in VehicleEvent.query.filter(
+        VehicleEvent.car_id == car.id, VehicleEvent.ownership_id != ownership.id,
+        VehicleEvent.subject_type == "reported_concern", VehicleEvent.is_deleted.is_(False)).all()}
     concern_event_ids = {e.subject_id for e in events.values()
                          if e.subject_type == "reported_concern"}
     concerns = {}
     for c in CarFault.query.filter_by(car_id=car.id).all():
         own_report = (c.source == "client" and c.reported_by == ownership.user_id and c.reported_at
                       and ownership.start_date and utc_naive(c.reported_at) >= utc_naive(ownership.start_date))
-        if not own_report and c.id not in concern_event_ids:
+        if c.id in prior_concern_ids or (not own_report and c.id not in concern_event_ids):
             continue
         # Never copy an advisor note or free-text title into this shared projection.
         category = c.category if c.category in {"observation", "engine & powertrain", "transmission & drivetrain",
@@ -157,6 +160,14 @@ def _catalog(car, ownership):
                 "Professional protocol decision — not overall health clearance",
                 "Observation record", recorded=p.created_at), None)
 
+    for row in VehicleHealthSnapshot.query.filter_by(car_id=car.id, ownership_id=ownership.id,
+                                                     triggered_by="advisor_health_review").all():
+        if row.reviewed_by_user_id:
+            put(f"review:{row.id}", _card("health_review", "Professional health review",
+                "Recorded status: " + LABELS.get(row.health_status, "Not established"),
+                "Recorded professional decision — not live diagnostics",
+                "Overall health review", reviewed=row.created_at))
+
     # Accepted material is associated only by a governed link plus current
     # ownership review/link events, never by vehicle membership alone.
     review_events = {}
@@ -167,7 +178,8 @@ def _catalog(car, ownership):
         if e.event_type == "evidence.reviewed":
             review_events[e.subject_id] = e
         elif e.event_type == "evidence.linked" and isinstance(e.data, dict):
-            linked[e.data.get("link_id")] = e
+            if isinstance(e.data.get("link_id"), int):
+                linked[e.data["link_id"]] = e
     for link in EvidenceLink.query.filter_by(car_id=car.id).all():
         event = linked.get(link.id)
         review = review_events.get(link.evidence_id)
@@ -195,7 +207,9 @@ def _catalog(car, ownership):
 
 
 def build_assessment_trace(car, ownership, evidence, health, review):
-    catalog, subjects, concerns, actions, outcomes = _catalog(car, ownership)
+    catalog, subjects, _, _, _ = _catalog(car, ownership)
+    all_actions = {a.id: a for a in TreatmentAction.query.filter_by(car_id=car.id).all()}
+    all_outcomes = TreatmentOutcome.query.filter_by(car_id=car.id).all()
     refs = evidence["refs"]
     associations = {}
     def associate(code, keys):
@@ -212,12 +226,18 @@ def build_assessment_trace(car, ownership, evidence, health, review):
         if r[1] in {"planned", "scheduled", "in_progress", "deferred"}:
             associate("treatment", [key])
         if r[1] == "completed":
-            a = actions.get(r[0])
-            related = [o for o in outcomes.values() if o.treatment_action_id == r[0]]
-            if a is None or not verified_action_outcome(a, related):
-                associate("repair", [key] + [f"outcome:{o.id}" for o in related])
+            a = all_actions.get(r[0])
+            related = [o for o in all_outcomes if a and o.treatment_action_id == a.id
+                       and o.treatment_plan_id == a.treatment_plan_id and o.observed_at is not None
+                       and a.completed_at and utc_naive(o.observed_at) >= utc_naive(a.completed_at)]
+            if related:
+                latest = max(utc_naive(o.observed_at) for o in related)
+                related = [o for o in related if utc_naive(o.observed_at) == latest]
+            keys = [key] + [f"outcome:{o.id}" for o in related]
+            if a is None or not verified_action_outcome(a, all_outcomes):
+                associate("repair", keys)
             else:
-                associate("verified_outcome", [key] + [f"outcome:{o.id}" for o in related])
+                associate("verified_outcome", keys)
     for row in refs["events"]:
         key = f"event:{row[0]}"
         code = ("system_signal" if row[1] in SIGNALS else
@@ -229,6 +249,11 @@ def build_assessment_trace(car, ownership, evidence, health, review):
         key = f"protocol:{p['concern_id']}:{p['version']}"
         associate("monitoring" if p["state"] != "verified" else "verified_monitoring",
                   [f"concern:{p['concern_id']}", key])
+    if review and review.reviewed_by_user_id:
+        for code in ("review_changed", "review_expired", "review_attention"):
+            associate(code, [f"review:{review.id}"])
+        if health["health_status"] == "healthy":
+            associate("review_basis", [f"review:{review.id}"])
     # F05 supplies a scoped, safe conflict projection; do not guess a record
     # identity from a displayed finding or expose its internal case keys.
     conflicts = []
@@ -257,7 +282,7 @@ def build_assessment_trace(car, ownership, evidence, health, review):
     # Evidence basis and recorded verified outcomes are contextual, not
     # claims that every input supports the final status.
     basis = []
-    for code in ("assessment_basis", "maintenance_basis", "verified_outcome", "verified_monitoring"):
+    for code in ("assessment_basis", "maintenance_basis", "verified_outcome", "verified_monitoring", "review_basis"):
         for key in sorted(associations.get(code, set())):
             if key in catalog:
                 basis.append(key)
@@ -310,5 +335,6 @@ def historical_traces(car, ownership, catalog):
         projection = publish_trace({**frozen, "conflicts": []}, catalog) if frozen else None
         history.append({"status": LABELS.get(row.health_status, "Recorded health status"),
                         "reviewed_at": _date(row.created_at), "next_review_at": _date(row.review_due_at),
-                        "trace": projection})
+                        "trace": projection,
+                        "historical_conflicts_omitted": bool(frozen and frozen.get("conflicts"))})
     return history

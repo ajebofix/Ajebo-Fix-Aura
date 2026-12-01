@@ -289,6 +289,14 @@ def admin_review_vehicle_health(car_id):
     evidence["previous_status"] = previous["health_status"]
     evidence["new_status"] = requested
     reviewed_at = datetime.utcnow()
+    trace = evidence.get("assessment_trace_v1")
+    if trace is not None:
+        trace["review_window"] = "within_review_window"
+        trace["next_review_at"] = due.isoformat()
+        if requested != candidate["health_status"]:
+            trace["reasons"].append({"code": "professional_caution",
+                "reason": "The professional review recorded a more cautious status.",
+                "keys": [], "limited": True})
     evidence["status_since"] = (
         previous["status_since"] if previous["health_status"] == requested and previous["status_since"]
         else reviewed_at.isoformat()
@@ -882,7 +890,7 @@ def admin_vehicle_records(car_id):
     # ----------------------------------------------
     # Health snapshot (interpreted, non-diagnostic)
     # ------------------------------------------------
-    health = calculate_vehicle_health(car, ownership)
+    health = calculate_vehicle_health(car, ownership, include_trace=True, include_history=True)
 
     conversation_records = ConversationRecord.query.filter_by(vehicle_id=car.id).all()
 

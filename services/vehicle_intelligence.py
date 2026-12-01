@@ -95,7 +95,8 @@ def apply_reported_concern_penalty(car: Car, score: int) -> int:
 
 
 def calculate_vehicle_health(
-    car: Car, ownership: CarOwnership, *, for_review: bool = False
+    car: Car, ownership: CarOwnership, *, for_review: bool = False,
+    include_trace: bool = False, include_history: bool = False
 ) -> Dict:
     """
     Produces interpreted vehicle health.
@@ -319,6 +320,14 @@ def calculate_vehicle_health(
         "next_action": next_step,
         "generated_at": now.isoformat(),
     }
+    if include_trace or for_review:
+        from services.assessment_evidence_trace import build_assessment_trace, historical_traces, publish_trace
+        trace, catalog = build_assessment_trace(car, ownership, evidence, result, review)
+        result["assessment_evidence"] = publish_trace(trace, catalog)
+        if include_history:
+            result["assessment_evidence_history"] = historical_traces(car, ownership, catalog)
+        if for_review:
+            evidence["assessment_trace_v1"] = trace
     if for_review:
         result["evidence_context"] = evidence
     return result

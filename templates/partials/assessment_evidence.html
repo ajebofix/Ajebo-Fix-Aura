@@ -1,0 +1,47 @@
+{% macro evidence_trace(trace, prefix) %}
+<div class="assessment-evidence-trace">
+    <h4>Reasons and their supporting records</h4>
+    {% for reason in trace.reasons %}
+    <div class="assessment-evidence-reason">
+        <strong>{{ reason.reason }}</strong>
+        {% if reason.records %}
+        <div class="assessment-evidence-refs">
+            {% for number in reason.records %}<a href="#{{ prefix }}-{{ number }}">Record {{ number }}</a>{% endfor %}
+        </div>
+        {% endif %}
+        {% if reason.limited %}<p class="muted">A complete authorized record link is not established. Supporting material may be missing, restricted or not individually linked.</p>{% endif %}
+    </div>
+    {% else %}<p>No specific monitoring reason is recorded.</p>{% endfor %}
+    <h4>Evidence supporting this assessment</h4>
+    {% for record in trace.records %}
+    <article class="assessment-evidence-item" id="{{ prefix }}-{{ record.number }}">
+        <div class="assessment-evidence-item-head">
+            <strong>{{ record.title }}</strong>
+            <span class="assessment-evidence-number">Record {{ record.number }}</span>
+        </div>
+        <p>{{ record.finding }}</p>
+        <span class="assessment-evidence-verification">{{ record.verification }}</span>
+        <dl>
+            <div><dt>Source</dt><dd>{{ record.source }}</dd></div>
+            <div><dt>Observed / occurred</dt><dd>{{ record.observed_at[:10] if record.observed_at else "Not recorded" }}</dd></div>
+            <div><dt>Recorded</dt><dd>{{ record.recorded_at[:10] if record.recorded_at else "Not recorded" }}</dd></div>
+            <div><dt>Reviewed / finalized</dt><dd>{{ record.reviewed_at[:10] if record.reviewed_at else "Not recorded" }}</dd></div>
+        </dl>
+        {% if record.number in trace.basis %}<p class="muted">Recorded assessment or care context; not by itself clearance of the vehicle.</p>{% endif %}
+    </article>
+    {% else %}<p>No assessment-specific authorized record can be shown yet.</p>{% endfor %}
+    {% if trace.conflicts %}
+    <h4>Conflicting or uncertain information</h4>
+    {% for conflict in trace.conflicts %}
+        <div class="assessment-evidence-reason">
+            <strong>{{ conflict.system|capitalize ~ " — " if conflict.system else "" }}{{ conflict.state }}</strong>
+            {% for finding in conflict.findings %}
+            <p>{{ finding.finding }} · Recorded {{ finding.recorded_at[:10] if finding.recorded_at else "date not established" }}</p>
+            {% endfor %}
+            <p class="muted">Competing findings are not an independently verified diagnosis.</p>
+        </div>
+    {% endfor %}
+    {% endif %}
+    <p class="muted">This is a bounded, record-based explanation. Review windows apply to the overall health assessment, not independent validity of each item. Accepted evidence, recorded work and finalized findings do not by themselves prove fault resolution.</p>
+</div>
+{% endmacro %}

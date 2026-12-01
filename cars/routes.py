@@ -255,7 +255,7 @@ def car_detail(car_id):
     ).first_or_404()
 
     car = ownership.car
-    health = calculate_vehicle_health(car, ownership) if ownership else {}
+    health = calculate_vehicle_health(car, ownership, include_trace=True, include_history=True) if ownership else {}
 
     guidance = RinaCareGuidanceEngine.generate_guidance(car.id, current_user.id)
     care_context = RinaCareContextService.get_active_care_context(
@@ -316,7 +316,7 @@ def car_health(car_id):
         is_active=True,
     ).first_or_404()
 
-    health = calculate_vehicle_health(ownership.car, ownership)
+    health = calculate_vehicle_health(ownership.car, ownership, include_trace=True)
 
     return (
         jsonify(
@@ -327,6 +327,7 @@ def car_health(car_id):
                 "evidence_reconciliation_required": health.get("evidence_reconciliation_required"),
                 "evidence_conflict_cases": health.get("evidence_conflict_cases", []),
                 "observation_readiness": health.get("observation_readiness"),
+                "assessment_evidence": health.get("assessment_evidence"),
                 "status_since": health.get("status_since"),
                 "assessment_finalized_at": health.get("last_assessed_at"),
                 "last_reviewed_at": health.get("last_reviewed_at"),

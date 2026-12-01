@@ -416,7 +416,7 @@
     <p class="muted">Professional assessment finalized: {{ health.last_assessed_at[:10] if health.last_assessed_at else "Not recorded" }}</p>
     <p class="muted">Assessment source: {{ health.assessment_source or "Available records only" }}</p>
     <details open id="record-supporting-evidence">
-    <summary>Supporting evidence and review dates</summary>
+    <summary>Evidence behind this assessment</summary>
     <dl class="meta">
         <dt>Status established</dt><dd>{{ health.status_since[:10] if health.status_since else "Not established in recorded history" }}</dd>
         <dt>Last documented matching status</dt><dd>{{ health.last_documented_status_at[:10] if health.last_documented_status_at else "Not recorded" }}</dd>
@@ -429,9 +429,37 @@
         <dt>Next recommended review</dt><dd>{{ health.next_review_at[:10] if health.next_review_at else "Not scheduled" }}</dd>
     </dl>
     <p class="muted">Dates describe recorded events, not live readings. Missing or outdated evidence does not establish deterioration.</p>
+    {% if health.assessment_evidence %}
+        {% from "partials/assessment_evidence.html" import evidence_trace %}
+        <div class="assessment-evidence-section">
+            <h3>Current assessment · {{ health.label }}</h3>
+            {{ evidence_trace(health.assessment_evidence, "current-evidence") }}
+            <h3>Outstanding verification requirements</h3>
+            {% if health.observation_readiness %}
+            <ul>{% for item in health.observation_readiness.requirements if item.state in ["outstanding", "context_gap"] %}
+                <li><strong>{{ item.label }}</strong>{% if item.action %}<p>{{ item.action }}</p>{% endif %}</li>
+            {% else %}<li>No outstanding requirement is recorded; this is not independent verification.</li>{% endfor %}</ul>
+            {% endif %}
+            <h3>Recommended next action</h3>
+            <p>{{ health.next_action or "No next action recorded." }}</p>
+            {% if health.assessment_evidence_history %}
+            <h3>Historical professional health reviews</h3>
+            {% for entry in health.assessment_evidence_history %}
+            <details class="assessment-evidence-history">
+                <summary>{{ entry.reviewed_at[:10] }} · {{ entry.status }}</summary>
+                <p class="muted">Recorded review, not current vehicle condition. Next review at that time: {{ entry.next_review_at[:10] if entry.next_review_at else "Not recorded" }}.</p>
+                {% if entry.trace %}
+                {{ evidence_trace(entry.trace, "historic-evidence-" ~ loop.index) }}
+                {% if entry.historical_conflicts_omitted %}<p class="muted">Historical conflict details are not displayed because their current disclosure scope cannot be confirmed.</p>{% endif %}
+                {% else %}<p>Assessment-specific evidence was not captured for this earlier review. Later records are not presented as its supporting evidence.</p>{% endif %}
+            </details>
+            {% endfor %}
+            {% endif %}
+        </div>
+    {% endif %}
     {% if evidence_record_surface is defined and evidence_record_surface and evidence_record_surface.mode == "reviewed_record" %}
     <a class="btn btn-secondary" href="#reviewed-evidence-record">Open reviewed vehicle evidence</a>
-    <p class="muted">The reviewed evidence record is broader than this health assessment; individual supporting links may not yet be recorded.</p>
+    <p class="muted">The broader reviewed vehicle evidence collection includes material that may not have informed this assessment.</p>
     {% else %}
     <p class="muted">A reviewed evidence list is not available in this view. Consult the recorded assessments and care history for further context.</p>
     {% endif %}

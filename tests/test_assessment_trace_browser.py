@@ -28,9 +28,17 @@ def test_assessment_trace_browser_layout(app, tmp_path):
     db.session.commit()
     car_id = car.id
     owner_client, admin_client = app.test_client(), app.test_client()
+    # Distinct contexts prevent Flask-Login caching the previous role in g.
+    owner_id, advisor_id = owner.id, advisor.id
     with app.app_context():
         _sign_in(owner_client, owner)
+        with owner_client.session_transaction() as session:
+            assert session.get("_user_id") == str(owner_id)
+    with app.app_context():
         _sign_in(admin_client, advisor)
+        with admin_client.session_transaction() as session:
+            assert session.get("_user_id") == str(advisor_id)
+    with app.app_context():
         with admin_client.session_transaction() as session:
             csrf = session["_csrf_token"]
         result = admin_client.post(f"/admin/cars/{car_id}/health/review", data={
@@ -39,6 +47,17 @@ def test_assessment_trace_browser_layout(app, tmp_path):
             "review_due_at": (datetime.utcnow() + timedelta(days=2)).date().isoformat(),
         })
         assert result.status_code in (302, 303)
+
+    surfaces = (
+        ("owner", owner_client, f"/cars/{car_id}"),
+        ("advisor", admin_client, f"/admin/cars/{car_id}"),
+        ("history", owner_client, f"/health/cars/{car_id}/assessment-evidence/history"),
+    )
+    for label, client, path in surfaces:
+        with app.app_context():
+            response = client.get(path)
+            assert response.status_code == 200, f"{label}: authenticated HTTP {response.status_code}"
+            assert b"aura-assessment-trace" in response.data, f"{label}: missing trace"
 
     out = Path(os.environ.get("AURA_F12_BROWSER_SCREENSHOT_DIR", str(tmp_path)))
     out.mkdir(parents=True, exist_ok=True)
@@ -64,11 +83,7 @@ def test_assessment_trace_browser_layout(app, tmp_path):
         browser = playwright.chromium.launch(headless=True)
         try:
             for width, height in ((375, 812), (768, 1024), (1440, 900)):
-                for label, client, path in (
-                    ("owner", owner_client, f"/cars/{car_id}"),
-                    ("advisor", admin_client, f"/admin/cars/{car_id}"),
-                    ("history", owner_client, f"/health/cars/{car_id}/assessment-evidence/history"),
-                ):
+                for label, client, path in surfaces:
                     page = browser.new_page(viewport={"width": width, "height": height},
                                             device_scale_factor=1)
                     try:

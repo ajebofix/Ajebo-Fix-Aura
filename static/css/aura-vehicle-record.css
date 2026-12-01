@@ -321,12 +321,12 @@
 
 
 /* Observation records use the available width, even when the checklist opens. */
-.aura-record-page .aura-record-hero.aura-record-hero-observation {
+.aura-record-page .aura-record-hero[data-observation-layout="true"] {
     grid-template-columns: minmax(0, 1fr);
     gap: 20px;
 }
-.aura-record-hero-observation .aura-record-hero-actions { margin-top: 16px; }
-.aura-record-hero-observation .aura-record-summary { width: 100%; }
+.aura-record-hero[data-observation-layout="true"] .aura-record-hero-actions { margin-top: 16px; }
+.aura-record-hero[data-observation-layout="true"] .aura-record-summary { width: 100%; }
 .aura-evidence-health .aura-observation-exit {
     margin-top: 18px;
     padding: 0;
@@ -403,7 +403,7 @@
 .aura-evidence-health .aura-observation-protocol p { font-size: .82rem; margin: 8px 0 0; }
 @container (min-width: 660px) {
     .aura-evidence-health .aura-observation-list { grid-template-columns: repeat(2,minmax(0,1fr)); }
-    .aura-record-hero-observation .aura-evidence-health-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    .aura-record-hero[data-observation-layout="true"] .aura-evidence-health-grid { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
 @container (max-width: 330px) {
     .aura-evidence-health .aura-observation-exit > summary { flex-wrap: wrap; }

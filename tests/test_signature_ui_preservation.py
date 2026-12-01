@@ -287,5 +287,5 @@ def test_observation_checklist_uses_explicit_states_and_safe_labels(app):
         assert f'data-requirement-state="{state}"' in body
     # Only a genuinely satisfied requirement can receive the check icon.
     assert body.count('m8 12 3 3 5-6') == 1
-    assert "aura-record-hero-observation" in source("templates/car_detail.html")
+    assert 'data-observation-layout="true"' in source("templates/car_detail.html")
     assert '.aura-observation-item[data-requirement-state="satisfied"]' in source("static/css/aura-vehicle-record.css")

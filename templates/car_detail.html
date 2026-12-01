@@ -54,6 +54,9 @@
 
 <div class="aura-record-support-actions">
     <a class="btn btn-secondary" href="#rina-chat-shell">Discuss with Rina on this page</a>
+    {% if config.get('VEHICLE_RECORD_SHARING_ENABLED') and not is_admin_view and ownership and ownership.user_id == current_user.id and current_user.role == 'user' and current_user.email_verified_at %}
+        <a class="btn btn-secondary" href="{{ url_for('vehicle_sharing.manage', car_id=car.id) }}">Share vehicle record</a>
+    {% endif %}
     {% if not is_admin_view %}
         <a class="btn btn-secondary"
            href="{{ url_for('client_billing.owner_repair_progress', car_id=car.id) }}">

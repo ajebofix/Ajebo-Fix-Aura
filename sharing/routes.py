@@ -74,8 +74,8 @@ def confirm():
 @limiter.limit("30 per hour", key_func=account_key)
 def revoke(reference):
     try:
-        service.revoke_share(actor_id=current_user.id, reference=reference)
-        return page("revoked")
+        car_id = service.revoke_share(actor_id=current_user.id, reference=reference)
+        return page("revoked", car_id=car_id)
     except service.ShareUnavailable:
         abort(404)
 
@@ -103,5 +103,15 @@ def record(reference):
     try:
         result = service.read_share(actor_id=current_user.id, reference=reference)
         return page("record", record=result, snapshot=result["snapshot"])
+    except service.ShareUnavailable:
+        abort(404)
+
+
+@sharing_bp.get("/received")
+@login_required
+@limiter.limit("30 per hour", key_func=account_key)
+def received():
+    try:
+        return page("received", grants=service.recipient_shares(actor_id=current_user.id))
     except service.ShareUnavailable:
         abort(404)

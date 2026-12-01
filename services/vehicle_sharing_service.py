@@ -194,6 +194,10 @@ def _locked_grant(actor_id, *, reference=None, token_hash=None, owner=False):
 
 
 def _state(car, row, now):
+    if row.revoked_at is not None:
+        return "revoked"
+    if now >= row.expires_at:
+        return "expired"
     if row.invalidated_at is not None:
         return row.invalidation_reason or "invalidated"
     active = _ownerships(car.id)
@@ -274,6 +278,31 @@ def revoke_share(*, actor_id, reference):
             row.revoked_at = now
             _audit(row, actor_id, "revoked", now)
         db.session.commit()
+    except (ValueError, ShareUnavailable):
+        db.session.rollback()
+        raise ShareUnavailable("Sharing unavailable") from None
+
+
+def owner_shares(*, actor_id, car_id):
+    """Bounded owner management projection; never returns credentials or snapshots."""
+    try:
+        car, ownership = _owner_scope(actor_id, car_id)
+        rows = VehicleShareGrant.query.filter_by(car_id=car.id, ownership_id=ownership.id,
+            owner_user_id=actor_id).order_by(VehicleShareGrant.created_at.desc(), VehicleShareGrant.id.desc()).limit(50).all()
+        now = _now()
+        result = []
+        for row in rows:
+            state = _state(car, row, now)
+            if state in {"invalidated", "superseded"} and row.invalidated_at is None:
+                row.invalidated_at = now
+                row.invalidation_reason = state
+                _audit(row, actor_id, state, now)
+            result.append({"reference": row.reference, "purpose": row.purpose,
+                           "created_at": row.created_at, "expires_at": row.expires_at,
+                           "last_access_at": row.last_access_at, "state": state,
+                           "redeemed": row.redeemed_at is not None})
+        db.session.commit()
+        return result
     except (ValueError, ShareUnavailable):
         db.session.rollback()
         raise ShareUnavailable("Sharing unavailable") from None

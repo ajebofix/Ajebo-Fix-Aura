@@ -53,6 +53,7 @@ def test_assessment_trace_browser_layout(app, tmp_path):
         target = url.path + ("?" + url.query if url.query else "")
         with app.app_context():
             response = client.get(target)
+            response.direct_passthrough = False
             route.fulfill(status=response.status_code,
                           content_type=response.content_type,
                           body=response.data,

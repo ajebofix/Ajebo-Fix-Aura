@@ -67,3 +67,19 @@ def _protect_snapshot(_mapper, _connection, target):
 @event.listens_for(VehicleShareAudit, "before_delete")
 def _protect_audit(_mapper, _connection, _target):
     raise ValueError("Sharing audit is append-only")
+
+
+class VehicleShareEnrollment(db.Model):
+    """Short-lived recipient opt-in; no email directory lookup."""
+    __tablename__ = "vehicle_share_enrollments"
+    id = db.Column(db.Integer, primary_key=True)
+    recipient_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    identity_digest = db.Column(db.String(64), nullable=False)
+    code_hash = db.Column(db.String(64), nullable=False, unique=True)
+    created_at = db.Column(db.DateTime, nullable=False)
+    expires_at = db.Column(db.DateTime, nullable=False)
+    consumed_at = db.Column(db.DateTime)
+    __table_args__ = (
+        db.Index("ix_share_enrollment_recipient", "recipient_user_id", "expires_at"),
+        db.CheckConstraint("expires_at > created_at", name="ck_share_enrollment_expiry"),
+    )

@@ -1,5 +1,6 @@
 """Synthetic authenticated Chromium sharing journey; no external network."""
 from datetime import datetime, timedelta
+import re
 import os
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -85,6 +86,7 @@ def test_sharing_browser_journey(app, tmp_path):
                     a.get_by_label("Recipient opt-in code").fill(opt_in)
                     a.get_by_role("button", name="Preview shared record").click()
                     expect(a.get_by_role("heading", name="Preview shared record")).to_be_visible()
+                    expect(a.locator("#preview-countdown")).to_have_text(re.compile(r"^\\d+m \\d{2}s$"))
                     assert "Engine: Critical" in a.content() and "Engine: Healthy" in a.content()
                     capture(a, "preview", width)
                     a.get_by_role("checkbox").check()

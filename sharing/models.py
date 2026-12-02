@@ -18,6 +18,7 @@ class VehicleShareGrant(db.Model):
     snapshot_version = db.Column(db.Integer, nullable=False, default=1)
     snapshot_digest = db.Column(db.String(64), nullable=False)
     snapshot = db.Column(db.JSON, nullable=False)
+    snapshot_purged_at = db.Column(db.DateTime)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     expires_at = db.Column(db.DateTime, nullable=False)
     revoked_at = db.Column(db.DateTime)

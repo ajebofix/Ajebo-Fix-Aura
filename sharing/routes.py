@@ -46,7 +46,7 @@ def manage(car_id):
 def preview(car_id):
     try:
         result = service.preview_share(actor_id=current_user.id, car_id=car_id,
-            recipient_email=request.form.get("email", ""), purpose=request.form.get("purpose", ""),
+            recipient_code=request.form.get("recipient_code", ""), purpose=request.form.get("purpose", ""),
             hours=int(request.form.get("hours", "")))
         return page("preview", car_id=car_id, preview=result, snapshot=result["snapshot"])
     except (ValueError, service.ShareUnavailable):
@@ -113,5 +113,22 @@ def record(reference):
 def received():
     try:
         return page("received", grants=service.recipient_shares(actor_id=current_user.id))
+    except service.ShareUnavailable:
+        abort(404)
+
+
+@sharing_bp.route("/enroll", methods=["GET", "POST"])
+@login_required
+@limiter.limit("30 per hour", key_func=account_key)
+@limiter.limit("5 per hour", key_func=account_key, methods=["POST"])
+@limiter.limit("15 per hour", key_func=get_remote_address, methods=["POST"])
+def enroll():
+    if request.method == "GET":
+        return page("enroll")
+    if request.form.get("consent") != "yes":
+        abort(400)
+    try:
+        code = service.enroll_recipient(actor_id=current_user.id, password=request.form.get("password", ""))
+        return page("enrolled", enrollment_code=code)
     except service.ShareUnavailable:
         abort(404)

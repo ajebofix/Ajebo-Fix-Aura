@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from hashlib import sha256
 from uuid import uuid4
 import hmac
+import re
 
 from flask import current_app
 from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
@@ -44,6 +45,25 @@ class PreviewExpired(ShareUnavailable):
 def _enabled():
     if not current_app.config.get("VEHICLE_RECORD_SHARING_ENABLED", False):
         raise ShareUnavailable("Sharing unavailable")
+
+
+def sharing_account_allowed(actor_id):
+    """A hosted non-QA release requires a bounded explicit account allowlist.
+
+    This is an additional pilot gate, never a substitute for record authority.
+    Reject malformed, empty or oversized configuration in full.
+    """
+    if not current_app.config.get("VEHICLE_RECORD_SHARING_ENABLED", False):
+        return False
+    if not current_app.config.get("VEHICLE_SHARING_PILOT_REQUIRED", True):
+        return True
+    raw = current_app.config.get("VEHICLE_SHARING_PILOT_ACCOUNT_IDS", "")
+    if not isinstance(raw, str) or len(raw) > 420:
+        return False
+    ids = [part.strip() for part in raw.split(",")]
+    if not 1 <= len(ids) <= 20 or any(not re.fullmatch(r"[1-9][0-9]{0,18}", value) for value in ids):
+        return False
+    return str(actor_id) in ids
 
 
 def _now():
@@ -86,7 +106,7 @@ def _owner_scope(actor_id, car_id):
     car = _car(car_id)
     owner = _user(actor_id)
     active = _ownerships(car_id)
-    if not car or not _verified(owner) or owner.role != "user" or len(active) != 1 or active[0].user_id != actor_id:
+    if not sharing_account_allowed(actor_id) or not car or not _verified(owner) or owner.role != "user" or len(active) != 1 or active[0].user_id != actor_id:
         raise ShareUnavailable("Sharing unavailable")
     return car, active[0]
 
@@ -98,7 +118,7 @@ def enroll_recipient(*, actor_id, password):
     try:
         _enabled()
         user = User.query.filter_by(id=actor_id).populate_existing().with_for_update().first()
-        if not _verified(user) or not isinstance(password, str) or len(password) > 256 or not user.check_password(password):
+        if not sharing_account_allowed(actor_id) or not _verified(user) or not isinstance(password, str) or len(password) > 256 or not user.check_password(password):
             raise ShareUnavailable("Enrollment unavailable")
         now = _now()
         # Cancel earlier unused opt-ins on the same account. No grant changes.
@@ -118,7 +138,7 @@ def enroll_recipient(*, actor_id, password):
 
 def _enrollment(row, owner_id):
     now = _now()
-    if not row or row.consumed_at is not None or now >= row.expires_at or row.recipient_user_id == owner_id:
+    if not row or row.consumed_at is not None or now >= row.expires_at or row.recipient_user_id == owner_id or not sharing_account_allowed(row.recipient_user_id):
         raise ShareUnavailable("Recipient unavailable")
     recipient = _user(row.recipient_user_id)
     identity = _identity(recipient)
@@ -265,8 +285,8 @@ def _state(car, row, now):
     owner = _user(row.owner_user_id)
     recipient = _user(row.recipient_user_id)
     identity = _identity(recipient)
-    valid_identity = bool(identity and hmac.compare_digest(identity, row.recipient_identity_digest))
-    ownerships = [(o.id, o.user_id) for o in active] if _verified(owner) and owner.role == "user" else []
+    valid_identity = bool(sharing_account_allowed(row.recipient_user_id) and identity and hmac.compare_digest(identity, row.recipient_identity_digest))
+    ownerships = [(o.id, o.user_id) for o in active] if sharing_account_allowed(row.owner_user_id) and _verified(owner) and owner.role == "user" else []
     current_digest = None
     if (row.revoked_at is None and now < row.expires_at and
             ownerships == [(row.ownership_id, row.owner_user_id)] and valid_identity):
@@ -383,7 +403,7 @@ def recipient_shares(*, actor_id):
     """List redeemed, still authorized references without exposing any snapshots."""
     try:
         _enabled()
-        if not _verified(_user(actor_id)):
+        if not sharing_account_allowed(actor_id) or not _verified(_user(actor_id)):
             raise ShareUnavailable("Sharing unavailable")
         now = _now()
         rows = VehicleShareGrant.query.filter_by(recipient_user_id=actor_id, revoked_at=None,
@@ -430,7 +450,7 @@ def invalidate_vehicle_shares_on_transfer(*, car_id, actor_id):
 
 def sharing_guidance_context(*, actor_id, car_id, authority):
     """Read-only product guidance; never expose grant metadata or credentials."""
-    if authority != "owner" or not current_app.config.get("VEHICLE_RECORD_SHARING_ENABLED", False):
+    if authority != "owner" or not sharing_account_allowed(actor_id):
         return {"available": False}
     owner = _user(actor_id)
     active = _ownerships(car_id)

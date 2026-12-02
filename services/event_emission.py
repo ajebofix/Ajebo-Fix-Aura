@@ -50,11 +50,13 @@ ASSESSMENT_EVENT_TYPES = frozenset(
         "assessment.corrected",
     }
 )
+STEWARDSHIP_EVENT_TYPES = frozenset({"stewardship.transferred", "stewardship.reassigned"})
 CANONICAL_EVENT_TYPES = (
     CONCERN_EVENT_TYPES
     | EVIDENCE_EVENT_TYPES
     | CONSULTATION_EVENT_TYPES
     | ASSESSMENT_EVENT_TYPES
+    | STEWARDSHIP_EVENT_TYPES
 )
 
 ALLOWED_VISIBILITIES = frozenset({"client", "advisor", "internal"})
@@ -79,6 +81,7 @@ _EVENT_SUBJECT_RULES = {
     **{event_type: "vehicle_evidence" for event_type in EVIDENCE_EVENT_TYPES},
     **{event_type: "consultation" for event_type in CONSULTATION_EVENT_TYPES},
     **{event_type: "vehicle_assessment" for event_type in ASSESSMENT_EVENT_TYPES},
+    **{event_type: "vehicle_ownership" for event_type in STEWARDSHIP_EVENT_TYPES},
 }
 
 _EVENT_DIRECTION_RULES = {
@@ -97,6 +100,8 @@ _EVENT_DIRECTION_RULES = {
     "assessment.created": frozenset({"not_applicable"}),
     "assessment.finalized": frozenset({"not_applicable"}),
     "assessment.corrected": frozenset({"not_applicable"}),
+    "stewardship.transferred": frozenset({"not_applicable"}),
+    "stewardship.reassigned": frozenset({"not_applicable"}),
 }
 
 _TRANSITION_EVENT_TYPES = frozenset(
@@ -534,6 +539,13 @@ def emit_vehicle_event(
         actor_authority = resolve_vehicle_authority(actor_user_id, car_id)
         if actor_authority is None:
             raise EventAuthorityError("actor has no proven authority for this vehicle")
+
+    if event_type in STEWARDSHIP_EVENT_TYPES:
+        allowed = {"owner"} if event_type == "stewardship.transferred" else {"advisor", "administrator"}
+        if actor_authority not in allowed or subject_id != ownership.id or visibility != "internal":
+            raise EventAuthorityError("Stewardship event requires current scoped authority and internal visibility")
+        if data or evidence_refs or description or mileage is not None:
+            raise EventEmissionError("Stewardship event must not contain private transfer details")
 
     if event_type in EVIDENCE_EVENT_TYPES and actor_authority not in {
         "advisor",

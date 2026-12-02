@@ -9,7 +9,7 @@ from uuid import uuid4
 import hmac
 
 from flask import current_app
-from itsdangerous import BadSignature, URLSafeTimedSerializer
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from sqlalchemy.exc import IntegrityError
 
 from extensions import db
@@ -31,6 +31,14 @@ class ShareUnavailable(Exception):
 
 class PreviewChanged(ShareUnavailable):
     """Owner must preview again before confirming."""
+
+
+class PreviewExpired(ShareUnavailable):
+    """Only an authenticated current owner may receive a restart link."""
+
+    def __init__(self, car_id):
+        super().__init__("Preview expired")
+        self.car_id = car_id
 
 
 def _enabled():
@@ -137,12 +145,16 @@ def preview_share(*, actor_id, car_id, recipient_code, purpose, hours):
         if purpose not in PURPOSES:
             raise ShareUnavailable("Sharing unavailable")
         projection = _projection(car, ownership, purpose)
-        payload = {"reference": str(uuid4()), "owner": actor_id, "car": car.id,
+        deadline = min(enrollment.expires_at, _now() + timedelta(seconds=PREVIEW_MAX_AGE))
+        if _now() >= deadline:
+            raise ShareUnavailable("Sharing unavailable")
+        payload = {"deadline": deadline.isoformat(), "reference": str(uuid4()), "owner": actor_id, "car": car.id,
                    "ownership": ownership.id, "recipient": recipient.id, "enrollment": enrollment.id,
                    "identity": _identity(recipient), "purpose": purpose,
                    "hours": hours, "digest": snapshot_digest(projection)}
         result = {"snapshot": projection, "confirmation": _serializer().dumps(payload),
-                  "recipient_email": recipient.email, "hours": hours}
+                  "recipient_email": recipient.email, "hours": hours, "expires_at": deadline,
+                  "remaining_seconds": max(0, int((deadline - _now()).total_seconds()))}
         db.session.rollback()  # read only; release vehicle lock
         return result
     except (ValueError, ShareUnavailable):
@@ -161,10 +173,22 @@ def confirm_share(*, actor_id, confirmation):
         _enabled()
         if not isinstance(confirmation, str) or len(confirmation) > 4096:
             raise ShareUnavailable("Sharing unavailable")
-        data = _serializer().loads(confirmation, max_age=PREVIEW_MAX_AGE)
+        signature_expired = False
+        try:
+            data = _serializer().loads(confirmation, max_age=PREVIEW_MAX_AGE)
+        except SignatureExpired:
+            # Recover only a valid signed payload, then independently prove the
+            # same current owner before exposing a vehicle-specific restart link.
+            data = _serializer().loads(confirmation)
+            signature_expired = True
         if not isinstance(data, dict) or data.get("owner") != actor_id:
             raise ShareUnavailable("Sharing unavailable")
         car, ownership = _owner_scope(actor_id, data["car"])
+        if ownership.id != data["ownership"]:
+            raise ShareUnavailable("Sharing unavailable")
+        deadline = datetime.fromisoformat(data["deadline"])
+        if signature_expired or _now() >= deadline:
+            raise PreviewExpired(car.id)
         enrollment = VehicleShareEnrollment.query.filter_by(id=data["enrollment"]).populate_existing().with_for_update().first()
         recipient = _enrollment(enrollment, actor_id)
         if recipient.id != data["recipient"]:
@@ -178,6 +202,8 @@ def confirm_share(*, actor_id, confirmation):
         if not hmac.compare_digest(digest, data["digest"]):
             raise PreviewChanged("Preview again")
         now = _now()
+        if now >= deadline or now >= enrollment.expires_at:
+            raise PreviewExpired(car.id)
         count = VehicleShareGrant.query.filter_by(ownership_id=ownership.id,
             revoked_at=None, invalidated_at=None).filter(VehicleShareGrant.expires_at > now).count()
         if count >= MAX_ACTIVE_GRANTS:
@@ -195,7 +221,7 @@ def confirm_share(*, actor_id, confirmation):
         result = {"reference": row.reference, "secret": secret, "expires_at": row.expires_at, "car_id": car.id}
         db.session.commit()
         return result
-    except PreviewChanged:
+    except (PreviewChanged, PreviewExpired):
         db.session.rollback()
         raise
     except (BadSignature, KeyError, TypeError, ValueError, IntegrityError, ShareUnavailable):

@@ -24,7 +24,7 @@ def pg_app():
     with app.app_context():
         assert db.engine.dialect.name == "postgresql"
         assert db.session.execute(text("SELECT current_database()")).scalar() == "aura_f13_ci"
-        assert db.session.execute(text("SELECT version_num FROM alembic_version")).scalar() == "f13c9e6a1d43"
+        assert db.session.execute(text("SELECT version_num FROM alembic_version")).scalar() == "f13d2a8c4e65"
         db.session.rollback()
     return app
 
@@ -39,7 +39,7 @@ def test_concurrent_confirm_redeem_and_transfer(pg_app, monkeypatch):
         owner_id, recipient_id, new_owner_id = owner.id, recipient.id, new_owner.id
         car_id, ownership_id = car.id, ownership.id
         preview = sharing.preview_share(actor_id=owner_id, car_id=car_id,
-            recipient_email=recipient.email, purpose="buyer", hours=24)
+            recipient_code=sharing.enroll_recipient(actor_id=recipient_id, password=PASSWORD), purpose="buyer", hours=24)
         browser = app.test_client()
         _sign_in(browser, owner)
         with app.test_request_context():

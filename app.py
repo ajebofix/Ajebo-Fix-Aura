@@ -4,7 +4,7 @@ from datetime import timedelta
 import os
 
 from dotenv import load_dotenv
-from flask import Flask, redirect, request, session, url_for
+from flask import Flask, g, redirect, request, session, url_for
 from flask_login import LoginManager
 from flask_migrate import Migrate
 from sqlalchemy import inspect, text
@@ -280,6 +280,9 @@ def create_app():
                 "default-src 'none'; style-src 'self' 'unsafe-inline'; "
                 "form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
             )
+            preview_nonce = getattr(g, "sharing_preview_nonce", None)
+            if request.endpoint == "vehicle_sharing.preview" and preview_nonce:
+                response.headers["Content-Security-Policy"] += f"; script-src 'nonce-{preview_nonce}'"
 
         if is_production:
             response.headers["Strict-Transport-Security"] = (

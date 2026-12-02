@@ -200,6 +200,8 @@ def _state(car, row, now):
         return "expired"
     if row.invalidated_at is not None:
         return row.invalidation_reason or "invalidated"
+    if row.snapshot_purged_at is not None:
+        return "invalidated"
     active = _ownerships(car.id)
     owner = _user(row.owner_user_id)
     recipient = _user(row.recipient_user_id)

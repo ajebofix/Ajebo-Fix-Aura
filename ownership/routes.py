@@ -162,9 +162,12 @@ def request_stewardship_transfer(car_id):
     # ownership after acquiring the lock, not before a concurrent transfer.
     Car.query.filter_by(id=car_id).with_for_update().first_or_404()
     active = CarOwnership.query.filter_by(car_id=car_id, is_active=True).populate_existing().all()
-    if len(active) != 1 or active[0].user_id != current_user.id:
+    if len(active) > 1:
         db.session.rollback()
-        return jsonify({"error": "Active stewardship could not be established"}), 409
+        return jsonify({"error": "Ambiguous active stewardship"}), 409
+    if not active or active[0].user_id != current_user.id:
+        db.session.rollback()
+        return jsonify({"error": "Active stewardship could not be established"}), 404
     current = active[0]
 
     if current.user_id == new_client.id:

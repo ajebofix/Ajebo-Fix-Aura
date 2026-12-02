@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from uuid import uuid4
 
 from flask import Blueprint, jsonify, request
 from flask_login import current_user, login_required
@@ -11,6 +12,7 @@ from models import Car, CarOwnership, EventAuditLog, User, db
 from services.vehicle_sharing_service import invalidate_vehicle_shares_on_transfer
 from security.access import require_advisor, require_vehicle_access
 from services.intelligence_hooks import trigger_vehicle_intelligence
+from services.event_emission import emit_vehicle_event
 from services.vehicle_health_snapshot import create_health_snapshot
 
 
@@ -127,6 +129,18 @@ def get_stewardship_history(car_id):
     )
 
 
+def _stewardship_event(car_id, ownership, *, advisor=False):
+    """Emit a scoped internal event while its actor still has proven authority."""
+    return emit_vehicle_event(
+        car_id=car_id, event_type="stewardship.reassigned" if advisor else "stewardship.transferred",
+        subject_type="vehicle_ownership", subject_id=ownership.id,
+        actor_type="user", actor_user_id=current_user.id, visibility="internal",
+        source="stewardship", occurred_at=datetime.utcnow(),
+        title="Stewardship reassigned" if advisor else "Stewardship transferred",
+        progression_direction="not_applicable", idempotency_key=str(uuid4()),
+    )
+
+
 # =====================================================
 # CLIENT — CONFIRMED STEWARDSHIP TRANSFER
 # =====================================================
@@ -177,6 +191,7 @@ def request_stewardship_transfer(car_id):
         return jsonify({"error": "The target must be a different client"}), 400
 
     try:
+        event = _stewardship_event(car_id, current)
         current.is_active = False
         current.end_date = datetime.utcnow()
         current.mileage_at_transfer = mileage
@@ -193,7 +208,7 @@ def request_stewardship_transfer(car_id):
         db.session.flush()
 
         audit = EventAuditLog(
-            event_id=None,
+            event_id=event.id,
             action="stewardship_transfer",
             old_data={
                 "previous_client_id": current.user_id,
@@ -268,6 +283,7 @@ def advisor_reassign_stewardship(car_id):
         return jsonify({"error": "This client already holds stewardship"}), 409
 
     try:
+        event = _stewardship_event(car_id, current, advisor=True) if current else None
         if current:
             current.is_active = False
             current.end_date = datetime.utcnow()
@@ -284,9 +300,11 @@ def advisor_reassign_stewardship(car_id):
         db.session.add(new_record)
         db.session.flush()
 
+        if event is None:
+            event = _stewardship_event(car_id, new_record, advisor=True)
         audit = EventAuditLog(
-            event_id=None,
-            action="advisor_stewardship_reassignment",
+            event_id=event.id,
+            action="stewardship_reassign",
             old_data={
                 "previous_client_id": current.user_id if current else None,
                 "vehicle_id": car_id,

@@ -1,5 +1,8 @@
 """F13 authenticated sharing surfaces. Default off; no public bearer access."""
-from flask import Blueprint, abort, current_app, render_template, request, redirect, url_for
+from datetime import datetime, timezone
+from secrets import token_urlsafe
+
+from flask import Blueprint, abort, current_app, g, render_template, request, redirect, url_for
 from flask_login import current_user, login_required
 from flask_limiter.util import get_remote_address
 
@@ -25,7 +28,29 @@ def unavailable(_error):
     return render_template("sharing/page.html", mode="unavailable", purposes=PURPOSES), 404
 
 
+@sharing_bp.app_template_filter("sharing_date")
+def sharing_date(value, missing="Not recorded"):
+    """Presentation only; preserve original timestamps in the signed snapshot."""
+    if value is None or value == "":
+        return missing
+    if isinstance(value, str):
+        try:
+            if len(value) == 10:
+                return datetime.fromisoformat(value).strftime("%d %b %Y")
+            value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return missing
+    if not isinstance(value, datetime):
+        return missing
+    if value.tzinfo is not None:
+        value = value.astimezone(timezone.utc)
+    return value.strftime("%d %b %Y · %H:%M UTC")
+
+
 def page(mode, **kwargs):
+    if mode == "preview":
+        g.sharing_preview_nonce = token_urlsafe(24)
+        kwargs["preview_nonce"] = g.sharing_preview_nonce
     return render_template("sharing/page.html", mode=mode, purposes=PURPOSES, **kwargs)
 
 
@@ -63,6 +88,8 @@ def confirm():
     try:
         result = service.confirm_share(actor_id=current_user.id, confirmation=request.form.get("confirmation"))
         return page("issued", issued=result)
+    except service.PreviewExpired as exc:
+        return page("expired", car_id=exc.car_id), 409
     except service.PreviewChanged:
         return page("changed"), 409
     except service.ShareUnavailable:

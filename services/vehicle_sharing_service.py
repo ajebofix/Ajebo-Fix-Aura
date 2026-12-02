@@ -190,6 +190,8 @@ def confirm_share(*, actor_id, confirmation):
         if signature_expired or _now() >= deadline:
             raise PreviewExpired(car.id)
         enrollment = VehicleShareEnrollment.query.filter_by(id=data["enrollment"]).populate_existing().with_for_update().first()
+        if _now() >= deadline:
+            raise PreviewExpired(car.id)
         recipient = _enrollment(enrollment, actor_id)
         if recipient.id != data["recipient"]:
             raise PreviewChanged("Preview again")

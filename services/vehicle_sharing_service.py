@@ -3,19 +3,18 @@
 Each public operation owns its transaction; callers must not mix unrelated
 pending writes into the sharing transaction. No HTTP endpoints in this module.
 """
-from datetime import datetime
+from datetime import datetime, timedelta
 from hashlib import sha256
 from uuid import uuid4
 import hmac
 
 from flask import current_app
 from itsdangerous import BadSignature, URLSafeTimedSerializer
-from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 
 from extensions import db
 from models import Car, CarOwnership, User
-from sharing.models import VehicleShareAudit, VehicleShareGrant
+from sharing.models import VehicleShareAudit, VehicleShareGrant, VehicleShareEnrollment
 from services.vehicle_intelligence import calculate_vehicle_health
 from services.vehicle_sharing_policy import (
     PURPOSES, expiration_at, issue_secret, secret_digest, snapshot_digest,
@@ -84,13 +83,40 @@ def _owner_scope(actor_id, car_id):
     return car, active[0]
 
 
-def _recipient(email, owner_id):
-    if not isinstance(email, str) or not 3 <= len(email.strip()) <= 120:
+def enroll_recipient(*, actor_id, password):
+    """Recipient explicitly opts in using current account credentials.
+    This proves control of an authenticated Aura account, not mailbox ownership.
+    """
+    try:
+        _enabled()
+        user = User.query.filter_by(id=actor_id).populate_existing().with_for_update().first()
+        if not _verified(user) or not isinstance(password, str) or len(password) > 256 or not user.check_password(password):
+            raise ShareUnavailable("Enrollment unavailable")
+        now = _now()
+        # Cancel earlier unused opt-ins on the same account. No grant changes.
+        for previous in VehicleShareEnrollment.query.filter_by(recipient_user_id=actor_id, consumed_at=None).filter(
+                VehicleShareEnrollment.expires_at > now).with_for_update().all():
+            previous.consumed_at = now
+        code, digest = issue_secret()
+        row = VehicleShareEnrollment(recipient_user_id=actor_id, identity_digest=_identity(user),
+            code_hash=digest, created_at=now, expires_at=now + timedelta(minutes=10))
+        db.session.add(row)
+        db.session.commit()
+        return code
+    except (ValueError, IntegrityError, ShareUnavailable):
+        db.session.rollback()
+        raise ShareUnavailable("Enrollment unavailable") from None
+
+
+def _enrollment(row, owner_id):
+    now = _now()
+    if not row or row.consumed_at is not None or now >= row.expires_at or row.recipient_user_id == owner_id:
         raise ShareUnavailable("Recipient unavailable")
-    rows = User.query.filter(func.lower(User.email) == email.strip().lower()).limit(2).all()
-    if len(rows) != 1 or not _verified(rows[0]) or rows[0].id == owner_id:
+    recipient = _user(row.recipient_user_id)
+    identity = _identity(recipient)
+    if not identity or not hmac.compare_digest(identity, row.identity_digest):
         raise ShareUnavailable("Recipient unavailable")
-    return rows[0]
+    return recipient
 
 
 def _projection(car, ownership, purpose):
@@ -101,17 +127,18 @@ def _serializer():
     return URLSafeTimedSerializer(current_app.config["SECRET_KEY"], salt="aura-f13-preview-v1")
 
 
-def preview_share(*, actor_id, car_id, recipient_email, purpose, hours):
+def preview_share(*, actor_id, car_id, recipient_code, purpose, hours):
     """Return a display projection and a short-lived signed confirmation token."""
     try:
         car, ownership = _owner_scope(actor_id, car_id)
-        recipient = _recipient(recipient_email, actor_id)
+        enrollment = VehicleShareEnrollment.query.filter_by(code_hash=secret_digest(recipient_code)).first()
+        recipient = _enrollment(enrollment, actor_id)
         expiration_at(_now(), hours)
         if purpose not in PURPOSES:
             raise ShareUnavailable("Sharing unavailable")
         projection = _projection(car, ownership, purpose)
         payload = {"reference": str(uuid4()), "owner": actor_id, "car": car.id,
-                   "ownership": ownership.id, "recipient": recipient.id,
+                   "ownership": ownership.id, "recipient": recipient.id, "enrollment": enrollment.id,
                    "identity": _identity(recipient), "purpose": purpose,
                    "hours": hours, "digest": snapshot_digest(projection)}
         result = {"snapshot": projection, "confirmation": _serializer().dumps(payload),
@@ -138,7 +165,10 @@ def confirm_share(*, actor_id, confirmation):
         if not isinstance(data, dict) or data.get("owner") != actor_id:
             raise ShareUnavailable("Sharing unavailable")
         car, ownership = _owner_scope(actor_id, data["car"])
-        recipient = _user(data["recipient"])
+        enrollment = VehicleShareEnrollment.query.filter_by(id=data["enrollment"]).populate_existing().with_for_update().first()
+        recipient = _enrollment(enrollment, actor_id)
+        if recipient.id != data["recipient"]:
+            raise PreviewChanged("Preview again")
         identity = _identity(recipient)
         if (ownership.id != data["ownership"] or not identity or recipient.id == actor_id
                 or not hmac.compare_digest(identity, data["identity"])):
@@ -158,6 +188,7 @@ def confirm_share(*, actor_id, confirmation):
             recipient_identity_digest=identity, purpose=data["purpose"], token_hash=token_hash,
             snapshot_version=projection["version"], snapshot_digest=digest, snapshot=projection,
             created_at=now, expires_at=expiration_at(now, data["hours"]))
+        enrollment.consumed_at = now
         db.session.add(row)
         db.session.flush()
         _audit(row, actor_id, "created", now)

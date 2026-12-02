@@ -47,7 +47,12 @@ def test_authenticated_sharing_lifecycle(app):
     assert get(app, b, manage).status_code == 404
     assert get(app, c, manage).status_code == 404
     assert b"Share vehicle record" in get(app, a, f"/cars/{car_id}").data
-    fields = {"email": recipient_email, "purpose": "buyer", "hours": "24"}
+    assert get(app, b, "/sharing/enroll").status_code == 200
+    assert post(app, b, "/sharing/enroll", {"password": "Password123"}).status_code == 400
+    enrollment = post(app, b, "/sharing/enroll", {"password": "Password123", "consent": "yes"})
+    assert enrollment.status_code == 200
+    opt_in = re.search(r'class="secret">([A-Za-z0-9_-]{43})<', enrollment.get_data(as_text=True)).group(1)
+    fields = {"recipient_code": opt_in, "purpose": "buyer", "hours": "24"}
     with app.app_context():
         assert a.post(manage + "/preview", data=fields).status_code == 400
     assert post(app, c, manage + "/preview", fields).status_code == 404
@@ -102,10 +107,11 @@ def test_preview_rate_limit(app):
     a = login(app, owner)
     path = f"/sharing/vehicles/{car.id}"
     assert get(app, a, path).status_code == 200
-    fields = {"email": recipient.email, "purpose": "buyer", "hours": "24"}
+    code = sharing.enroll_recipient(actor_id=recipient.id, password="Password123")
+    fields = {"recipient_code": code, "purpose": "buyer", "hours": "24"}
     # Both valid and invalid recipient lookups consume the same account budget.
     for i in range(10):
-        result = post(app, a, path + "/preview", dict(fields, email=f"missing-{i}@example.com"))
+        result = post(app, a, path + "/preview", dict(fields, recipient_code=str(i) * 43))
         assert result.status_code == 404
     assert post(app, a, path + "/preview", fields).status_code == 429
     assert VehicleShareGrant.query.count() == 0
@@ -123,7 +129,7 @@ def test_transfer_invalidates_grant_even_with_sharing_disabled(app, monkeypatch,
     car_id, ownership_id = car.id, ownership.id
     app.config["VEHICLE_RECORD_SHARING_ENABLED"] = True
     preview = sharing.preview_share(actor_id=owner.id, car_id=car_id,
-        recipient_email=recipient.email, purpose="buyer", hours=24)
+        recipient_code=sharing.enroll_recipient(actor_id=recipient.id, password="Password123"), purpose="buyer", hours=24)
     grant = sharing.confirm_share(actor_id=owner.id, confirmation=preview["confirmation"])
     reference = sharing.redeem_share(actor_id=recipient.id, secret=grant["secret"])
     sharing.read_share(actor_id=recipient.id, reference=reference)

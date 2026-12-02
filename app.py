@@ -94,6 +94,15 @@ def create_app():
 
     app.config["APP_ENV"] = environment
     app.config["VEHICLE_RECORD_SHARING_ENABLED"] = _environment_flag("VEHICLE_RECORD_SHARING_ENABLED", default=False)
+    isolated_sharing_qa = (
+        environment == "staging"
+        and os.getenv("RAILWAY_PROJECT_ID") == "4acf602f-11e1-4da5-99e5-d0483ae56374"
+        and os.getenv("RAILWAY_ENVIRONMENT_ID") == "2a158e6f-e984-4092-8e4f-046a403c5752"
+        and _environment_flag("STAGING_SYNTHETIC_FIXTURES_ENABLED")
+    )
+    app.config["VEHICLE_SHARING_PILOT_REQUIRED"] = not (isolated_sharing_qa or (
+        not is_production and environment in {"testing", "development"}))
+    app.config["VEHICLE_SHARING_PILOT_ACCOUNT_IDS"] = os.getenv("VEHICLE_SHARING_PILOT_ACCOUNT_IDS", "")
     app.config["RUNTIME_COMMIT"] = runtime_commit
     app.config["AURA_PRIVATE_ACCESS_ONLY"] = _environment_flag(
         "AURA_PRIVATE_ACCESS_ONLY", default=is_production

@@ -17,13 +17,13 @@ def test_terminal_snapshot_minimization(app, monkeypatch):
     car = _car(suffix=941)
     _own(owner=owner, car=car, suffix=941)
     db.session.commit()
-    owner_id, recipient_id, car_id, email = owner.id, recipient.id, car.id, recipient.email
+    owner_id, recipient_id, car_id = owner.id, recipient.id, car.id
     now = datetime.utcnow()
     monkeypatch.setattr(sharing, "_now", lambda: now - timedelta(days=40))
 
     def issue():
         p = sharing.preview_share(actor_id=owner_id, car_id=car_id,
-                                  recipient_email=email, purpose="buyer", hours=24)
+                                  recipient_code=sharing.enroll_recipient(actor_id=recipient_id, password="Password123"), purpose="buyer", hours=24)
         return sharing.confirm_share(actor_id=owner_id, confirmation=p["confirmation"])
 
     old = issue()

@@ -367,3 +367,14 @@ def invalidate_vehicle_shares_on_transfer(*, car_id, actor_id):
         row.invalidated_at = now
         row.invalidation_reason = "invalidated"
         _audit(row, actor_id, "invalidated", now)
+
+
+def sharing_guidance_context(*, actor_id, car_id, authority):
+    """Read-only product guidance; never expose grant metadata or credentials."""
+    if authority != "owner" or not current_app.config.get("VEHICLE_RECORD_SHARING_ENABLED", False):
+        return {"available": False}
+    owner = _user(actor_id)
+    active = _ownerships(car_id)
+    available = bool(_verified(owner) and owner.role == "user" and len(active) == 1
+                     and active[0].user_id == actor_id)
+    return {"available": available}

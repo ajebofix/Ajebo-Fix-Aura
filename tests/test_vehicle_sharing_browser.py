@@ -12,7 +12,8 @@ from test_evidence_conflicts import _assessment
 
 
 def test_sharing_browser_journey(app, tmp_path):
-    sync_playwright = pytest.importorskip("playwright.sync_api").sync_playwright
+    pw = pytest.importorskip("playwright.sync_api")
+    sync_playwright, expect = pw.sync_playwright, pw.expect
     app.config["VEHICLE_RECORD_SHARING_ENABLED"] = True
     owner = _user(suffix=891)
     recipient = _user(suffix=892)
@@ -68,19 +69,23 @@ def test_sharing_browser_journey(app, tmp_path):
                     a.get_by_label("Access expires after").select_option("24")
                     capture(a, "manage", width)
                     a.get_by_role("button", name="Preview shared record").click()
-                    assert a.get_by_role("heading", name="Preview shared record").is_visible()
+                    expect(a.get_by_role("heading", name="Preview shared record")).to_be_visible()
                     assert "Engine: Critical" in a.content() and "Engine: Healthy" in a.content()
                     capture(a, "preview", width)
                     a.get_by_role("checkbox").check()
                     a.get_by_role("button", name="Confirm and generate invitation").click()
-                    assert a.get_by_role("heading", name="Sharing authorization created").is_visible()
+                    expect(a.get_by_role("heading", name="Sharing authorization created")).to_be_visible()
                     secret = a.locator(".secret").inner_text()
                     assert len(secret) == 43
                     # Never capture the invitation code screen.
                     b.goto("http://aura.test/sharing/redeem")
                     b.get_by_label("Sharing code").fill(secret)
-                    b.get_by_role("button", name="Open shared record").click()
-                    assert b.get_by_role("heading", name="Shared vehicle record", exact=True).is_visible()
+                    with b.expect_response(lambda response: urlsplit(response.url).path == "/sharing/redeem"
+                                           and response.request.method == "POST") as redemption:
+                        b.get_by_role("button", name="Open shared record").click()
+                    assert redemption.value.status == 303, "Redemption POST did not redirect"
+                    b.wait_for_url("**/sharing/records/*", wait_until="load")
+                    expect(b.get_by_role("heading", name="Shared vehicle record", exact=True)).to_be_visible()
                     assert "Engine: Critical" in b.content() and "Engine: Healthy" in b.content()
                     assert secret not in b.content() and vin not in b.content() and email not in b.content()
                     assert "Advisor Actions" not in b.content()
@@ -88,10 +93,10 @@ def test_sharing_browser_journey(app, tmp_path):
                     capture(b, "recipient", width)
                     b.get_by_role("link", name="Previously received records").click()
                     b.get_by_role("link", name="Open shared record").click()
-                    assert b.url == record_url
+                    b.wait_for_url(record_url, wait_until="load")
                     a.get_by_role("link", name="Manage sharing authorizations").click()
                     a.get_by_role("button", name="Revoke access").click()
-                    assert a.get_by_role("heading", name="Access revoked").is_visible()
+                    expect(a.get_by_role("heading", name="Access revoked")).to_be_visible()
                     assert b.goto(record_url).status == 404
                 finally:
                     a.close()

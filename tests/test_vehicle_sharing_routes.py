@@ -6,7 +6,7 @@ import pytest
 
 from extensions import db
 from sharing.models import VehicleShareAudit, VehicleShareGrant
-from models import CarOwnership
+from models import CarOwnership, EventAuditLog, VehicleEvent
 from services import vehicle_sharing_service as sharing
 from test_authority_product_surfaces import _car, _own, _sign_in, _user
 
@@ -149,6 +149,15 @@ def test_transfer_invalidates_grant_even_with_sharing_disabled(app, monkeypatch,
     row = VehicleShareGrant.query.filter_by(reference=reference).one()
     assert row.invalidation_reason == "invalidated" and row.invalidated_at is not None
     assert not db.session.get(CarOwnership, ownership_id).is_active
+    event = VehicleEvent.query.filter_by(car_id=car_id, event_type=(
+        "stewardship.reassigned" if advisor_transfer else "stewardship.transferred")).one()
+    assert event.visibility == "internal" and event.ownership_id == ownership_id
+    assert event.actor_user_id == actor.id and event.data == {}
+    assert event.description is None and event.mileage is None
+    audit = EventAuditLog.query.filter_by(event_id=event.id).one()
+    assert audit.user_id == actor.id
+    assert audit.old_data["previous_client_id"] == owner.id
+    assert audit.new_data["new_client_id"] == new_owner.id
     assert VehicleShareAudit.query.filter_by(grant_id=row.id, action="invalidated",
                                              actor_user_id=actor.id).count() == 1
     app.config["VEHICLE_RECORD_SHARING_ENABLED"] = True

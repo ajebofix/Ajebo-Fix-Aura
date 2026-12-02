@@ -332,6 +332,9 @@ def create_app():
     app.register_blueprint(session_registry_bp)
     app.register_blueprint(cars_bp)
     app.register_blueprint(sharing_bp)
+    from services.vehicle_sharing_retention import register_sharing_retention_cli
+    register_sharing_retention_cli(app)
+    app.config['VEHICLE_SHARING_RETENTION_APPLY_ENABLED'] = _environment_flag('VEHICLE_SHARING_RETENTION_APPLY_ENABLED', default=False)
     app.register_blueprint(client_billing_bp)
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(driver_bp)

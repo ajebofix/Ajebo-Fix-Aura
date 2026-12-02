@@ -24,7 +24,7 @@ def pg_app():
     with app.app_context():
         assert db.engine.dialect.name == "postgresql"
         assert db.session.execute(text("SELECT current_database()")).scalar() == "aura_f13_ci"
-        assert db.session.execute(text("SELECT version_num FROM alembic_version")).scalar() == "f13b8d5e0c32"
+        assert db.session.execute(text("SELECT version_num FROM alembic_version")).scalar() == "f13c9e6a1d43"
         db.session.rollback()
     return app
 

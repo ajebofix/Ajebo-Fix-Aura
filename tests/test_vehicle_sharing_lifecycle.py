@@ -123,3 +123,17 @@ def test_disabled_and_nonowner_preview_denied(scenario):
     current_app.config["VEHICLE_RECORD_SHARING_ENABLED"] = False
     with pytest.raises(sharing.ShareUnavailable):
         preview(scenario)
+
+
+def test_rina_sharing_guidance_is_read_only_and_authority_scoped(scenario):
+    from flask import current_app
+    owner, recipient, outsider, driver, car, _ = scenario
+    guidance = sharing.sharing_guidance_context
+    assert guidance(actor_id=owner.id, car_id=car.id, authority="owner") == {"available": True}
+    for user, authority in ((recipient, "owner"), (outsider, "owner"), (driver, "driver"),
+                            (owner, "advisor"), (owner, "administrator")):
+        assert guidance(actor_id=user.id, car_id=car.id, authority=authority) == {"available": False}
+    current_app.config["VEHICLE_RECORD_SHARING_ENABLED"] = False
+    assert guidance(actor_id=owner.id, car_id=car.id, authority="owner") == {"available": False}
+    assert VehicleShareGrant.query.count() == 0
+    assert VehicleShareAudit.query.count() == 0

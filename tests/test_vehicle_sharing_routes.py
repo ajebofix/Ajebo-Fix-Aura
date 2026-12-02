@@ -2,8 +2,12 @@
 import re
 from html import unescape
 
+import pytest
+
 from extensions import db
-from sharing.models import VehicleShareGrant
+from sharing.models import VehicleShareAudit, VehicleShareGrant
+from models import CarOwnership
+from services import vehicle_sharing_service as sharing
 from test_authority_product_surfaces import _car, _own, _sign_in, _user
 
 
@@ -105,3 +109,45 @@ def test_preview_rate_limit(app):
         assert result.status_code == 404
     assert post(app, a, path + "/preview", fields).status_code == 429
     assert VehicleShareGrant.query.count() == 0
+
+
+@pytest.mark.parametrize("advisor_transfer", [False, True])
+def test_transfer_invalidates_grant_even_with_sharing_disabled(app, monkeypatch, advisor_transfer):
+    owner = _user(suffix=901)
+    recipient = _user(suffix=902)
+    new_owner = _user(suffix=903)
+    advisor = _user(suffix=904, role="admin")
+    car = _car(suffix=901)
+    ownership = _own(owner=owner, car=car, suffix=901)
+    db.session.commit()
+    car_id, ownership_id = car.id, ownership.id
+    app.config["VEHICLE_RECORD_SHARING_ENABLED"] = True
+    preview = sharing.preview_share(actor_id=owner.id, car_id=car_id,
+        recipient_email=recipient.email, purpose="buyer", hours=24)
+    grant = sharing.confirm_share(actor_id=owner.id, confirmation=preview["confirmation"])
+    reference = sharing.redeem_share(actor_id=recipient.id, secret=grant["secret"])
+    sharing.read_share(actor_id=recipient.id, reference=reference)
+    actor = advisor if advisor_transfer else owner
+    browser = login(app, actor)
+    path = f"/advisor/cars/{car_id}/stewardship/reassign" if advisor_transfer else f"/cars/{car_id}/stewardship/transfer"
+    # Exercise the real transfer transaction, not post-commit intelligence jobs.
+    monkeypatch.setattr("ownership.routes.trigger_vehicle_intelligence", lambda **kwargs: None)
+    monkeypatch.setattr("ownership.routes.create_health_snapshot", lambda **kwargs: None)
+    app.config["VEHICLE_RECORD_SHARING_ENABLED"] = False
+    get(app, browser, "/auth/login")
+    with app.app_context():
+        with browser.session_transaction() as session:
+            csrf = session["_csrf_token"]
+        response = browser.post(path, json={"new_client_id": new_owner.id, "mileage": 47000,
+            "plate_number": "AS-903-LA", "password": "Password123", "confirm_transfer": True,
+            "reason": "Synthetic authorized transfer"}, headers={"X-CSRF-Token": csrf})
+        assert response.status_code == 200
+    db.session.expire_all()
+    row = VehicleShareGrant.query.filter_by(reference=reference).one()
+    assert row.invalidation_reason == "invalidated" and row.invalidated_at is not None
+    assert not db.session.get(CarOwnership, ownership_id).is_active
+    assert VehicleShareAudit.query.filter_by(grant_id=row.id, action="invalidated",
+                                             actor_user_id=actor.id).count() == 1
+    app.config["VEHICLE_RECORD_SHARING_ENABLED"] = True
+    with pytest.raises(sharing.ShareUnavailable):
+        sharing.read_share(actor_id=recipient.id, reference=reference)

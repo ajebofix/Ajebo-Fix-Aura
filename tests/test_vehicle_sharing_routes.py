@@ -1,5 +1,6 @@
 """HTTP-level F13 safety tests using synthetic owner and recipient sessions."""
 import re
+from datetime import datetime, timedelta, timezone
 from html import unescape
 
 import pytest
@@ -59,6 +60,9 @@ def test_authenticated_sharing_lifecycle(app):
     preview = post(app, a, manage + "/preview", fields)
     assert preview.status_code == 200
     assert b"Nothing has been shared yet" in preview.data
+    assert b'id="preview-countdown"' in preview.data
+    nonce = re.search(r'<script nonce="([^"]+)"', preview.get_data(as_text=True)).group(1)
+    assert f"script-src 'nonce-{nonce}'" in preview.headers["Content-Security-Policy"]
     assert VehicleShareGrant.query.count() == 0
     confirmation = unescape(re.search(r'name="confirmation" value="([^"]+)"', preview.get_data(as_text=True)).group(1))
     assert post(app, a, "/sharing/confirm", {"confirmation": confirmation}).status_code == 400
@@ -85,6 +89,8 @@ def test_authenticated_sharing_lifecycle(app):
     assert received.headers["Referrer-Policy"] == "no-referrer"
     assert "noindex" in received.headers["X-Robots-Tag"]
     assert "default-src 'none'" in received.headers["Content-Security-Policy"]
+    assert "script-src" not in received.headers["Content-Security-Policy"]
+    assert b" UTC" in received.data and b"preview-countdown" not in received.data.split(b"</style>")[1]
     assert get(app, c, path).status_code == 404
     assert reference.encode() in get(app, b, "/sharing/received").data
     assert reference.encode() not in get(app, c, "/sharing/received").data
@@ -169,3 +175,43 @@ def test_transfer_invalidates_grant_even_with_sharing_disabled(app, monkeypatch,
     app.config["VEHICLE_RECORD_SHARING_ENABLED"] = True
     with pytest.raises(sharing.ShareUnavailable):
         sharing.read_share(actor_id=recipient.id, reference=reference)
+
+
+def test_preview_expiry_recovery_only_for_current_owner(app, monkeypatch):
+    owner = _user(suffix=951)
+    recipient = _user(suffix=952)
+    outsider = _user(suffix=953)
+    car = _car(suffix=951)
+    _own(owner=owner, car=car, suffix=951)
+    db.session.commit()
+    app.config["VEHICLE_RECORD_SHARING_ENABLED"] = True
+    a, c = login(app, owner), login(app, outsider)
+    path = f"/sharing/vehicles/{car.id}"
+    assert get(app, a, path).status_code == 200
+    assert get(app, c, "/sharing/enroll").status_code == 200
+    now = datetime.utcnow()
+    monkeypatch.setattr(sharing, "_now", lambda: now)
+    code = sharing.enroll_recipient(actor_id=recipient.id, password="Password123")
+    monkeypatch.setattr(sharing, "_now", lambda: now + timedelta(minutes=8))
+    response = post(app, a, path + "/preview", {"recipient_code": code, "purpose": "buyer", "hours": "24"})
+    assert response.status_code == 200
+    assert b'data-seconds="120"' in response.data
+    confirmation = unescape(re.search(r'name="confirmation" value="([^"]+)"', response.get_data(as_text=True)).group(1))
+    monkeypatch.setattr(sharing, "_now", lambda: now + timedelta(minutes=10))
+    fields = {"confirmation": confirmation, "confirm": "yes"}
+    denied = post(app, c, "/sharing/confirm", fields)
+    assert denied.status_code == 404 and b"Restart sharing" not in denied.data
+    expired = post(app, a, "/sharing/confirm", fields)
+    assert expired.status_code == 409
+    assert b"Preview expired" in expired.data and b"Restart sharing" in expired.data
+    assert path.encode() in expired.data and code.encode() not in expired.data
+    assert VehicleShareGrant.query.count() == 0
+
+
+def test_sharing_dates_are_presentation_only():
+    from sharing.routes import sharing_date
+    assert sharing_date("2026-12-01T16:17:42.668899") == "01 Dec 2026 · 16:17 UTC"
+    assert sharing_date("2026-12-03") == "03 Dec 2026"
+    assert sharing_date(datetime(2026, 12, 1, 17, 17, tzinfo=timezone(timedelta(hours=1)))) == "01 Dec 2026 · 16:17 UTC"
+    assert sharing_date(None) == "Not recorded"
+    assert sharing_date(None, "Not accessed") == "Not accessed"

@@ -215,3 +215,46 @@ def test_sharing_dates_are_presentation_only():
     assert sharing_date(datetime(2026, 12, 1, 17, 17, tzinfo=timezone(timedelta(hours=1)))) == "01 Dec 2026 · 16:17 UTC"
     assert sharing_date(None) == "Not recorded"
     assert sharing_date(None, "Not accessed") == "Not accessed"
+
+
+def test_hosted_pilot_requires_explicit_both_party_eligibility(app):
+    owner = _user(suffix=961)
+    recipient = _user(suffix=962)
+    outsider = _user(suffix=963)
+    car = _car(suffix=961)
+    _own(owner=owner, car=car, suffix=961)
+    db.session.commit()
+    owner_id, recipient_id, car_id = owner.id, recipient.id, car.id
+    a, b, c = [login(app, user) for user in (owner, recipient, outsider)]
+    path = f"/sharing/vehicles/{car_id}"
+    app.config.update(VEHICLE_RECORD_SHARING_ENABLED=True,
+                      VEHICLE_SHARING_PILOT_REQUIRED=True,
+                      VEHICLE_SHARING_PILOT_ACCOUNT_IDS="")
+    assert get(app, a, path).status_code == 404
+    assert b"Share vehicle record" not in get(app, a, f"/cars/{car_id}").data
+    for invalid in ("*", f"{owner_id},bad", ",".join(str(i) for i in range(1, 22))):
+        app.config["VEHICLE_SHARING_PILOT_ACCOUNT_IDS"] = invalid
+        assert not sharing.sharing_account_allowed(owner_id)
+    app.config["VEHICLE_SHARING_PILOT_ACCOUNT_IDS"] = f"{owner_id},{recipient_id}"
+    assert get(app, a, path).status_code == 200
+    assert get(app, b, "/sharing/enroll").status_code == 200
+    assert get(app, c, "/sharing/enroll").status_code == 404
+    opt_in = sharing.enroll_recipient(actor_id=recipient_id, password="Password123")
+    preview = sharing.preview_share(actor_id=owner_id, car_id=car_id,
+                                    recipient_code=opt_in, purpose="buyer", hours=24)
+    app.config["VEHICLE_SHARING_PILOT_ACCOUNT_IDS"] = str(owner_id)
+    with pytest.raises(sharing.ShareUnavailable):
+        sharing.confirm_share(actor_id=owner_id, confirmation=preview["confirmation"])
+    assert VehicleShareGrant.query.count() == 0
+    app.config["VEHICLE_SHARING_PILOT_ACCOUNT_IDS"] = f"{owner_id},{recipient_id}"
+    issued = sharing.confirm_share(actor_id=owner_id, confirmation=preview["confirmation"])
+    reference = sharing.redeem_share(actor_id=recipient_id, secret=issued["secret"])
+    assert get(app, b, f"/sharing/records/{reference}").status_code == 200
+    app.config["VEHICLE_SHARING_PILOT_ACCOUNT_IDS"] = str(owner_id)
+    assert get(app, b, f"/sharing/records/{reference}").status_code == 404
+    assert get(app, a, path).status_code == 200
+    assert VehicleShareGrant.query.filter_by(reference=reference).one().invalidation_reason == "invalidated"
+    app.config["VEHICLE_SHARING_PILOT_ACCOUNT_IDS"] = str(recipient_id)
+    assert post(app, a, f"/sharing/revoke/{reference}", {}).status_code == 200
+    app.config["VEHICLE_SHARING_PILOT_ACCOUNT_IDS"] = f"{owner_id},{recipient_id}"
+    assert get(app, b, f"/sharing/records/{reference}").status_code == 404

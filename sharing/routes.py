@@ -21,6 +21,14 @@ def account_key():
 def gate():
     if not current_app.config.get("VEHICLE_RECORD_SHARING_ENABLED", False):
         abort(404)
+    if (current_user.is_authenticated and request.endpoint != "vehicle_sharing.revoke"
+            and not service.sharing_account_allowed(current_user.id)):
+        abort(404)
+
+
+@sharing_bp.app_template_global("sharing_account_allowed")
+def template_sharing_account_allowed(actor_id):
+    return service.sharing_account_allowed(actor_id)
 
 
 @sharing_bp.errorhandler(404)

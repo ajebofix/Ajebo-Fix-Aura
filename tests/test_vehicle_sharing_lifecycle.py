@@ -26,8 +26,9 @@ def scenario(app):
 
 def preview(scenario, purpose="buyer"):
     owner, recipient, _, _, car, _ = scenario
+    code = sharing.enroll_recipient(actor_id=recipient.id, password="Password123")
     return sharing.preview_share(actor_id=owner.id, car_id=car.id,
-                                 recipient_email=recipient.email, purpose=purpose, hours=24)
+                                 recipient_code=code, purpose=purpose, hours=24)
 
 
 def issue(scenario, purpose="buyer"):
@@ -117,7 +118,7 @@ def test_disabled_and_nonowner_preview_denied(scenario):
     owner, recipient, outsider, driver, car, _ = scenario
     for actor in (outsider, driver, recipient):
         with pytest.raises(sharing.ShareUnavailable):
-            sharing.preview_share(actor_id=actor.id, car_id=car.id, recipient_email=recipient.email,
+            sharing.preview_share(actor_id=actor.id, car_id=car.id, recipient_code='x' * 43,
                                   purpose="buyer", hours=24)
     from flask import current_app
     current_app.config["VEHICLE_RECORD_SHARING_ENABLED"] = False
@@ -137,3 +138,24 @@ def test_rina_sharing_guidance_is_read_only_and_authority_scoped(scenario):
     assert guidance(actor_id=owner.id, car_id=car.id, authority="owner") == {"available": False}
     assert VehicleShareGrant.query.count() == 0
     assert VehicleShareAudit.query.count() == 0
+
+
+def test_recipient_opt_in_is_required_and_one_use(scenario):
+    owner, recipient, outsider, _, car, _ = scenario
+    with pytest.raises(sharing.ShareUnavailable):
+        sharing.enroll_recipient(actor_id=recipient.id, password="incorrect")
+    old = sharing.enroll_recipient(actor_id=recipient.id, password="Password123")
+    code = sharing.enroll_recipient(actor_id=recipient.id, password="Password123")
+    def attempt(value):
+        return sharing.preview_share(actor_id=owner.id, car_id=car.id, recipient_code=value,
+                                     purpose="buyer", hours=24)
+    for invalid in (recipient.email, old, "x" * 43):
+        with pytest.raises(sharing.ShareUnavailable):
+            attempt(invalid)
+    first, second = attempt(code), attempt(code)
+    sharing.confirm_share(actor_id=owner.id, confirmation=first["confirmation"])
+    with pytest.raises(sharing.ShareUnavailable):
+        sharing.confirm_share(actor_id=owner.id, confirmation=second["confirmation"])
+    with pytest.raises(sharing.ShareUnavailable):
+        attempt(code)
+    assert VehicleShareGrant.query.count() == 1

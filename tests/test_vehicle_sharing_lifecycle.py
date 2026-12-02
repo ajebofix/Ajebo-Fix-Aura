@@ -141,7 +141,7 @@ def test_rina_sharing_guidance_is_read_only_and_authority_scoped(scenario):
 
 
 def test_recipient_opt_in_is_required_and_one_use(scenario):
-    owner, recipient, outsider, _, car, _ = scenario
+    owner, recipient, _, _, car, _ = scenario
     with pytest.raises(sharing.ShareUnavailable):
         sharing.enroll_recipient(actor_id=recipient.id, password="incorrect")
     old = sharing.enroll_recipient(actor_id=recipient.id, password="Password123")

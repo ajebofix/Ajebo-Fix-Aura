@@ -34,8 +34,9 @@ dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:6px 12px
 <section class="panel">
 <form method="post" action="{{ url_for('vehicle_sharing.preview', car_id=car_id) }}">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-<label for="email">Recipient's verified Aura email</label>
-<input id="email" name="email" type="email" maxlength="120" autocomplete="off" required>
+<label for="recipient_code">Recipient opt-in code</label>
+<input id="recipient_code" name="recipient_code" type="text" minlength="43" maxlength="43" autocomplete="off" spellcheck="false" required>
+<p class="muted">Ask the intended recipient to sign in and create an opt-in code at the <a href="{{ url_for('vehicle_sharing.enroll') }}">recipient enrollment page</a>. A code expires after ten minutes. Do not enter an email address.</p>
 <label for="purpose">Sharing purpose</label>
 <select id="purpose" name="purpose"><option value="mechanic">Mechanic / Automotive professional</option><option value="buyer">Prospective buyer</option></select>
 <label for="hours">Access expires after</label>
@@ -104,8 +105,19 @@ dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:6px 12px
 <p><a href="{{ url_for('vehicle_sharing.manage', car_id=issued.car_id) }}">Manage sharing authorizations</a></p>
 <p>Copy the code now. It will not be displayed again. Do not put it in a URL.</p>
 <dl><dt>Reference</dt><dd>{{ issued.reference }}</dd><dt>Expires (UTC)</dt><dd>{{ issued.expires_at }}</dd></dl></section>
+{% elif mode == "enroll" %}
+<h1>Agree to receive a vehicle record</h1>
+<section class="panel"><p>Create a short-lived opt-in code and send it privately to the intended vehicle owner. It permits one authorization to your Aura account, not access to your account. You will still need the owner's separate invitation code to read the record.</p>
+<form method="post" action="{{ url_for('vehicle_sharing.enroll') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label for="password">Current Aura password</label><input id="password" name="password" type="password" maxlength="256" autocomplete="current-password" required>
+<label><input type="checkbox" name="consent" value="yes" required> I agree to receive a record from the owner I give this code to.</label>
+<button type="submit">Create opt-in code</button></form></section>
+{% elif mode == "enrolled" %}
+<h1>Recipient opt-in created</h1><section class="panel"><p>Send this code privately to the intended vehicle owner. It expires in ten minutes, can authorize one sharing grant, and replaces any earlier unused code.</p><p class="secret">{{ enrollment_code }}</p><p>Do not include the code in a URL. This does not grant access to any vehicle record yet.</p><a href="{{ url_for('vehicle_sharing.redeem') }}">Return to redemption</a></section>
 {% elif mode == "redeem" %}
 <h1>Access a shared vehicle record</h1>
+<p><a href="{{ url_for('vehicle_sharing.enroll') }}">Create a recipient opt-in code</a></p>
 <p><a href="{{ url_for('vehicle_sharing.received') }}">Previously received records</a></p>
 <section class="panel"><p>Sign in using the recipient identity selected by the owner, then enter the one-time code. No ownership or advisor privileges are granted.</p>
 <form method="post" action="{{ url_for('vehicle_sharing.redeem') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

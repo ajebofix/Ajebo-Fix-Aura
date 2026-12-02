@@ -348,3 +348,20 @@ def recipient_shares(*, actor_id):
     except (ValueError, ShareUnavailable):
         db.session.rollback()
         raise ShareUnavailable("Sharing unavailable") from None
+
+
+def invalidate_vehicle_shares_on_transfer(*, car_id, actor_id):
+    """Called inside canonical transfer transaction AFTER locking the vehicle.
+
+    Never commit here: transfer and invalidation must succeed or fail together.
+    Runs even when the sharing feature flag is off, so reenabling it cannot
+    restore grants issued before a transfer.
+    """
+    now = _now()
+    rows = VehicleShareGrant.query.filter_by(car_id=car_id, revoked_at=None,
+        invalidated_at=None).filter(VehicleShareGrant.expires_at > now).order_by(
+        VehicleShareGrant.id).populate_existing().with_for_update().all()
+    for row in rows:
+        row.invalidated_at = now
+        row.invalidation_reason = "invalidated"
+        _audit(row, actor_id, "invalidated", now)

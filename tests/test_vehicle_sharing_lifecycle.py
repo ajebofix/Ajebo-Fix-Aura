@@ -159,3 +159,24 @@ def test_recipient_opt_in_is_required_and_one_use(scenario):
     with pytest.raises(sharing.ShareUnavailable):
         attempt(code)
     assert VehicleShareGrant.query.count() == 1
+
+
+@pytest.mark.parametrize("change", ["expired", "password", "disabled"])
+def test_opt_in_rechecked_before_confirmation(scenario, monkeypatch, change):
+    from datetime import timedelta
+    owner, recipient, _, _, car, _ = scenario
+    code = sharing.enroll_recipient(actor_id=recipient.id, password="Password123")
+    p = sharing.preview_share(actor_id=owner.id, car_id=car.id, recipient_code=code,
+                              purpose="buyer", hours=24)
+    if change == "expired":
+        now = datetime.utcnow()
+        monkeypatch.setattr(sharing, "_now", lambda: now + timedelta(minutes=11))
+    elif change == "password":
+        recipient.set_password("DifferentPassword123")
+        db.session.commit()
+    else:
+        from flask import current_app
+        current_app.config["VEHICLE_RECORD_SHARING_ENABLED"] = False
+    with pytest.raises(sharing.ShareUnavailable):
+        sharing.confirm_share(actor_id=owner.id, confirmation=p["confirmation"])
+    assert VehicleShareGrant.query.count() == 0

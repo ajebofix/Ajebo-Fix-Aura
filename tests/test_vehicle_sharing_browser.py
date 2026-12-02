@@ -63,53 +63,50 @@ def test_sharing_browser_journey(app, tmp_path):
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(headless=True)
             try:
+                a, b = browser.new_page(), browser.new_page()
+                a.route("**/*", local_only)
+                b.route("**/*", local_only)
+                login(a, owner_email)
+                login(b, email)
                 for width, height in ((375, 812), (768, 1024), (1440, 900)):
-                    a = browser.new_page(viewport={"width": width, "height": height})
-                    b = browser.new_page(viewport={"width": width, "height": height})
-                    try:
-                        a.route("**/*", local_only)
-                        login(a, owner_email)
-                        b.route("**/*", local_only)
-                        login(b, email)
-                        response = a.goto(f"{base}/sharing/vehicles/{car_id}")
-                        assert response.status == 200
-                        a.get_by_label("Recipient's verified Aura email").fill(email)
-                        a.get_by_label("Sharing purpose").select_option("buyer")
-                        a.get_by_label("Access expires after").select_option("24")
-                        capture(a, "manage", width)
-                        a.get_by_role("button", name="Preview shared record").click()
-                        expect(a.get_by_role("heading", name="Preview shared record")).to_be_visible()
-                        assert "Engine: Critical" in a.content() and "Engine: Healthy" in a.content()
-                        capture(a, "preview", width)
-                        a.get_by_role("checkbox").check()
-                        a.get_by_role("button", name="Confirm and generate invitation").click()
-                        expect(a.get_by_role("heading", name="Sharing authorization created")).to_be_visible()
-                        secret = a.locator(".secret").inner_text()
-                        assert len(secret) == 43
-                        # Never capture the invitation code screen.
-                        b.goto(base + "/sharing/redeem")
-                        b.get_by_label("Sharing code").fill(secret)
-                        with b.expect_response(lambda response: urlsplit(response.url).path == "/sharing/redeem"
-                                               and response.request.method == "POST") as redemption:
-                            b.get_by_role("button", name="Open shared record").click()
-                        assert redemption.value.status == 303, "Redemption POST did not redirect"
-                        b.wait_for_url("**/sharing/records/*", wait_until="load")
-                        expect(b.get_by_role("heading", name="Shared vehicle record", exact=True)).to_be_visible()
-                        assert "Engine: Critical" in b.content() and "Engine: Healthy" in b.content()
-                        assert secret not in b.content() and vin not in b.content() and email not in b.content()
-                        assert "Advisor Actions" not in b.content()
-                        record_url = b.url
-                        capture(b, "recipient", width)
-                        b.get_by_role("link", name="Previously received records").click()
-                        b.get_by_role("link", name="Open shared record").click()
-                        b.wait_for_url(record_url, wait_until="load")
-                        a.get_by_role("link", name="Manage sharing authorizations").click()
-                        a.get_by_role("button", name="Revoke access").click()
-                        expect(a.get_by_role("heading", name="Access revoked")).to_be_visible()
-                        assert b.goto(record_url).status == 404
-                    finally:
-                        a.close()
-                        b.close()
+                    a.set_viewport_size({"width": width, "height": height})
+                    b.set_viewport_size({"width": width, "height": height})
+                    response = a.goto(f"{base}/sharing/vehicles/{car_id}")
+                    assert response.status == 200
+                    a.get_by_label("Recipient's verified Aura email").fill(email)
+                    a.get_by_label("Sharing purpose").select_option("buyer")
+                    a.get_by_label("Access expires after").select_option("24")
+                    capture(a, "manage", width)
+                    a.get_by_role("button", name="Preview shared record").click()
+                    expect(a.get_by_role("heading", name="Preview shared record")).to_be_visible()
+                    assert "Engine: Critical" in a.content() and "Engine: Healthy" in a.content()
+                    capture(a, "preview", width)
+                    a.get_by_role("checkbox").check()
+                    a.get_by_role("button", name="Confirm and generate invitation").click()
+                    expect(a.get_by_role("heading", name="Sharing authorization created")).to_be_visible()
+                    secret = a.locator(".secret").inner_text()
+                    assert len(secret) == 43
+                    # Never capture the invitation code screen.
+                    b.goto(base + "/sharing/redeem")
+                    b.get_by_label("Sharing code").fill(secret)
+                    with b.expect_response(lambda response: urlsplit(response.url).path == "/sharing/redeem"
+                                           and response.request.method == "POST") as redemption:
+                        b.get_by_role("button", name="Open shared record").click()
+                    assert redemption.value.status == 303, "Redemption POST did not redirect"
+                    b.wait_for_url("**/sharing/records/*", wait_until="load")
+                    expect(b.get_by_role("heading", name="Shared vehicle record", exact=True)).to_be_visible()
+                    assert "Engine: Critical" in b.content() and "Engine: Healthy" in b.content()
+                    assert secret not in b.content() and vin not in b.content() and email not in b.content()
+                    assert "Advisor Actions" not in b.content()
+                    record_url = b.url
+                    capture(b, "recipient", width)
+                    b.get_by_role("link", name="Previously received records").click()
+                    b.get_by_role("link", name="Open shared record").click()
+                    b.wait_for_url(record_url, wait_until="load")
+                    a.get_by_role("link", name="Manage sharing authorizations").click()
+                    a.get_by_role("button", name="Revoke access").click()
+                    expect(a.get_by_role("heading", name="Access revoked")).to_be_visible()
+                    assert b.goto(record_url).status == 404
             finally:
                 browser.close()
     finally:

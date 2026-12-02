@@ -129,7 +129,10 @@ def test_transfer_invalidates_grant_even_with_sharing_disabled(app, monkeypatch,
     sharing.read_share(actor_id=recipient.id, reference=reference)
     actor = advisor if advisor_transfer else owner
     browser = login(app, actor)
-    path = f"/advisor/cars/{car_id}/stewardship/reassign" if advisor_transfer else f"/cars/{car_id}/stewardship/transfer"
+    from flask import url_for
+    with app.test_request_context():
+        path = url_for("stewardship.advisor_reassign_stewardship" if advisor_transfer else
+                       "stewardship.request_stewardship_transfer", car_id=car_id)
     # Exercise the real transfer transaction, not post-commit intelligence jobs.
     monkeypatch.setattr("ownership.routes.trigger_vehicle_intelligence", lambda **kwargs: None)
     monkeypatch.setattr("ownership.routes.create_health_snapshot", lambda **kwargs: None)
@@ -141,7 +144,7 @@ def test_transfer_invalidates_grant_even_with_sharing_disabled(app, monkeypatch,
         response = browser.post(path, json={"new_client_id": new_owner.id, "mileage": 47000,
             "plate_number": "AS-903-LA", "password": "Password123", "confirm_transfer": True,
             "reason": "Synthetic authorized transfer"}, headers={"X-CSRF-Token": csrf})
-        assert response.status_code == 200
+        assert response.status_code == 200, response.get_data(as_text=True)[:500]
     db.session.expire_all()
     row = VehicleShareGrant.query.filter_by(reference=reference).one()
     assert row.invalidation_reason == "invalidated" and row.invalidated_at is not None

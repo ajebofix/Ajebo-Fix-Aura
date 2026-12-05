@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>Vehicle record sharing | Aura</title>
+<style>
+:root{color-scheme:light;--ink:#152b36;--muted:#526773;--line:#d7e0e4;--paper:#f3f2ef;--accent:#28566b;--gold:#e6c580}
+*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:850px;margin:auto;padding:32px 20px 56px}h1,h2,h3,p{overflow-wrap:anywhere}h1{font-size:clamp(1.65rem,4vw,2.2rem);line-height:1.2;letter-spacing:-.035em;margin:20px 0 12px}h2{font-size:1.18rem;letter-spacing:-.02em}h3{font-size:1rem}p{margin:8px 0 14px}
+.brand{display:flex;align-items:center;gap:10px;font-size:.72rem;letter-spacing:.13em;text-transform:uppercase;font-weight:700;color:var(--muted);padding:0 0 18px;border-bottom:1px solid var(--line)}
+.brand:before{content:"A";display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:10px;background:#152b36;color:var(--gold);font-size:1rem;letter-spacing:0}
+.panel{background:white;border:1px solid var(--line);border-radius:16px;padding:24px;margin:16px 0;box-shadow:0 3px 14px rgba(21,43,54,.035)}
+.hero{background:radial-gradient(ellipse at top right,#284a59,transparent 65%),#132630;color:#fff;border:1px solid #203b49;border-radius:18px;padding:26px;margin:20px 0;box-shadow:0 6px 18px rgba(19,38,48,.09)}.hero h2{font-size:1.6rem;line-height:1.25;margin:12px 0}.hero .muted{color:#d2e0e6}.status{display:inline-block;color:var(--gold);font-weight:700;border:1px solid #8e7953;border-radius:999px;padding:6px 13px;margin-bottom:0}
+.muted,small{color:var(--muted)}label{display:block;font-weight:600;margin:14px 0 6px}input[type=checkbox]{accent-color:var(--accent);margin-right:6px}
+input:not([type=checkbox]),select{width:100%;padding:13px;border:1px solid #9bafb8;border-radius:9px;background:white;color:var(--ink);font:inherit}
+button,.button{display:inline-block;border:0;border-radius:9px;padding:12px 18px;background:var(--accent);color:white;text-decoration:none;font:inherit;font-weight:650;cursor:pointer;margin:10px 0}button:disabled{opacity:.6;cursor:not-allowed}
+a{color:#24536b;text-underline-offset:3px}a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #bc8d37;outline-offset:3px}
+details{border:1px solid var(--line);padding:14px;border-radius:12px;margin:12px 0}summary{cursor:pointer;font-weight:650}details[open]>summary{margin-bottom:8px}.record{border-top:1px solid var(--line);padding:14px 0}.record p{margin:4px 0}.record h3{margin:4px 0 8px}.provenance{background:#f6f8f8;border:0;padding:9px 12px;margin:9px 0 0}.provenance summary{font-size:.86rem;color:var(--muted)}
+dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:7px 16px;font-size:.9rem}dt{color:var(--muted)}dd{margin:0;overflow-wrap:anywhere}
+.secret{overflow-wrap:anywhere;user-select:all;font-family:monospace;font-size:1.05rem;padding:16px;background:#edf2f4;border-radius:10px}
+.notice{border-left:4px solid #a87c31;padding:13px 15px;background:#fff8e9;color:#473816;border-radius:8px}.deadline{border:1px solid #e0d0ab;border-radius:12px;padding:14px 16px;background:#fffdf6;margin:16px 0}.deadline p{margin:4px 0}.timer{font-variant-numeric:tabular-nums;font-weight:750;color:#72561e}
+.steps{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;font-size:.8rem;color:var(--muted)}.steps li{padding:5px 10px;border:1px solid var(--line);border-radius:99px}.steps .current{background:#e4edf0;color:#193c4d;border-color:#b0c4ce;font-weight:700}
+@media(max-width:480px){main{padding:20px 12px 36px}.panel,.hero{padding:16px}dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:7px}button,.button{max-width:100%}}
+</style>
+</head>
+<body>
+<main>
+<p class="brand">Aura by Ajebo Fix · Vehicle record sharing</p>
+{% if mode == "manage" %}
+<h1>Share vehicle record</h1>
+<ol class="steps" aria-label="Sharing steps"><li class="current">1 · Recipient &amp; purpose</li><li>2 · Review</li><li>3 · Authorize</li></ol>
+<p><a href="/cars/{{ car_id }}">Return to vehicle record</a></p>
+<p>Make an authorized, dated partial record available to a verified recipient. No access to your private Aura account is granted.</p>
+<section class="panel">
+<form method="post" action="{{ url_for('vehicle_sharing.preview', car_id=car_id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label for="recipient_code">Recipient opt-in code</label>
+<input id="recipient_code" name="recipient_code" type="text" minlength="43" maxlength="43" autocomplete="off" spellcheck="false" required>
+<p class="muted">Ask the intended recipient to sign in and create an opt-in code at the <a href="{{ url_for('vehicle_sharing.enroll') }}">recipient enrollment page</a>. A code expires after ten minutes. Do not enter an email address.</p>
+<label for="purpose">Sharing purpose</label>
+<select id="purpose" name="purpose"><option value="mechanic">Mechanic / Automotive professional</option><option value="buyer">Prospective buyer</option></select>
+<label for="hours">Access expires after</label>
+<select id="hours" name="hours"><option value="24">24 hours</option><option value="168" selected>7 days</option><option value="720">30 days</option></select>
+<h2>Information included</h2>
+<p>Masked vehicle identity, recorded mileage, recorded health status, all traceable assessment reasons, unresolved findings and limitations. Material concerns cannot be removed.</p>
+<p class="muted">Private notes, contact details, finances, raw supporting files and conversations are excluded. This initial sharing mode is a partial assessment record, not the full vehicle medical file.</p>
+<button type="submit">Preview shared record</button>
+</form>
+</section>
+<section class="panel"><h2>Sharing authorizations</h2>
+{% for grant in grants %}
+<div class="record">
+<strong>{{ purposes[grant.purpose] }} · {{ grant.state|capitalize }}</strong>
+<dl><dt>Recipient</dt><dd>{{ grant.recipient_email or "Original recipient identity no longer matches" }}</dd><dt>Reference</dt><dd>{{ grant.reference }}</dd><dt>Created</dt><dd>{{ grant.created_at|sharing_date }}</dd><dt>Expires</dt><dd>{{ grant.expires_at|sharing_date }}</dd><dt>Last access</dt><dd>{{ grant.last_access_at|sharing_date('Not accessed') }}</dd><dt>Invitation</dt><dd>{{ "Redeemed" if grant.redeemed else "Not redeemed" }}</dd></dl>
+{% if grant.state == "active" %}
+<form method="post" action="{{ url_for('vehicle_sharing.revoke', reference=grant.reference) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Revoke access</button>
+</form>{% endif %}
+</div>
+{% else %}<p>No sharing authorizations recorded.</p>{% endfor %}
+<small>Active authorizations are listed first, followed by recent history (up to 50 records). Revocation cannot retrieve copies already made.</small>
+</section>
+{% elif mode in ("preview","record") %}
+<h1>{{ "Preview shared record" if mode == "preview" else "Shared vehicle record" }}</h1>
+{% if mode == "preview" %}
+<ol class="steps" aria-label="Sharing steps"><li>1 · Recipient &amp; purpose</li><li class="current">2 · Review</li><li>3 · Authorize</li></ol>
+<p class="notice">Nothing has been shared yet. Review the exact disclosure below before authorizing the recipient.</p>
+<section class="deadline"><strong>Confirm before {{ preview.expires_at|sharing_date }}</strong><p>Time remaining: <span id="preview-countdown" class="timer" data-seconds="{{ preview.remaining_seconds }}">{{ preview.remaining_seconds }} seconds at preview creation</span></p><p class="muted">The recipient code and preview must both remain valid. If time runs out, request a fresh opt-in code and <a href="{{ url_for('vehicle_sharing.manage', car_id=car_id) }}">start again</a>.</p></section>
+<dl><dt>Recipient</dt><dd>{{ preview.recipient_email }}</dd><dt>Access duration</dt><dd>{{ preview.hours }} hours after authorization</dd></dl>
+{% else %}
+<p><a href="{{ url_for('vehicle_sharing.received') }}">Previously received records</a></p>
+<p class="notice">Read-only dated partial record authorized by the vehicle owner. It is not a live diagnosis or a guarantee of condition.</p>
+<dl><dt>Report reference</dt><dd>{{ record.reference }}</dd><dt>Generated</dt><dd>{{ record.created_at|sharing_date }}</dd><dt>Access expires</dt><dd>{{ record.expires_at|sharing_date }}</dd></dl>
+{% endif %}
+<section class="hero"><p class="muted">{{ purposes[snapshot.purpose] }} · Disclosure version {{ snapshot.version }}</p>
+<h2>{{ snapshot.vehicle.brand }} {{ snapshot.vehicle.model }} · {{ snapshot.vehicle.year or "Year not recorded" }}</h2>
+<p>VIN ending {{ snapshot.vehicle.vin_suffix or "Not disclosed" }} · {% if snapshot.vehicle.recorded_mileage_km is not none %}{{ snapshot.vehicle.recorded_mileage_km }} km{% else %}Mileage not recorded{% endif %}</p>
+<p class="muted">{{ snapshot.vehicle.mileage_verification }}</p>
+<p class="status">{{ snapshot.assessment.status }}</p>
+</section>
+<section class="panel"><h2>Recorded assessment</h2>
+<dl><dt>Assessment date</dt><dd>{{ snapshot.assessment.assessment_date|sharing_date }}</dd><dt>Professional review</dt><dd>{{ snapshot.assessment.review_date|sharing_date }}</dd><dt>Next review</dt><dd>{{ snapshot.assessment.next_review_date|sharing_date }}</dd><dt>Evidence freshness</dt><dd>{{ snapshot.assessment.freshness }}</dd></dl>
+{% if snapshot.assessment.incomplete %}<p class="notice">Some relevant records are missing or withheld. This partial disclosure must not be treated as a complete vehicle history.</p>{% endif %}
+<h2>Evidence behind this assessment</h2>
+{% for group in snapshot.assessment.groups %}
+<details open><summary>{{ group.reason }}</summary>
+{% if group.incomplete %}<p class="muted">Supporting information is incomplete or restricted.</p>{% endif %}
+{% for item in group.records %}
+<div class="record"><h3>{{ item.title or item.category }}</h3><p>{{ item.finding or "Not established" }}</p><p>{{ item.verification or "Verification not established" }}</p><p>{{ item.relevance or "" }}</p>
+<details class="provenance"><summary>Source and record dates</summary><dl><dt>Source</dt><dd>{{ item.source_label or "Not recorded" }}</dd><dt>Observed</dt><dd>{{ item.observed_at|sharing_date }}</dd><dt>Recorded</dt><dd>{{ item.recorded_at|sharing_date }}</dd><dt>Reviewed / finalized</dt><dd>{{ item.reviewed_at|sharing_date }}</dd></dl></details></div>
+{% else %}<p class="muted">No disclosable supporting record established.</p>{% endfor %}
+</details>
+{% else %}<p>No traceable assessment reasons are available.</p>{% endfor %}
+<h2>Disclosure limitations</h2><ul>{% for limitation in snapshot.limitations %}<li>{{ limitation }}</li>{% endfor %}</ul></section>
+{% if mode == "preview" %}
+<section class="panel"><form method="post" action="{{ url_for('vehicle_sharing.confirm') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="confirmation" value="{{ preview.confirmation }}">
+<label><input type="checkbox" name="confirm" value="yes" required> I authorize this exact partial record for the selected recipient and duration.</label>
+<button type="submit">Confirm and generate invitation</button>
+</form><a href="{{ url_for('vehicle_sharing.manage', car_id=car_id) }}">Return without sharing</a></section>
+{% endif %}
+{% elif mode == "issued" %}
+<h1>Sharing authorization created</h1>
+<ol class="steps" aria-label="Sharing steps"><li>1 · Recipient &amp; purpose</li><li>2 · Review</li><li class="current">3 · Authorized</li></ol>
+<section class="panel"><p>Give the intended recipient the redemption page address and this one-time code separately. The recipient must sign in to the verified account you selected.</p>
+<p><a href="{{ url_for('vehicle_sharing.redeem') }}">Recipient redemption page</a></p>
+<p class="secret">{{ issued.secret }}</p>
+<p><a href="{{ url_for('vehicle_sharing.manage', car_id=issued.car_id) }}">Manage sharing authorizations</a></p>
+<p>Copy the code now. It will not be displayed again. Do not put it in a URL.</p>
+<dl><dt>Reference</dt><dd>{{ issued.reference }}</dd><dt>Expires</dt><dd>{{ issued.expires_at|sharing_date }}</dd></dl></section>
+{% elif mode == "enroll" %}
+<h1>Agree to receive a vehicle record</h1>
+<section class="panel"><p>Create a short-lived opt-in code and send it privately to the intended vehicle owner. It permits one authorization to your Aura account, not access to your account. You will still need the owner's separate invitation code to read the record.</p>
+<form method="post" action="{{ url_for('vehicle_sharing.enroll') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label for="password">Current Aura password</label><input id="password" name="password" type="password" maxlength="256" autocomplete="current-password" required>
+<label><input type="checkbox" name="consent" value="yes" required> I agree to receive a record from the owner I give this code to.</label>
+<button type="submit">Create opt-in code</button></form></section>
+{% elif mode == "enrolled" %}
+<h1>Recipient opt-in created</h1><section class="panel"><p>Send this code privately to the intended vehicle owner. It expires in ten minutes, can authorize one sharing grant, and replaces any earlier unused code.</p><p class="secret">{{ enrollment_code }}</p><p>Do not include the code in a URL. This does not grant access to any vehicle record yet.</p><a href="{{ url_for('vehicle_sharing.redeem') }}">Return to redemption</a></section>
+{% elif mode == "redeem" %}
+<h1>Access a shared vehicle record</h1>
+<p><a href="{{ url_for('vehicle_sharing.enroll') }}">Create a recipient opt-in code</a></p>
+<p><a href="{{ url_for('vehicle_sharing.received') }}">Previously received records</a></p>
+<section class="panel"><p>Sign in using the recipient identity selected by the owner, then enter the one-time code. No ownership or advisor privileges are granted.</p>
+<form method="post" action="{{ url_for('vehicle_sharing.redeem') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label for="secret">Sharing code</label><input id="secret" name="secret" type="text" minlength="43" maxlength="43" autocomplete="off" spellcheck="false" required><button type="submit">Open shared record</button></form></section>
+{% elif mode == "revoked" %}
+<h1>Access revoked</h1><p>Future access through this authorization is blocked. Information already copied cannot be retrieved.</p><p><a href="{{ url_for('vehicle_sharing.manage', car_id=car_id) }}">Return to sharing authorizations</a></p>
+{% elif mode == "received" %}
+<h1>Previously received records</h1>
+<p><a href="{{ url_for('vehicle_sharing.redeem') }}">Redeem another code</a></p>
+<section class="panel">
+{% for grant in grants %}
+<div class="record"><strong>{{ purposes[grant.purpose] }}</strong>
+<dl><dt>Reference</dt><dd>{{ grant.reference }}</dd><dt>Issued</dt><dd>{{ grant.created_at|sharing_date }}</dd><dt>Expires</dt><dd>{{ grant.expires_at|sharing_date }}</dd></dl>
+<a class="button" href="{{ url_for('vehicle_sharing.record', reference=grant.reference) }}">Open shared record</a></div>
+{% else %}<p>No currently available redeemed records.</p>{% endfor %}
+</section>
+{% elif mode == "expired" %}
+<h1>Preview expired</h1><section class="panel"><p class="notice">The recipient opt-in code or preview authorization expired before confirmation. No new sharing authorization was created by this request.</p><p>Ask the intended recipient to create a fresh opt-in code, then review and confirm the disclosure again.</p><a class="button" href="{{ url_for('vehicle_sharing.manage', car_id=car_id) }}">Restart sharing</a></section>
+{% elif mode == "changed" %}
+<h1>Preview again</h1><p>The authorized disclosure or recipient identity changed. Return to the vehicle record and create a new preview.</p>
+{% else %}
+<h1>Sharing unavailable</h1><p>This action is unavailable. Access may be restricted, expired, withdrawn or no longer current.</p>
+{% endif %}
+</main>
+{% if mode == "preview" %}
+<script nonce="{{ preview_nonce }}">
+(function () {
+    const timer = document.getElementById("preview-countdown");
+    const end = performance.now() + Number(timer.dataset.seconds) * 1000;
+    function tick() {
+        const seconds = Math.max(0, Math.ceil((end - performance.now()) / 1000));
+        timer.textContent = seconds ? Math.floor(seconds / 60) + "m " + String(seconds % 60).padStart(2, "0") + "s" : "Expired — start again";
+        return seconds;
+    }
+    if (tick()) {
+        const interval = setInterval(function () { if (!tick()) clearInterval(interval); }, 1000);
+    }
+})();
+</script>
+{% endif %}
+</body></html>

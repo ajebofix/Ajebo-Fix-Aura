@@ -4,7 +4,7 @@ from datetime import timedelta
 import os
 
 from dotenv import load_dotenv
-from flask import Flask, redirect, request, session, url_for
+from flask import Flask, g, redirect, request, session, url_for
 from flask_login import LoginManager
 from flask_migrate import Migrate
 from sqlalchemy import inspect, text
@@ -93,6 +93,16 @@ def create_app():
     )
 
     app.config["APP_ENV"] = environment
+    app.config["VEHICLE_RECORD_SHARING_ENABLED"] = _environment_flag("VEHICLE_RECORD_SHARING_ENABLED", default=False)
+    isolated_sharing_qa = (
+        environment == "staging"
+        and os.getenv("RAILWAY_PROJECT_ID") == "4acf602f-11e1-4da5-99e5-d0483ae56374"
+        and os.getenv("RAILWAY_ENVIRONMENT_ID") == "2a158e6f-e984-4092-8e4f-046a403c5752"
+        and _environment_flag("STAGING_SYNTHETIC_FIXTURES_ENABLED")
+    )
+    app.config["VEHICLE_SHARING_PILOT_REQUIRED"] = not (isolated_sharing_qa or (
+        not is_production and environment in {"testing", "development"}))
+    app.config["VEHICLE_SHARING_PILOT_ACCOUNT_IDS"] = os.getenv("VEHICLE_SHARING_PILOT_ACCOUNT_IDS", "")
     app.config["RUNTIME_COMMIT"] = runtime_commit
     app.config["AURA_PRIVATE_ACCESS_ONLY"] = _environment_flag(
         "AURA_PRIVATE_ACCESS_ONLY", default=is_production
@@ -228,6 +238,7 @@ def create_app():
     from models import User
     import health.conflict_models  # noqa: F401 — conflict ledger database metadata
     import health.observation_models  # noqa: F401 — observation ledger database metadata
+    import sharing.models  # noqa: F401 — F13 sharing grant metadata; no routes
     from profiles.models import ClientProfile, ProfileAuditEvent  # noqa: F401
     import partnerships.models  # noqa: F401 — Gulf admin-only database metadata
     from historical_ingestion.models import HistoricalServiceEpisode  # noqa: F401
@@ -271,6 +282,17 @@ def create_app():
             "form-action 'self'"
         )
 
+        if request.path == "/sharing" or request.path.startswith("/sharing/"):
+            response.headers["Referrer-Policy"] = "no-referrer"
+            response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'none'; style-src 'self' 'unsafe-inline'; "
+                "form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
+            )
+            preview_nonce = getattr(g, "sharing_preview_nonce", None)
+            if request.endpoint == "vehicle_sharing.preview" and preview_nonce:
+                response.headers["Content-Security-Policy"] += f"; script-src 'nonce-{preview_nonce}'"
+
         if is_production:
             response.headers["Strict-Transport-Security"] = (
                 "max-age=31536000; includeSubDomains"
@@ -281,6 +303,7 @@ def create_app():
     from public_site.routes import public_site_bp
     from auth.routes import auth_bp, advisor_bp
     from cars.routes import cars_bp
+    from sharing.routes import sharing_bp
     from admin.routes import admin_bp
     from partnerships.routes import gulf_bp
     from admin.progression_routes import concern_progression_bp
@@ -320,6 +343,10 @@ def create_app():
     app.register_blueprint(email_verification_bp)
     app.register_blueprint(session_registry_bp)
     app.register_blueprint(cars_bp)
+    app.register_blueprint(sharing_bp)
+    from services.vehicle_sharing_retention import register_sharing_retention_cli
+    register_sharing_retention_cli(app)
+    app.config['VEHICLE_SHARING_RETENTION_APPLY_ENABLED'] = _environment_flag('VEHICLE_SHARING_RETENTION_APPLY_ENABLED', default=False)
     app.register_blueprint(client_billing_bp)
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(driver_bp)

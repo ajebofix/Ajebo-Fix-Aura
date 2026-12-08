@@ -1,7 +1,7 @@
 """Closed-by-default staff authentication foundation for the live Prince pilot.
 
 Only an explicitly approved, minimal workshop surface is available.
-Finance requires separate release approval. Private contacts, clinical and unrelated Aura routes remain closed.
+Finance and private contacts require separate release approval. Clinical and unrelated Aura routes remain closed.
 """
 from datetime import datetime, timedelta, timezone
 import hashlib
@@ -86,6 +86,7 @@ def _authorized_staff():
 WORKSHOP_ENDPOINTS = frozenset({
     "prince_pilot.operator_workspace", "prince_pilot.principal_management",
     "prince_pilot.principal_customers", "prince_pilot.principal_edit_customer",
+    "prince_pilot.principal_edit_vehicle", "prince_pilot.principal_edit_contacts",
     "prince_pilot.intake", "prince_pilot.assigned_jobs", "prince_pilot.job_detail",
     "prince_pilot.returning_vehicle_lookup", "prince_pilot.returning_vehicle_job",
     "prince_pilot.job_entries", "prince_pilot.record_job_entry",
@@ -152,7 +153,7 @@ STAFF_ADMIN_ENDPOINTS = frozenset({
     "prince_live.change_own_email", "prince_live.suspend_operator",
     "prince_live.change_staff_role", "prince_live.release_setup",
     "prince_live.change_password", "prince_live.issue_recovery_code", "prince_live.approve_vehicle_details",
-    "prince_live.workshop_audit",
+    "prince_live.workshop_audit", "prince_live.approve_contact_details",
 })
 
 
@@ -511,6 +512,7 @@ def release_setup():
         return redirect(url_for("prince_live.release_setup"), code=303)
     return render_template("partnerships/prince_live_release.html",
                            vehicle_details_approved=tenant.vehicle_details_notice_version,
+                           contact_details_approved=tenant.contact_details_notice_version,
                            notice_version=INITIAL_NOTICE_VERSION,
                            checks=INITIAL_RELEASE_CHECKS,
                            approved=tenant.approved_privacy_notice_version,
@@ -628,6 +630,26 @@ def approve_vehicle_details():
     tenant.vehicle_details_notice_version = VEHICLE_DETAILS_NOTICE
     db.session.add(PrinceAudit(tenant_id=tenant.id, actor_user_id=actor.id,
                                action="vehicle_details_release_attested",
+                               target_kind="prince_tenant", target_id=tenant.id))
+    _commit_staff_change()
+    return redirect(url_for("prince_live.release_setup"), code=303)
+
+
+@live_bp.post("/release/contact-details")
+@limiter.limit("5 per minute; 15 per hour")
+def approve_contact_details():
+    from partnerships.prince_routes import CONTACT_DETAILS_NOTICE
+    actor, member = _locked_staff_admin_actor(principal=True)
+    if not workshop_release_ready():
+        abort(409)
+    tenant = PrinceTenant.query.populate_existing().filter_by(id=member.tenant_id, slug="prince", active=True).one()
+    if tenant.contact_details_notice_version:
+        abort(409)
+    if request.form.get("contact_details_attested") != "yes":
+        abort(400, description="Confirm approval of the actual customer contact addendum.")
+    tenant.contact_details_notice_version = CONTACT_DETAILS_NOTICE
+    db.session.add(PrinceAudit(tenant_id=tenant.id, actor_user_id=actor.id,
+                               action="contact_details_release_attested",
                                target_kind="prince_tenant", target_id=tenant.id))
     _commit_staff_change()
     return redirect(url_for("prince_live.release_setup"), code=303)

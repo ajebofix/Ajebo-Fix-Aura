@@ -7,6 +7,9 @@ not caller-supplied role, tenant IDs or assignments.
 from __future__ import annotations
 
 import re
+import hashlib
+import hmac
+import json
 from datetime import datetime, timedelta
 
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, url_for
@@ -63,6 +66,35 @@ INTAKE_FIELDS = frozenset({
 
 
 VEHICLE_DETAILS_NOTICE = "prince-vehicle-details-v1"
+CONTACT_DETAILS_NOTICE = "prince-contact-details-v1"
+CONTACT_FIELDS = {
+    "phone_number": ("phone_ciphertext", 30),
+    "alternate_phone": ("alternate_phone_ciphertext", 30),
+    "email": ("email_ciphertext", 200),
+    "home_address": ("address_ciphertext", 400),
+    "delivery_address": ("delivery_address_ciphertext", 400),
+}
+
+
+def _contact_details_ready(tenant):
+    return bool(current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN", False)
+                and tenant.contact_details_notice_version == CONTACT_DETAILS_NOTICE)
+
+
+def _record_token(record, fields):
+    # Opaque optimistic concurrency marker; never put raw contacts or ciphertext in HTML.
+    payload = json.dumps([record.tenant_id, record.id, [getattr(record, f) for f in fields]],
+                         separators=(",", ":")).encode()
+    secret = current_app.secret_key
+    if isinstance(secret, str):
+        secret = secret.encode()
+    return hmac.new(secret, payload, hashlib.sha256).hexdigest()
+
+
+def _vehicle_edit_fields(tenant):
+    return ("brand", "model", "year") + (tuple(VEHICLE_TEXT_FIELDS) + ("vin", "odometer_km", "details_notice_version")
+                                         if _vehicle_details_ready(tenant) else ())
+
 VEHICLE_TEXT_FIELDS = {
     "colour": 60, "engine_number": 80, "registration_number": 30,
     "trim": 100, "engine_type": 60, "fuel_type": 30, "transmission": 30,
@@ -703,12 +735,137 @@ def principal_edit_customer(slug, customer_id):
                 abort(503, description="Customer name could not be saved.")
         return redirect(url_for("prince_pilot.principal_edit_customer",
                                 slug=slug, customer_id=customer_id, saved="1"), code=303)
+    vehicles = PrinceVehicle.query.filter_by(tenant_id=tenant.id, customer_id=customer.id).order_by(PrinceVehicle.id).all()
+    contact_ready = _contact_details_ready(tenant)
+    contacts = {}
+    contact_token = None
+    if contact_ready:
+        _allow(actor, tenant, PrinceAction.CONTACT_READ)
+        try:
+            contacts = {key: decrypt_profile_value(getattr(customer, attr)) for key, (attr, _) in CONTACT_FIELDS.items()}
+        except ProfileEncryptionError:
+            abort(503, description="Secure private details unavailable.")
+        contact_token = _record_token(customer, [attr for attr, _ in CONTACT_FIELDS.values()])
+        _audit(tenant.id, actor.user_id, "private_contact_accessed", "customer", customer.id)
+        db.session.commit()
     response = current_app.make_response(render_template(
         "partnerships/prince_customer_edit.html", slug=slug,
         workshop_name=tenant.display_name, customer=customer,
-        saved=request.args.get("saved") == "1"))
+        vehicles=vehicles, vehicle_ready=_vehicle_details_ready(tenant),
+        vehicle_tokens={v.id: _record_token(v, _vehicle_edit_fields(tenant)) for v in vehicles},
+        vehicle_text_fields=VEHICLE_TEXT_FIELDS, contact_ready=contact_ready,
+        contacts=contacts, contact_token=contact_token,
+        saved=request.args.get("saved") == "1",
+        contacts_saved=request.args.get("contacts_saved") == "1",
+        vehicle_saved=request.args.get("vehicle_saved", type=int)))
     response.headers["Cache-Control"] = "no-store, private"
     return response
+
+
+@prince_pilot_bp.post("/<slug>/customers/<int:customer_id>/contacts")
+@limiter.limit("20 per minute; 100 per hour")
+def principal_edit_contacts(slug, customer_id):
+    tenant, actor = _scope(slug)
+    _allow(actor, tenant, PrinceAction.CONTACT_CORRECT)
+    if not _contact_details_ready(tenant):
+        abort(404)
+    if request.content_length and request.content_length > 8192:
+        abort(413)
+    if set(request.form) != set(CONTACT_FIELDS) | {"csrf_token", "expected_token", "contact_confirmed"}:
+        abort(400)
+    if request.form.get("contact_confirmed") != "yes":
+        abort(400, description="Confirm the customer received the contact notice and provided these details.")
+    customer = PrinceCustomer.query.populate_existing().filter_by(tenant_id=tenant.id, id=customer_id).with_for_update().one_or_none()
+    if customer is None or not customer.participation_confirmed:
+        abort(404)
+    attrs = [attr for attr, _ in CONTACT_FIELDS.values()]
+    if not hmac.compare_digest(request.form.get("expected_token", ""), _record_token(customer, attrs)):
+        abort(409, description="Customer details changed. Reopen the form.")
+    values = {key: _text(request.form, key, limit) for key, (_, limit) in CONTACT_FIELDS.items()}
+    for key in ("phone_number", "alternate_phone"):
+        phone = values[key]
+        if phone and (not re.fullmatch(r"\+?[0-9 ()-]+", phone) or not 7 <= len(re.sub(r"\D", "", phone)) <= 15):
+            abort(400, description="Enter a valid phone number.")
+    if values["email"] and not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", values["email"]):
+        abort(400, description="Enter a valid email address.")
+    try:
+        changed = False
+        for key, (attr, _) in CONTACT_FIELDS.items():
+            if values[key] != decrypt_profile_value(getattr(customer, attr)):
+                setattr(customer, attr, encrypt_profile_value(values[key]))
+                changed = True
+        if changed or customer.contact_notice_version != CONTACT_DETAILS_NOTICE:
+            customer.contact_notice_version = CONTACT_DETAILS_NOTICE
+            _audit(tenant.id, actor.user_id, "private_contact_updated", "customer", customer.id)
+            db.session.commit()
+    except (ProfileEncryptionError, SQLAlchemyError):
+        db.session.rollback()
+        abort(503, description="Secure private update unavailable.")
+    return redirect(url_for("prince_pilot.principal_edit_customer", slug=slug, customer_id=customer_id, contacts_saved=1), code=303)
+
+
+@prince_pilot_bp.post("/<slug>/customers/<int:customer_id>/vehicles/<int:vehicle_id>/edit")
+@limiter.limit("20 per minute; 100 per hour")
+def principal_edit_vehicle(slug, customer_id, vehicle_id):
+    tenant, actor = _scope(slug)
+    _allow(actor, tenant, PrinceAction.MANAGEMENT_VIEW)
+    if request.content_length and request.content_length > 8192:
+        abort(413)
+    # Serialize identifier changes with intake and repeat visits.
+    tenant = PrinceTenant.query.populate_existing().filter_by(id=tenant.id, active=True).with_for_update().one()
+    tenant, actor = _scope(slug)
+    _allow(actor, tenant, PrinceAction.MANAGEMENT_VIEW)
+    vehicle = PrinceVehicle.query.populate_existing().filter_by(tenant_id=tenant.id, customer_id=customer_id, id=vehicle_id).with_for_update().one_or_none()
+    if vehicle is None:
+        abort(404)
+    if request.form.get("same_vehicle") != "yes":
+        abort(400, description="Confirm the same vehicle, not a change of ownership.")
+    fields = _vehicle_edit_fields(tenant)
+    if not hmac.compare_digest(request.form.get("expected_token", ""), _record_token(vehicle, fields)):
+        abort(409, description="Vehicle changed. Reopen the form.")
+    allowed = {"csrf_token", "expected_token", "same_vehicle", "brand", "model", "year"}
+    if _vehicle_details_ready(tenant):
+        allowed |= VEHICLE_EXTRA_FIELDS
+    if set(request.form) - allowed or not {"brand", "model", "year"} <= set(request.form):
+        abort(400)
+    values = {key: _text(request.form, key, 100, required=True) for key in ("brand", "model")}
+    if any(PRIVATE_CONTACT_PATTERN.search(v) for v in values.values()):
+        abort(400)
+    year = request.form.get("year", "").strip()
+    if year and (not year.isdecimal() or len(year) != 4 or not 1886 <= int(year) <= 2100):
+        abort(400, description="Enter a valid model year.")
+    values["year"] = int(year) if year else None
+    if set(request.form) & VEHICLE_EXTRA_FIELDS:
+        if request.form.get("vehicle_details_confirmed") != "yes":
+            abort(400, description="Confirm the approved vehicle addendum was provided.")
+        # Full expanded form prevents accidental clearing from partial submissions.
+        if not VEHICLE_EXTRA_FIELDS <= set(request.form):
+            abort(400)
+        data = dict(request.form)
+        odometer = data["odometer_km"].strip()
+        if odometer and (not odometer.isdecimal() or len(odometer) > 7):
+            abort(400)
+        data["odometer_km"] = int(odometer) if odometer else None
+        data["vehicle_details_confirmed"] = True
+        values.update(_vehicle_details(data, tenant))
+        others = PrinceVehicle.query.filter(PrinceVehicle.tenant_id == tenant.id, PrinceVehicle.id != vehicle.id)
+        if values.get("vin") and others.filter(PrinceVehicle.vin == values["vin"]).first():
+            abort(409, description="VIN already belongs to another vehicle record.")
+        if values.get("registration_number") and others.filter(_plate_expression() == _plate_key(values["registration_number"])).first():
+            abort(409, description="Registration already belongs to another vehicle record.")
+    if any(getattr(vehicle, key) != value for key, value in values.items()):
+        for key, value in values.items():
+            setattr(vehicle, key, value)
+        _audit(tenant.id, actor.user_id, "vehicle_details_corrected", "vehicle", vehicle.id)
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            abort(409, description="Conflicting vehicle record.")
+        except SQLAlchemyError:
+            db.session.rollback()
+            abort(503, description="Vehicle details could not be saved.")
+    return redirect(url_for("prince_pilot.principal_edit_customer", slug=slug, customer_id=customer_id, vehicle_saved=vehicle_id), code=303)
 
 
 @prince_pilot_bp.get("/<slug>/customers/<int:customer_id>/private")

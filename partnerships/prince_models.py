@@ -20,6 +20,7 @@ class PrinceTenant(db.Model):
     intake_enabled = db.Column(db.Boolean, nullable=False, default=False)
     approved_privacy_notice_version = db.Column(db.String(48))
     vehicle_details_notice_version = db.Column(db.String(48))
+    contact_details_notice_version = db.Column(db.String(48))
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 
 
@@ -53,6 +54,9 @@ class PrinceCustomer(db.Model):
     phone_ciphertext = db.Column(db.Text)
     email_ciphertext = db.Column(db.Text)
     address_ciphertext = db.Column(db.Text)
+    delivery_address_ciphertext = db.Column(db.Text)
+    alternate_phone_ciphertext = db.Column(db.Text)
+    contact_notice_version = db.Column(db.String(48))
     intake_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     privacy_notice_version = db.Column(db.String(48), nullable=False)
     participation_confirmed = db.Column(db.Boolean, nullable=False)

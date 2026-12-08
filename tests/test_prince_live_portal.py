@@ -853,3 +853,88 @@ def test_live_principal_customer_name_correction(live, app, client, monkeypatch)
     assert client.get(root + "/customers").status_code == 404
     assert client.get(path).status_code == 404
     assert _staff_post(client, path, payload).status_code == 404
+
+
+def test_live_principal_extended_customer_profile(live, app, client, monkeypatch):
+    import re
+    from partnerships.prince_models import PrinceAudit, PrinceCustomer, PrinceJob, PrinceVehicle
+    from security.field_encryption import decrypt_profile_value
+    app.config.update(PRINCE_LIVE_WORKSHOP_APPROVED=True, PRINCE_LIVE_STAFF_ADMIN_APPROVED=True)
+    monkeypatch.setenv("PRINCE_LIVE_PRIVACY_NOTICE_VERSION", "prince-notice-v1")
+    tenant = PrinceTenant.query.filter_by(slug="prince").one()
+    tenant.approved_privacy_notice_version = "prince-notice-v1"
+    tenant.intake_enabled = True
+    db.session.commit()
+    root = "/pilot/workshops/prince"
+    assert _sign_in(client).status_code == 303
+    assert client.get(root + "/operator").status_code == 200
+    with client.session_transaction() as sess:
+        csrf = sess["_csrf_token"]
+    data = {"full_name": "Synthetic vehicle customer", "vehicle_brand": "Toyota",
+            "vehicle_model": "Camry", "privacy_notice_version": "prince-notice-v1",
+            "participation_confirmed": True}
+    result = client.post(root + "/intake", json=data, headers={"X-CSRF-Token": csrf})
+    assert result.status_code == 201
+    customer_id, job_id = result.json["customer_id"], result.json["job_id"]
+    other = client.post(root + "/intake", json={**data, "full_name":"Synthetic other customer"},
+                        headers={"X-CSRF-Token": csrf})
+    assert other.status_code == 201
+    vehicle = PrinceVehicle.query.filter_by(customer_id=customer_id).one()
+    vehicle_id = vehicle.id
+    other_vehicle = PrinceVehicle.query.filter_by(customer_id=other.json["customer_id"]).one()
+    other_vehicle_id = other_vehicle.id
+    page = root + f"/customers/{customer_id}/edit"
+    contact_path = root + f"/customers/{customer_id}/contacts"
+    vehicle_path = root + f"/customers/{customer_id}/vehicles/{vehicle_id}/edit"
+    assert b"Contact details are locked" in client.get(page).data
+    assert _staff_post(client, contact_path, {}).status_code == 404
+    assert _staff_post(client, "/prince-staff/release/contact-details",
+                       {"contact_details_attested":"yes", "current_password":"wrong"}).status_code == 403
+    assert _staff_post(client, "/prince-staff/release/contact-details",
+                       {"contact_details_attested":"yes", "current_password":PASSWORD}).status_code == 303
+    assert _staff_post(client, "/prince-staff/release/vehicle-details",
+                       {"vehicle_details_attested":"yes", "current_password":PASSWORD}).status_code == 303
+    html = client.get(page).data
+    assert b"Delivery address" in html and b"VIN / chassis number" in html
+    contact_token, vehicle_token = re.findall(rb'name="expected_token" value="([a-f0-9]+)"', html)
+    contacts = dict(expected_token=contact_token.decode(), contact_confirmed="yes",
+        phone_number="08000000000", alternate_phone="+2348000000001", email="synthetic@example.test",
+        home_address="Synthetic home", delivery_address="Synthetic delivery")
+    assert _staff_post(client, contact_path, {**contacts, "contact_confirmed":""}).status_code == 400
+    assert _staff_post(client, contact_path, {**contacts, "phone_number":"invalid"}).status_code == 400
+    assert _staff_post(client, contact_path, contacts).status_code == 303
+    stored = db.session.get(PrinceCustomer, customer_id)
+    assert stored.phone_ciphertext != contacts["phone_number"]
+    assert decrypt_profile_value(stored.phone_ciphertext) == contacts["phone_number"]
+    assert decrypt_profile_value(stored.alternate_phone_ciphertext) == contacts["alternate_phone"]
+    assert decrypt_profile_value(stored.delivery_address_ciphertext) == contacts["delivery_address"]
+    assert stored.contact_notice_version == "prince-contact-details-v1"
+    assert _staff_post(client, contact_path, contacts).status_code == 409
+    assert b"Synthetic delivery" in client.get(page).data
+    assert b"Synthetic delivery" not in client.get(root + "/operator").data
+    assert client.get(root + f"/customers/{customer_id}/private").status_code == 404
+    vehicle_data = dict(expected_token=vehicle_token.decode(), same_vehicle="yes",
+        brand="Mercedes-Benz", model="C300", year="2013", vin="WDDGF81X1DA123456",
+        registration_number="ABC 123 XY", colour="Black", engine_number="123456",
+        trim="Sport", engine_type="V6", fuel_type="Petrol", transmission="Automatic",
+        body_type="Sedan", odometer_km="123456", vehicle_details_confirmed="yes")
+    assert _staff_post(client, vehicle_path, {**vehicle_data, "same_vehicle":""}).status_code == 400
+    assert _staff_post(client, vehicle_path, vehicle_data).status_code == 303
+    stored_vehicle = db.session.get(PrinceVehicle, vehicle_id)
+    assert stored_vehicle.brand == "Mercedes-Benz" and stored_vehicle.odometer_km == 123456
+    job = db.session.get(PrinceJob, job_id)
+    assert job.vehicle_id == vehicle_id and job.customer_id == customer_id and job.visit_odometer_km is None
+    assert _staff_post(client, vehicle_path, vehicle_data).status_code == 409
+    other_page = root + f"/customers/{other.json['customer_id']}/edit"
+    other_token = re.findall(rb'name="expected_token" value="([a-f0-9]+)"', client.get(other_page).data)[1]
+    other_path = root + f"/customers/{other.json['customer_id']}/vehicles/{other_vehicle_id}/edit"
+    assert _staff_post(client, other_path, {**vehicle_data, "expected_token":other_token.decode()}).status_code == 409
+    assert _staff_post(client, root + f"/customers/{customer_id}/vehicles/{other_vehicle_id}/edit", vehicle_data).status_code == 404
+    assert PrinceAudit.query.filter_by(action="private_contact_updated", target_id=customer_id).count() == 1
+    assert PrinceAudit.query.filter_by(action="vehicle_details_corrected", target_id=vehicle_id).count() == 1
+    member = db.session.get(PrinceMembership, live)
+    member.role = "operator"
+    db.session.commit()
+    assert client.get(page).status_code == 404
+    assert _staff_post(client, contact_path, contacts).status_code == 404
+    assert _staff_post(client, vehicle_path, vehicle_data).status_code == 404

@@ -807,6 +807,7 @@ def test_live_principal_customer_name_correction(live, app, client, monkeypatch)
     root = "/pilot/workshops/prince"
     assert client.get(root + "/customers").status_code == 404
     assert _sign_in(client).status_code == 303
+    assert client.get(root + "/operator").status_code == 200
     with client.session_transaction() as sess:
         csrf = sess["_csrf_token"]
     response = client.post(root + "/intake", json={

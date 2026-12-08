@@ -794,3 +794,61 @@ def test_approved_estimate_category_correction_preserves_original(live, app, cli
     assert _staff_post(client, job + "/estimates/2/customer-copy", {"issue_attested": "yes"}).status_code == 200
     assert post(job + "/estimates/2/correct-categories",
                 {"categories": ["parts", "parts"], "correction_attested": True}).status_code == 409
+
+
+def test_live_principal_customer_name_correction(live, app, client, monkeypatch):
+    from partnerships.prince_models import PrinceAudit, PrinceCustomer, PrinceJob
+    app.config["PRINCE_LIVE_WORKSHOP_APPROVED"] = True
+    monkeypatch.setenv("PRINCE_LIVE_PRIVACY_NOTICE_VERSION", "prince-notice-v1")
+    tenant = PrinceTenant.query.filter_by(slug="prince").one()
+    tenant.approved_privacy_notice_version = "prince-notice-v1"
+    tenant.intake_enabled = True
+    db.session.commit()
+    root = "/pilot/workshops/prince"
+    assert client.get(root + "/customers").status_code == 404
+    assert _sign_in(client).status_code == 303
+    with client.session_transaction() as sess:
+        csrf = sess["_csrf_token"]
+    response = client.post(root + "/intake", json={
+        "full_name": "Synthetic misspelling", "vehicle_brand": "Toyota",
+        "vehicle_model": "Camry", "privacy_notice_version": "prince-notice-v1",
+        "participation_confirmed": True}, headers={"X-CSRF-Token": csrf})
+    assert response.status_code == 201
+    customer_id, job_id = response.json["customer_id"], response.json["job_id"]
+    path = root + f"/customers/{customer_id}/edit"
+    assert b"Edit customer details" in client.get(root + "/manage").data
+    assert b"Edit customer details" in client.get(root + "/operator").data
+    assert b"Synthetic misspelling" in client.get(root + "/customers").data
+    assert b"Synthetic misspelling" in client.get(path).data
+    payload = {"expected_name": "Synthetic misspelling",
+               "full_name": "Synthetic corrected name", "same_customer": "yes"}
+    assert client.post(path, data=payload).status_code == 400
+    assert _staff_post(client, path, {**payload, "same_customer": ""}).status_code == 400
+    assert _staff_post(client, path, {**payload, "full_name": "name@example.test"}).status_code == 400
+    assert _staff_post(client, path, {**payload, "phone_number": "x"}).status_code == 400
+    assert _staff_post(client, path, {**payload, "expected_name": "Stale"}).status_code == 409
+    assert _staff_post(client, path, payload).status_code == 303
+    assert db.session.get(PrinceCustomer, customer_id).full_name == "Synthetic corrected name"
+    assert db.session.get(PrinceJob, job_id).customer_id == customer_id
+    assert client.get(root + f"/jobs/{job_id}").json["full_name"] == "Synthetic corrected name"
+    event = PrinceAudit.query.filter_by(action="customer_name_corrected", target_id=customer_id).one()
+    assert event.actor_user_id == db.session.get(PrinceMembership, live).user_id
+    assert _staff_post(client, path, payload).status_code == 409
+    assert client.get(root + f"/customers/{customer_id}/private").status_code == 404
+    other_tenant = PrinceTenant(slug="other", display_name="Other workshop", active=True, intake_enabled=True)
+    db.session.add(other_tenant)
+    db.session.flush()
+    other_customer = PrinceCustomer(tenant_id=other_tenant.id, full_name="Synthetic other",
+        intake_by_user_id=event.actor_user_id, privacy_notice_version="prince-notice-v1",
+        participation_confirmed=True)
+    db.session.add(other_customer)
+    db.session.commit()
+    assert client.get(root + f"/customers/{other_customer.id}/edit").status_code == 404
+    assert _staff_post(client, root + f"/customers/{other_customer.id}/edit", payload).status_code == 404
+    member = db.session.get(PrinceMembership, live)
+    member.role = "operator"
+    db.session.commit()
+    assert b"Edit customer details" not in client.get(root + "/operator").data
+    assert client.get(root + "/customers").status_code == 404
+    assert client.get(path).status_code == 404
+    assert _staff_post(client, path, payload).status_code == 404

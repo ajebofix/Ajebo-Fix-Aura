@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Customer records · {{ workshop_name }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/prince_pilot.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/prince_management.css') }}">
+</head>
+<body>
+<a class="pilot-skip" href="#main">Skip to content</a>
+<main class="pilot-shell management-shell" id="main">
+  <header class="pilot-header">
+    <img class="brand-logo" src="{{ url_for('static', filename='img/prince-workshop-logo-pilot.jpg') }}" alt="Prince Automobile Clinic logo" width="52" height="52">
+    <div class="brand-copy"><div class="eyebrow">PRINCIPAL ACCESS · PRIVATE</div><h1>{{ workshop_name }}</h1><p>Customer records</p></div>
+  </header>
+  <nav class="management-tabs" aria-label="Customer navigation">
+    <a href="{{ url_for('prince_pilot.principal_management', slug=slug) }}">← Management console</a>
+    {% if customer %}<a href="{{ url_for('prince_pilot.principal_customers', slug=slug) }}">All customers</a>{% endif %}
+  </nav>
+  <section class="panel management-panel">
+    {% if customer %}
+      <h2>Edit customer details</h2>
+      <p class="muted">Customer #{{ customer.id }} · Correct the name of the same registered customer. Linked vehicles, job history and financial amounts remain unchanged. Future document copies use the corrected name; previously downloaded documents are not altered.</p>
+      {% if saved %}<p class="success-state" role="status">Customer details saved.</p>{% endif %}
+      <form method="post" action="{{ url_for('prince_pilot.principal_edit_customer', slug=slug, customer_id=customer.id) }}" autocomplete="off">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="expected_name" value="{{ customer.full_name }}">
+        <div class="field"><label for="full-name">Customer full name</label><input id="full-name" name="full_name" value="{{ customer.full_name }}" maxlength="120" minlength="2" required></div>
+        <label class="consent-row"><input type="checkbox" name="same_customer" value="yes" required><span>I confirm this is a name correction for the same customer, not a change of vehicle ownership.</span></label>
+        <button class="primary-btn" type="submit">Save customer details</button>
+      </form>
+      <p class="security-note">Phone, email and address remain unavailable under the current live privacy release.</p>
+    {% else %}
+      <h2>Customer records</h2>
+      <p class="muted">Select an existing customer to correct their registered name. Only workshop principals may make changes.</p>
+      <div class="management-job-list">
+        {% for customer_id, full_name in rows %}
+        <article class="management-job"><div class="management-job-heading"><div><strong>{{ full_name }}</strong><div class="vehicle-label">Customer #{{ customer_id }}</div></div><a href="{{ url_for('prince_pilot.principal_edit_customer', slug=slug, customer_id=customer_id) }}">Edit customer details</a></div></article>
+        {% else %}<p>No customer records on this page.</p>{% endfor %}
+      </div>
+      <nav class="management-tabs" aria-label="Customer pages">
+        {% if page > 1 %}<a href="{{ url_for('prince_pilot.principal_customers', slug=slug, page=page-1) }}">Previous</a>{% endif %}
+        <span>Page {{ page }}</span>
+        {% if has_next %}<a href="{{ url_for('prince_pilot.principal_customers', slug=slug, page=page+1) }}">Next</a>{% endif %}
+      </nav>
+    {% endif %}
+  </section>
+</main>
+</body>
+</html>

@@ -85,6 +85,7 @@ def _authorized_staff():
 # Explicit route names rather than a blueprint wildcard.
 WORKSHOP_ENDPOINTS = frozenset({
     "prince_pilot.operator_workspace", "prince_pilot.principal_management",
+    "prince_pilot.principal_customers", "prince_pilot.principal_edit_customer",
     "prince_pilot.intake", "prince_pilot.assigned_jobs", "prince_pilot.job_detail",
     "prince_pilot.returning_vehicle_lookup", "prince_pilot.returning_vehicle_job",
     "prince_pilot.job_entries", "prince_pilot.record_job_entry",

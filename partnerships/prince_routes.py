@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta
 
-from flask import Blueprint, abort, current_app, jsonify, render_template, request
+from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user
 from sqlalchemy import case, func
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -642,6 +642,73 @@ def operator_workspace(slug):
         can_manage_private=actor.role == PrinceRole.PRINCIPAL,
         can_review=actor.role == PrinceRole.PRINCIPAL,
     )
+
+
+@prince_pilot_bp.get("/<slug>/customers")
+def principal_customers(slug):
+    """Browse the workshop's existing customer records, without private contacts."""
+    tenant, actor = _scope(slug)
+    _allow(actor, tenant, PrinceAction.MANAGEMENT_VIEW)
+    page = request.args.get("page", 1, type=int)
+    if page < 1 or page > 100000:
+        abort(404)
+    rows = (db.session.query(PrinceCustomer.id, PrinceCustomer.full_name)
+            .filter_by(tenant_id=tenant.id)
+            .order_by(PrinceCustomer.id.desc())
+            .offset((page - 1) * 50).limit(51).all())
+    response = current_app.make_response(render_template(
+        "partnerships/prince_customer_edit.html", slug=slug,
+        workshop_name=tenant.display_name, rows=rows[:50], page=page,
+        has_next=len(rows) > 50, customer=None))
+    response.headers["Cache-Control"] = "no-store, private"
+    return response
+
+
+@prince_pilot_bp.route("/<slug>/customers/<int:customer_id>/edit", methods=["GET", "POST"])
+@limiter.limit("20 per minute; 100 per hour", methods=["POST"])
+def principal_edit_customer(slug, customer_id):
+    """Correct the same customer's name; never transfer ownership or reassign jobs."""
+    tenant, actor = _scope(slug)
+    _allow(actor, tenant, PrinceAction.MANAGEMENT_VIEW)
+    query = PrinceCustomer.query.populate_existing().filter_by(
+        id=customer_id, tenant_id=tenant.id)
+    if request.method == "POST":
+        query = query.with_for_update()
+    customer = query.one_or_none()
+    if customer is None:
+        abort(404)
+    if request.method == "POST":
+        if request.content_length and request.content_length > 4096:
+            abort(413)
+        if set(request.form) - {"csrf_token", "full_name", "expected_name", "same_customer"}:
+            abort(400)
+        if request.form.get("same_customer") != "yes":
+            abort(400, description="Confirm this is a correction for the same customer.")
+        full_name = _text(request.form, "full_name", 120, required=True)
+        if (len(full_name) < 2 or any(ord(ch) < 32 for ch in full_name)
+                or PRIVATE_CONTACT_PATTERN.search(full_name)):
+            abort(400, description="Enter a valid customer name, not contact details.")
+        if current_app.config.get("PRINCE_STAGING_LOCKDOWN", False):
+            if not full_name.lower().startswith(("demo ", "synthetic ")):
+                abort(400)
+        if request.form.get("expected_name") != customer.full_name:
+            abort(409, description="This record has changed. Open it again before saving.")
+        if full_name != customer.full_name:
+            customer.full_name = full_name
+            _audit(tenant.id, actor.user_id, "customer_name_corrected", "customer", customer.id)
+            try:
+                db.session.commit()
+            except SQLAlchemyError:
+                db.session.rollback()
+                abort(503, description="Customer name could not be saved.")
+        return redirect(url_for("prince_pilot.principal_edit_customer",
+                                slug=slug, customer_id=customer_id, saved="1"), code=303)
+    response = current_app.make_response(render_template(
+        "partnerships/prince_customer_edit.html", slug=slug,
+        workshop_name=tenant.display_name, customer=customer,
+        saved=request.args.get("saved") == "1"))
+    response.headers["Cache-Control"] = "no-store, private"
+    return response
 
 
 @prince_pilot_bp.get("/<slug>/customers/<int:customer_id>/private")

@@ -15,6 +15,9 @@ def test_pulse_uses_original_artwork_and_is_decorative():
     assert 'focusable="false"' in macro
     assert 'viewBox="0 0 590 510"' in macro
     assert 'pathLength="100"' in macro
+    # Context-free macros must not retain request-bound ORM objects.
+    for template in ("templates/base.html", "templates/public/home.html", "templates/components/rina_chat.html"):
+        assert "import aura_pulse with context" not in read(template)
 
 
 def test_motion_is_bounded_and_busy_state_is_real():

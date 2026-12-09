@@ -29,6 +29,8 @@ Your vehicle is under professional care.
 
 {% if dashboard_mode == 'owner' %}
 <section class="aura-hero" aria-labelledby="aura-hero-title">
+    {% from "components/aura_pulse.html" import aura_pulse %}
+    <div class="aura-hero-identity">{{ aura_pulse("intro") }}</div>
     <div class="aura-hero-copy">
         <div class="aura-eyebrow">Aura · Private Automotive Health</div>
         <h2 id="aura-hero-title">A clearer view of the road ahead.</h2>
@@ -113,7 +115,7 @@ Your vehicle is under professional care.
         </div>
 
         {% if v.authority == "owner" %}
-        {{ health_overview(v.health_overview, v.view_url ~ "#record-supporting-evidence") }}
+        {{ health_overview(v.health_overview, v.view_url ~ "#record-supporting-evidence", compact=true) }}
         {% else %}
         {% if v.last_assessed_at %}
         <div class="meta vehicle-date">

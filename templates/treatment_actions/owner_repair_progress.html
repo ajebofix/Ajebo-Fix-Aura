@@ -18,8 +18,9 @@
 <section class="card">
   <h2>Reviewed repair updates</h2>
   {% if updates %}
+    <div class="aura-care-timeline">
     {% for entry in updates %}
-    <div class="list-item" style="display:block;padding:14px 0;border-bottom:1px solid var(--border,#e5e7eb)">
+    <div class="list-item aura-care-milestone">
       <div class="section-head">
         <strong>{{ entry.milestone|replace('_',' ')|title }}</strong>
         <span class="pill">Advisor-reviewed</span>
@@ -30,6 +31,7 @@
       {% endif %}
     </div>
     {% endfor %}
+    </div>
   {% else %}
     <p class="muted">
       No repair-progress statements have been published to your account yet.

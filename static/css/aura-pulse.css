@@ -8,3 +8,6 @@
 @keyframes aura-pulse-travel{0%{stroke-dashoffset:8;opacity:0}10%{opacity:1}88%{opacity:1}100%{stroke-dashoffset:-103;opacity:0}}
 @media(prefers-reduced-motion:reduce){.aura-pulse-trail,.aura-pulse-highlight{animation:none!important;opacity:0!important}}
 @media print{.aura-pulse-trail,.aura-pulse-highlight{display:none!important}}
+/* The entrance identity gets three visible sweeps; Rina continues only while busy. */
+.aura-pulse--intro .aura-pulse-trail,.aura-pulse--intro .aura-pulse-highlight{animation:aura-pulse-travel 4s ease-in-out 3 both}
+@media(prefers-reduced-motion:reduce){.aura-pulse--intro .aura-pulse-trail,.aura-pulse--intro .aura-pulse-highlight{animation:none!important;opacity:0!important}}

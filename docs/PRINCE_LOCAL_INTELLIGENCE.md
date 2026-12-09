@@ -9,3 +9,11 @@ The live pilot now supports an authenticated, assignment-scoped job intelligence
 - Expired browser sessions on recognized, released HTML pages redirect to sign-in, then to the intended internal page when allowed for the role. Unrelated routes, API calls, disabled gates and unauthorized records continue failing closed.
 
 Full cross-workshop/global Aura vehicle linking, clinical projection and health scoring require a separate release with identity matching, customer notice and authorization, revocation handling and evidence validation.
+
+## Phase 2 — longitudinal vehicle intelligence
+
+Principal-only vehicle history is available from customer-linked vehicles and job intelligence. It joins only same-tenant jobs for the same vehicle and registered customer, and never joins global Aura cars or contacts. A repeat DTC requires two distinct visits, not duplicate text in one visit; confirmed work and unresolved/pending entries retain the source job. Historical follow-up indicators are not asserted as current faults. Approved visit odometer readings are read in chronological order (missing readings are not imputed); decreases prompt review, not an allegation of fraud. Limits: latest 100 visits, 2,000 entries and 100 repeating codes; truncation is disclosed. No automated service intervals, health score or diagnosis from incomplete data.
+
+The clinical readiness panel distinguishes a present VIN from verified identity, workshop participation from specific sharing authorization, and reviewed closed jobs from actual clinical projection. Missing/incomplete information is explicitly shown. It never claims identity, consent or a destination connection, nor enables transfer. Before the separate central release, the central owner must verify the vehicle and active ownership independently, accept a versioned and purpose-specific consent notice, authorize limited reviewed evidence, and be able to withdraw. The receiver must enforce scoped authentication, replay protection, provenance and withdrawal propagation; until that is validated, no real customer data is sent, no global clinical record is created and the existing synthetic clinical route remains locked.
+
+No new database or paid provider is needed for this local phase.

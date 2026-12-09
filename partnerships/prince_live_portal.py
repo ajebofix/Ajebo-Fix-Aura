@@ -86,7 +86,7 @@ def _authorized_staff():
 WORKSHOP_ENDPOINTS = frozenset({
     "prince_pilot.operator_workspace", "prince_pilot.principal_management",
     "prince_pilot.principal_customers", "prince_pilot.principal_edit_customer",
-    "prince_pilot.job_intelligence",
+    "prince_pilot.job_intelligence", "prince_pilot.vehicle_intelligence",
     "prince_pilot.principal_edit_vehicle", "prince_pilot.principal_edit_contacts",
     "prince_pilot.intake", "prince_pilot.assigned_jobs", "prince_pilot.job_detail",
     "prince_pilot.returning_vehicle_lookup", "prince_pilot.returning_vehicle_job",
@@ -121,7 +121,7 @@ FINANCE_ENDPOINTS = frozenset({
 WORKSHOP_BROWSER_ENDPOINTS = frozenset({
     "prince_pilot.operator_workspace", "prince_pilot.principal_management",
     "prince_pilot.principal_customers", "prince_pilot.principal_edit_customer",
-    "prince_pilot.estimate_workspace", "prince_pilot.job_intelligence",
+    "prince_pilot.estimate_workspace", "prince_pilot.job_intelligence", "prince_pilot.vehicle_intelligence",
 })
 FINANCE_BROWSER_ENDPOINTS = frozenset({
     "prince_pilot.print_estimate", "prince_pilot.customer_estimate_copy",

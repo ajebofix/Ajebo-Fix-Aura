@@ -695,7 +695,46 @@ def job_intelligence(slug, job_id):
         reported_concern=bool(job.reported_concern), limit_reached=len(records) > 200)
     return render_template("partnerships/prince_intelligence.html", slug=slug,
         workshop_name=tenant.display_name, job_id=job.id, brand=vehicle.brand,
-        model=vehicle.model, year=vehicle.year, result=result, principal=actor.role == PrinceRole.PRINCIPAL)
+        model=vehicle.model, year=vehicle.year, vehicle_id=vehicle.id, result=result, principal=actor.role == PrinceRole.PRINCIPAL)
+
+
+@prince_pilot_bp.get("/<slug>/vehicles/<int:vehicle_id>/intelligence")
+@limiter.limit("30 per minute; 300 per hour")
+def vehicle_intelligence(slug, vehicle_id):
+    """Principal-only longitudinal history; no cross-tenant or global Aura lookup."""
+    if not current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN", False):
+        abort(404)
+    tenant, actor = _scope(slug)
+    _allow(actor, tenant, PrinceAction.MANAGEMENT_VIEW)
+    record = (db.session.query(PrinceVehicle, PrinceCustomer)
+        .join(PrinceCustomer, (PrinceCustomer.id == PrinceVehicle.customer_id)
+              & (PrinceCustomer.tenant_id == PrinceVehicle.tenant_id))
+        .filter(PrinceVehicle.tenant_id == tenant.id, PrinceVehicle.id == vehicle_id)
+        .one_or_none())
+    if record is None:
+        abort(404)
+    vehicle, customer = record
+    jobs = (PrinceJob.query.filter_by(tenant_id=tenant.id, vehicle_id=vehicle.id, customer_id=customer.id)
+            .order_by(PrinceJob.created_at.desc(), PrinceJob.id.desc()).limit(101).all())
+    selected = list(reversed(jobs[:100]))
+    entries = []
+    if selected:
+        entries = (db.session.query(PrinceJobEntry, PrinceEntryReview)
+            .outerjoin(PrinceEntryReview, (PrinceEntryReview.entry_id == PrinceJobEntry.id)
+                       & (PrinceEntryReview.tenant_id == PrinceJobEntry.tenant_id)
+                       & (PrinceEntryReview.job_id == PrinceJobEntry.job_id))
+            .filter(PrinceJobEntry.tenant_id == tenant.id, PrinceJobEntry.job_id.in_([j.id for j in selected]))
+            .order_by(PrinceJobEntry.id.desc()).limit(2001).all())
+    from partnerships.prince_intelligence import summarize_vehicle_history, handoff_readiness
+    closure_by_job = dict(db.session.query(PrinceJobTransition.job_id, PrinceJobTransition.closure_disposition)
+        .filter(PrinceJobTransition.tenant_id == tenant.id,
+                PrinceJobTransition.job_id.in_([j.id for j in selected]),
+                PrinceJobTransition.new_status == "closed").all()) if selected else {}
+    history = summarize_vehicle_history(selected, entries[:2000], closure_by_job=closure_by_job,
+        mileage_allowed=_vehicle_details_ready(tenant), history_truncated=len(jobs) > 100, entries_truncated=len(entries) > 2000)
+    readiness = handoff_readiness(vehicle, customer, history, vehicle_details_allowed=_vehicle_details_ready(tenant))
+    return render_template("partnerships/prince_vehicle_intelligence.html", slug=slug,
+        workshop_name=tenant.display_name, vehicle=vehicle, history=history, readiness=readiness)
 
 
 @prince_pilot_bp.get("/<slug>/customers")

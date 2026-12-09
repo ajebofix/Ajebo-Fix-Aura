@@ -1025,3 +1025,61 @@ def test_live_job_intelligence_uses_review_evidence_and_verified_local_dtc(live,
     db.session.get(PrinceJob, job_id).assigned_user_id = other_user.id
     db.session.commit()
     assert client.get(path).status_code == 404
+
+
+def test_live_vehicle_history_scoped_and_evidence_bounded(live, app, client, monkeypatch):
+    from datetime import timedelta
+    from partnerships.prince_models import PrinceCustomer, PrinceVehicle, PrinceJob, PrinceJobEntry, PrinceEntryReview
+    from models import Car, VehicleEvent
+    app.config["PRINCE_LIVE_WORKSHOP_APPROVED"] = True
+    monkeypatch.setenv("PRINCE_LIVE_PRIVACY_NOTICE_VERSION", "prince-notice-v1")
+    tenant = PrinceTenant.query.filter_by(slug="prince").one()
+    tenant.approved_privacy_notice_version = "prince-notice-v1"
+    tenant.vehicle_details_notice_version = "prince-vehicle-details-v1"
+    tenant.intake_enabled = True
+    user_id = db.session.get(PrinceMembership, live).user_id
+    customer = PrinceCustomer(tenant_id=tenant.id, full_name="Private example name",
+        intake_by_user_id=user_id, privacy_notice_version="prince-notice-v1", participation_confirmed=True)
+    db.session.add(customer)
+    db.session.flush()
+    vehicle = PrinceVehicle(tenant_id=tenant.id, customer_id=customer.id, brand="Toyota", model="Camry",
+        vin="1HGCM82633A004352", details_notice_version="prince-vehicle-details-v1")
+    other = PrinceVehicle(tenant_id=tenant.id, customer_id=customer.id, brand="Toyota", model="Other")
+    db.session.add_all([vehicle, other])
+    db.session.flush()
+    now = datetime.utcnow()
+    jobs = [PrinceJob(tenant_id=tenant.id, customer_id=customer.id, vehicle_id=v.id,
+        assigned_user_id=user_id, created_at=now + timedelta(days=i), status="draft",
+        visit_odometer_km=km, visit_notice_version="prince-vehicle-details-v1")
+        for i, (v, km) in enumerate([(vehicle, 100000), (vehicle, 99000), (other, 200000)])]
+    db.session.add_all(jobs)
+    db.session.flush()
+    for j, body in [(jobs[0], "P0300 P0300 P0123"), (jobs[1], "P0300"), (jobs[2], "P0123 P0999")]:
+        db.session.add(PrinceJobEntry(tenant_id=tenant.id, job_id=j.id, category="diagnostic_finding",
+            body=body, recorded_by_user_id=user_id))
+    db.session.add(PrinceJobEntry(tenant_id=tenant.id, job_id=jobs[1].id, category="outstanding_concern",
+        body="Private free text", recorded_by_user_id=user_id))
+    db.session.commit()
+    path = f"/pilot/workshops/prince/vehicles/{vehicle.id}/intelligence"
+    assert client.get(path, headers={"Accept":"text/html"}).status_code == 303
+    assert _sign_in(client).status_code == 303
+    page = client.get(path)
+    assert page.status_code == 200
+    assert b"P0300" in page.data and b"P0123" not in page.data and b"P0999" not in page.data
+    assert b"100,000 km" in page.data and b"99,000 km" in page.data and b"200,000 km" not in page.data
+    assert b"later visit has a lower" in page.data
+    assert b"Transfer disabled" in page.data and b"Present" in page.data and b"not verified" in page.data
+    assert b"Private example name" not in page.data and b"Private free text" not in page.data
+    assert vehicle.vin.encode() not in page.data
+    assert "no-store" in page.headers["Cache-Control"]
+    assert Car.query.count() == VehicleEvent.query.count() == 0
+    assert client.get("/pilot/workshops/other/vehicles/%d/intelligence" % vehicle.id).status_code == 404
+    assert client.get("/pilot/workshops/prince/vehicles/999999/intelligence").status_code == 404
+    tenant.vehicle_details_notice_version = None
+    db.session.commit()
+    page = client.get(path)
+    assert b"100,000 km" not in page.data and b"Missing or incomplete" in page.data
+    member = db.session.get(PrinceMembership, live)
+    member.role = "operator"
+    db.session.commit()
+    assert client.get(path).status_code == 404

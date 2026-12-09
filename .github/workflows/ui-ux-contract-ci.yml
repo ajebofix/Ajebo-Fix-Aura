@@ -9,6 +9,7 @@ on:
       - "static/css/**"
       - "tests/test_ui_control_contracts.py"
       - "tests/test_signature_ui_contracts.py"
+      - "tests/test_aura_pulse_contract.py"
       - "tests/test_signature_ui_preservation.py"
       - "tests/test_signature_release_scope.py"
       - ".github/workflows/ui-ux-contract-ci.yml"
@@ -46,6 +47,7 @@ jobs:
           python -m compileall -q
           tests/test_ui_control_contracts.py
           tests/test_signature_ui_contracts.py
+          tests/test_aura_pulse_contract.py
           tests/test_signature_ui_preservation.py
           tests/test_signature_release_scope.py
       - name: Test all templates, routes and controls
@@ -53,6 +55,7 @@ jobs:
           pytest -q --tb=short
           tests/test_ui_control_contracts.py
           tests/test_signature_ui_contracts.py
+          tests/test_aura_pulse_contract.py
           tests/test_signature_ui_preservation.py
           tests/test_signature_release_scope.py
           tests/test_authority_product_surfaces.py
@@ -61,6 +64,7 @@ jobs:
           ruff check
           tests/test_ui_control_contracts.py
           tests/test_signature_ui_contracts.py
+          tests/test_aura_pulse_contract.py
           tests/test_signature_ui_preservation.py
           tests/test_signature_release_scope.py
           tests/test_authority_product_surfaces.py

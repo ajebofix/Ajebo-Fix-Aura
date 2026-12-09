@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111916">
+  <meta name="theme-color" content="#060B14">
   <meta name="description" content="Aura by Ajebo Fix brings vehicle records, health awareness, and advisor-guided care into one private automotive health management experience.">
   <meta name="robots" content="index, follow">
   <title>Aura by Ajebo Fix | Private Automotive Health Management</title>
@@ -11,6 +11,8 @@
   <link rel="icon" type="image/png" href="{{ url_for('static', filename='images/aura-icon-health.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/public-home.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/public-home-v11.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/aura-pulse.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/public-home-signature.css') }}">
   <script src="{{ url_for('static', filename='js/public-home-v11.js') }}" defer></script>
 </head>
 <body>
@@ -33,6 +35,8 @@
   <main id="main">
     <section class="hero wrap" aria-labelledby="hero-title">
       <div class="hero-copy">
+        {% from "components/aura_pulse.html" import aura_pulse with context %}
+        <div class="hero-pulse-mark" aria-hidden="true">{{ aura_pulse("once") }}</div>
         <p class="eyebrow"><span class="pin"></span> PRIVATE AUTOMOTIVE HEALTH MANAGEMENT</p>
         <h1 id="hero-title">Your vehicle has a history. <em>Its care should have continuity.</em></h1>
         <p class="hero-intro">Aura connects vehicle history, reported concerns, advisor-led care and A.J. Rina in one place—so every next decision begins with what is already known.</p>

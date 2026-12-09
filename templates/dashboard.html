@@ -28,21 +28,25 @@ Your vehicle is under professional care.
 {% endif %}
 
 {% if dashboard_mode == 'owner' %}
-<section class="aura-hero" aria-labelledby="aura-hero-title">
-    {% from "components/aura_pulse.html" import aura_pulse %}
-    <div class="aura-hero-identity">{{ aura_pulse("intro") }}</div>
-    <div class="aura-hero-copy">
-        <div class="aura-eyebrow">Aura · Private Automotive Health</div>
-        <h2 id="aura-hero-title">A clearer view of the road ahead.</h2>
-        <p>
-            Your vehicle history, concerns and professional care,
-            thoughtfully kept together in one private space.
-        </p>
-        <div class="aura-hero-actions">
-            <a class="btn btn-primary" href="{{ url_for('chat.rina_workspace') }}">Speak with A.J. Rina</a>
-            <a class="btn btn-ghost" href="{{ url_for('cars.my_vehicles') }}">My vehicle records</a>
+{% from "components/aura_pulse.html" import aura_pulse %}
+<section class="aura-command-header" aria-labelledby="aura-hero-title">
+    <div class="aura-command-copy">
+        <p class="aura-command-kicker">PRIVATE AUTOMOTIVE HEALTH / OWNER COCKPIT</p>
+        <h2 id="aura-hero-title">Welcome, {{ (current_user.name or 'Owner').split()[0] }}.</h2>
+        <p>Your vehicles. Their history. One clear next step.</p>
+        <div class="aura-command-summary">
+            <div><strong>{{ vehicles|length }}</strong><span>Connected vehicles</span></div>
+            <div><strong>{{ vehicles|selectattr('is_active')|list|length }}</strong><span>Active selection</span></div>
+            <div><strong>{{ vehicles|selectattr('health_status','equalto','attention')|list|length }}</strong><span>Under observation</span></div>
         </div>
     </div>
+    <div class="aura-command-pulse">{{ aura_pulse("intro") }}<span>AURA PULSE</span><small>Private care intelligence</small></div>
+</section>
+<section class="aura-command-actions" aria-label="Quick actions">
+    <a href="{{ url_for('cars.my_vehicles') }}"><span class="aura-action-glyph">▥</span><strong>My vehicle records</strong><small>Garage &amp; history</small></a>
+    <a href="{{ url_for('chat.rina_workspace') }}"><span class="aura-action-glyph">{{ aura_pulse("static") }}</span><strong>Speak with A.J. Rina</strong><small>Context-aware guidance</small></a>
+    <a href="{{ url_for('cars.owner_treatment_plans') }}"><span class="aura-action-glyph">＋</span><strong>Treatment plans</strong><small>Review your care</small></a>
+    {% if current_user.role == "user" and current_user.email_verified_at %}<a href="{{ url_for('client_billing.owner_financial_records_index') }}"><span class="aura-action-glyph">▤</span><strong>Financial records</strong><small>Billing &amp; accounts</small></a>{% endif %}
 </section>
 {% endif %}
 
@@ -70,13 +74,15 @@ Your vehicle is under professional care.
 
 {% if vehicles %}
 
-<div class="stats-grid aura-dashboard-grid" id="aura-vehicles">
+<div class="aura-section-title"><div><span class="aura-command-kicker">YOUR GARAGE</span><h2>Vehicle health cockpit</h2></div><span>{{ vehicles|length }} connected</span></div>
+<div class="stats-grid aura-dashboard-grid aura-vehicle-deck{% if dashboard_mode == 'owner' %} aura-owner-vehicle-deck{% endif %}" id="aura-vehicles">
 
     {% for v in vehicles %}
 
     <div class="card vehicle-card aura-vehicle-card {% if v.is_active %}active glow-blue{% endif %}">
 
         <div class="vehicle-header">
+            <div class="aura-vehicle-index" aria-hidden="true">{{ '%02d'|format(loop.index) }}</div>
 
             <div>
 
@@ -178,6 +184,7 @@ Your vehicle is under professional care.
 </div>
 
 
+<div class="aura-section-title"><div><span class="aura-command-kicker">CARE SERVICES</span><h2>Manage your experience</h2></div></div>
 <div class="quick-grid aura-quick-grid">
 
     <div class="card aura-action-card">

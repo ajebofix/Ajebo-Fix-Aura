@@ -12,7 +12,15 @@ Your vehicles, history and care — in one place.
 
 {% block content %}
 
-<div class="auth-wrap">
+<div class="auth-wrap aura-access-layout">
+    {% from "components/aura_pulse.html" import aura_pulse %}
+    <section class="aura-access-brand" aria-label="Aura private automotive health">
+        <div class="aura-access-pulse">{{ aura_pulse("intro") }}</div>
+        <p class="aura-command-kicker">AURA / PRIVATE ACCESS</p>
+        <h2>Your vehicle's story, kept together.</h2>
+        <p>Access your private vehicle records, care journey and A.J. Rina.</p>
+        <a href="{{ url_for('public_site.home') }}">Explore Aura</a>
+    </section>
 
     <div class="card auth-card aura-login-card">
 

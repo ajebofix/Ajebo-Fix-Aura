@@ -12,7 +12,8 @@ Operational command center for client vehicles, health intelligence, and advisor
 
 {% block content %}
 
-<section class="card">
+<section class="aura-professional-banner"><div><p class="aura-command-kicker">AJEBO FIX / PROFESSIONAL OPERATIONS</p><h2>Advisor command centre</h2><p>Prioritise client care and review evidence within your authorised scope.</p></div><a href="{{ url_for('chat.rina_workspace') }}" class="btn btn-primary">Open advisor workspace</a></section>
+<section class="card aura-advisor-search">
     <form method="GET" action="{{ url_for('admin.admin_global_search') }}">
         <label for="q">Search Vehicles, Clients, VIN, Plate, Phone</label>
         <div class="button-grid">
@@ -37,7 +38,7 @@ Operational command center for client vehicles, health intelligence, and advisor
 {% endwith %}
 
 {% if stats %}
-<section class="dashboard-grid">
+<section class="dashboard-grid aura-advisor-metrics">
     <div class="card stat-card">
         <div class="stat-label">Clients</div>
         <div class="stat-value">{{ stats.clients }}</div>

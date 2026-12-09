@@ -58,6 +58,8 @@ href="{{ url_for('static', filename='images/aura-icon-health.png')}}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/aura-pulse.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/aura-signature-cockpit.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/aura-cockpit-experience.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/aura-signature-v3.css') }}">
+<script defer src="{{ url_for('static', filename='js/aura-signature-v3.js') }}"></script>
 {% if alert_history_styles is defined and alert_history_styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/alert-history.css') }}">
 {% endif %}
@@ -76,7 +78,7 @@ rel="stylesheet">
 
 </head>
 {% set client_cockpit = current_user.is_authenticated and current_user.role in ['user', 'driver'] and request.endpoint != 'client_billing.owner_billing_document' %}
-<body class="aura-app-body{% if client_cockpit %} aura-client-cockpit{% elif not current_user.is_authenticated %} aura-auth-cockpit{% endif %}">
+<body class="aura-app-body{% if client_cockpit %} aura-client-cockpit{% elif not current_user.is_authenticated %} aura-auth-cockpit{% elif current_user.role in ['admin','advisor'] %} aura-professional-cockpit{% endif %}" data-screen="{{ request.endpoint or '' }}">
 <div class="aura-loading-screen" role="status" aria-live="polite" aria-label="Loading Aura">
   <div class="aura-loading-symbol">
     {% from "components/aura_pulse.html" import aura_pulse %}
@@ -313,6 +315,7 @@ rel="stylesheet">
     <main class="main-panel">
 
         <header class="topbar">
+            {% if client_cockpit %}<div class="aura-topbar-mark">{{ aura_pulse("static") }}</div>{% endif %}
 
             <div>
                 <h1 class="page-title">
@@ -327,6 +330,9 @@ rel="stylesheet">
             </div>
 
             <div class="topbar-right">
+                {% if current_user.is_authenticated %}
+                <a class="aura-topbar-profile" href="{{ url_for('profiles.profile') }}" aria-label="My Profile">{{ (current_user.name or 'A')[:1]|upper }}</a>
+                {% endif %}
                 {% if current_user.is_authenticated %}
                 <span class="pill">
                     {{ aura_role_label }}

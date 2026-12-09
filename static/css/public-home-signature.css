@@ -65,3 +65,23 @@ body{background:var(--dark);color:var(--ivory)}
 .journey li.aura-arrived::before{animation:aura-journey-reveal 950ms ease-out both}
 @keyframes aura-journey-reveal{to{transform:scaleX(1)}}
 @media(prefers-reduced-motion:reduce){.journey li::before{animation:none!important;transform:none}}
+/* V3 public identity: the same cockpit instruments and modern typography as signed-in Aura. */
+.hero{position:relative}
+.hero h1 em,.section h2 em{font:inherit;letter-spacing:inherit;color:#8ed7ff}
+.hero h1{font-size:clamp(38px,4.5vw,62px);line-height:1.06;font-weight:650}
+.hero-copy{position:relative}
+.hero-showcase.product-showcase{box-shadow:0 24px 80px #02070d8c,inset 0 1px 0 #6ca4ce33}
+.product-window .mini-mark{background:transparent;width:28px;height:28px}
+.product-window .mini-mark svg{width:27px}
+.demo-instrument{display:flex;align-items:center;gap:14px;padding:13px 10px;margin-top:15px;border:1px solid #41617b;background:radial-gradient(ellipse at 10% 30%,#233d55,#102033 75%);border-radius:10px}
+.demo-instrument svg{width:64px;height:64px;flex:none;fill:none;stroke:#f0ce85;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.demo-instrument svg circle{stroke-width:3;filter:drop-shadow(0 0 4px #f0ce8550)}
+.demo-instrument div{display:grid;gap:4px}
+.demo-instrument small{color:#c0d8ea;font-size:8px;letter-spacing:.12em}
+.demo-instrument strong{font-size:14px;color:#f0ce85;line-height:1.2}
+.demo-instrument span{font-size:10px;color:#a8bed0}
+.capability-grid article{border-radius:16px;border-top:1px solid #486782;min-height:250px}
+.scenario-grid article{border-radius:16px}
+.form-card input:not([type=checkbox]),.form-card select,.form-card textarea,.button{border-radius:10px}
+.rina-demo .rina-avatar .aura-pulse{width:30px}
+@media(max-width:660px){.hero{padding-top:32px;padding-bottom:48px}.hero-pulse-mark{width:105px;margin-bottom:8px}.hero h1{font-size:clamp(34px,9.7vw,48px)}.section{padding-top:54px;padding-bottom:54px}.hero-showcase{border-radius:16px}}

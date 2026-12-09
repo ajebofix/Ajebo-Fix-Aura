@@ -33,7 +33,7 @@ def test_signature_ui_keeps_status_and_accessibility_semantics():
 def test_owner_concierge_hero_is_role_scoped_and_real_links_only():
     dashboard = (TEMPLATES / "dashboard.html").read_text(encoding="utf-8")
     assert "{% if dashboard_mode == 'owner' %}" in dashboard
-    assert 'class="aura-hero"' in dashboard
+    assert 'class="aura-command-header"' in dashboard
     assert "url_for('chat.rina_workspace')" in dashboard
     assert "url_for('cars.my_vehicles')" in dashboard
     assert 'id="aura-vehicles"' in dashboard
@@ -88,7 +88,7 @@ def test_rina_signature_presence_respects_actual_activity_and_context():
     chat = (TEMPLATES / "components" / "rina_chat.html").read_text(encoding="utf-8")
     stylesheet = (CSS / "aura-rina-presence.css").read_text(encoding="utf-8")
 
-    assert 'class="rina-workspace-page"' in workspace
+    assert 'class="rina-workspace-page aura-rina-command"' in workspace
     assert 'include "components/rina_chat.html"' in workspace
     assert 'class="rina-presence"' in chat
     assert 'aria-hidden="true"' in chat

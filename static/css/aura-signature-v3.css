@@ -1,0 +1,156 @@
+/* Aura Signature V3: structural cockpit, not a recolour. Screen-only, no record mutation. */
+@media screen {
+.aura-app-body .aura-topbar-profile{display:grid;place-items:center;width:40px;height:40px;border:1px solid #456681;border-radius:50%;background:#1c354c;color:#e9f6ff;font-weight:700;text-decoration:none}
+.aura-app-body .topbar-right{display:flex;align-items:center;gap:12px}
+.aura-client-cockpit .topbar{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:12px}
+.aura-topbar-mark{width:46px;flex:none}
+.aura-client-cockpit .page-title{font-size:clamp(20px,2vw,28px);font-weight:650}
+.aura-client-cockpit .page-subtitle{font-size:12px}
+.aura-command-kicker{font-size:10px;font-weight:700;letter-spacing:.16em;color:#83c9f5;text-transform:uppercase}
+.aura-command-header{display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,31%);align-items:center;gap:24px;padding:clamp(22px,4vw,44px);border:1px solid #304d69;border-radius:24px;background:radial-gradient(ellipse at 86% 44%,#183751 0,transparent 55%),linear-gradient(145deg,#15263b,#091321 72%);position:relative;overflow:hidden;isolation:isolate}
+.aura-command-header::before{content:"";position:absolute;right:-5%;top:-70%;width:58%;aspect-ratio:1;border:1px solid #496b8940;border-radius:50%;box-shadow:0 0 0 30px #496b8913,0 0 0 60px #496b890b;z-index:-1}
+.aura-command-copy h2{font-size:clamp(28px,4.8vw,56px);letter-spacing:-.055em;margin:10px 0 8px;line-height:1.05}
+.aura-command-copy>p:not(.aura-command-kicker){color:#bacfe3;font-size:clamp(12px,1.7vw,16px)}
+.aura-command-summary{display:flex;gap:0;margin-top:28px}
+.aura-command-summary>div{flex:1;border-left:1px solid #36516b;padding:0 14px;display:grid;gap:2px;min-width:0}
+.aura-command-summary>div:first-child{padding-left:0;border:0}
+.aura-command-summary strong{font-size:clamp(26px,3.4vw,42px);font-weight:450;font-variant-numeric:tabular-nums;line-height:1.15;color:#eafbff}
+.aura-command-summary span{font-size:11px;color:#b5c8dc;line-height:1.4}
+.aura-command-pulse{display:grid;justify-items:center;text-align:center;gap:5px;color:#a8dcff;font-size:10px;letter-spacing:.18em}
+.aura-command-pulse .aura-pulse{width:clamp(115px,17vw,205px);filter:drop-shadow(0 0 24px #23baff48)}
+.aura-command-pulse small{font-size:10px;color:#a0b4c9;letter-spacing:0}
+.aura-command-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:15px 0 20px}
+.aura-command-actions>a{min-height:106px;display:grid;align-content:center;gap:6px;padding:15px;border-radius:14px;border:1px solid #344d67;background:#101f31;color:#edf6ff;text-decoration:none;transition:background .18s,border-color .18s}
+.aura-command-actions>a:hover,.aura-command-actions>a:focus-visible{background:#203b54;border-color:#70b9e8}
+.aura-command-actions strong{font-size:13px;line-height:1.25}
+.aura-command-actions small{font-size:11px;color:#aabed2}
+.aura-action-glyph{width:24px;height:25px;color:#9fdcff;font-size:22px;line-height:1}
+.aura-action-glyph .aura-pulse{width:26px}
+.aura-section-title{display:flex;align-items:end;justify-content:space-between;margin:30px 0 12px;gap:10px}
+.aura-section-title h2{margin-top:4px;font-size:clamp(20px,2.4vw,28px);letter-spacing:-.035em}
+.aura-section-title>span{color:var(--muted);font-size:12px}
+.aura-client-cockpit .aura-relationship-card{background:transparent;box-shadow:none;border:0;border-left:2px solid #416784;border-radius:0;padding:9px 14px!important}
+.aura-client-cockpit .aura-relationship-card .section-head{margin-bottom:4px}
+.aura-client-cockpit .aura-relationship-card .meta{font-size:10px;text-transform:uppercase;letter-spacing:.08em}
+.aura-client-cockpit .aura-relationship-card h3{font-size:14px}
+.aura-client-cockpit .aura-relationship-card .subtext{font-size:12px}
+.aura-client-cockpit .aura-vehicle-deck{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+.aura-client-cockpit .aura-owner-vehicle-deck .aura-vehicle-card.active{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);grid-template-rows:auto 1fr;gap:15px;padding:24px;background:radial-gradient(ellipse at 0% 0%,#203950,transparent 65%),#101e30}
+.aura-client-cockpit .aura-owner-vehicle-deck .active .vehicle-header{grid-column:1;grid-row:1;display:flex;align-items:flex-start;flex-wrap:wrap;gap:10px}
+.aura-client-cockpit .aura-owner-vehicle-deck .active .aura-evidence-health{grid-column:2;grid-row:1/3;margin:0}
+.aura-client-cockpit .aura-owner-vehicle-deck .active .vehicle-actions{grid-column:1;grid-row:2;display:grid;align-content:start;gap:8px}
+.aura-vehicle-index{font-size:12px;color:#8fc8ea;letter-spacing:.09em;font-variant-numeric:tabular-nums;border:1px solid #45637d;border-radius:8px;padding:5px 8px}
+.aura-client-cockpit .aura-vehicle-card .vehicle-name{font-size:clamp(18px,2.4vw,26px);letter-spacing:-.035em;color:#e9f5ff}
+.aura-client-cockpit .aura-health-instrument{align-items:center;gap:16px}
+.aura-client-cockpit .aura-health-dial{width:76px;height:76px}
+.aura-client-cockpit .aura-health-dial svg{background:radial-gradient(circle,#163449 0,#0b1523 68%);border-radius:50%}
+.aura-client-cockpit .aura-health-instrument .aura-evidence-health-status{font-size:clamp(18px,2vw,26px)}
+.aura-garage-intro{padding:24px;border-bottom:1px solid #304c66;background:linear-gradient(110deg,#1b334b,#0e1d2c);border-radius:18px;margin-bottom:20px;color:#edf4fb}
+.aura-garage-intro h2{font-size:clamp(24px,4vw,38px);margin:7px 0 10px;letter-spacing:-.04em}
+.aura-garage-intro .muted{color:#b7cce0}
+.aura-garage-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.aura-garage-tile{display:flex;flex-direction:column;gap:12px;min-width:0}
+.aura-garage-id{display:flex;justify-content:space-between;gap:5px;font-size:10px;letter-spacing:.08em;color:#91c9ee;border-bottom:1px solid var(--border);padding-bottom:10px}
+.aura-garage-tile h3{font-size:clamp(20px,2.4vw,27px);letter-spacing:-.04em}
+.aura-garage-tile .muted{overflow-wrap:anywhere}
+.aura-garage-tile>.info-list{display:grid;gap:4px}
+.aura-client-cockpit .aura-record-hero{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:center;border-radius:24px}
+.aura-record-instruments{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:18px 0}
+.aura-record-instruments>div{display:grid;gap:7px;border-left:1px solid #52718a;padding:4px 12px}
+.aura-record-instruments span{font-size:9px;letter-spacing:.12em;color:#a6c9de}
+.aura-record-instruments strong{font-size:clamp(20px,3vw,32px);font-weight:500;font-variant-numeric:tabular-nums;color:#f1f8ff;line-height:1.2}
+.aura-record-instruments small{font-size:12px;color:#b7cce0}
+.aura-client-cockpit .aura-record-dock{position:sticky;top:0;z-index:15;display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;gap:6px;background:#0d1928f5;backdrop-filter:blur(12px);padding:8px;border:1px solid #354c63;border-radius:12px;margin:16px 0}
+.aura-client-cockpit .aura-record-dock>a{flex:none;min-height:44px;display:grid;place-items:center;padding:8px 16px;border-radius:8px}
+.aura-client-cockpit .aura-record-dock>a[aria-current=location]{background:#254561;color:#e7f6ff;border-color:#456d8a}
+.aura-client-cockpit .aura-record-page [id^=record-],.aura-client-cockpit #rina-chat-shell{scroll-margin-top:72px}
+.aura-rina-command{max-width:1400px}
+.aura-rina-workspace-grid{display:grid;grid-template-columns:minmax(190px,260px) minmax(0,1fr);gap:18px;align-items:start}
+.aura-rina-context-panel{border:1px solid #38536d;border-radius:18px;background:radial-gradient(ellipse at 50% 0%,#1b3c59,#101d2e 65%);color:#ebf4ff;padding:22px;display:grid;gap:10px}
+.aura-rina-context-panel p{color:#b8cde0;font-size:13px}
+.aura-rina-context-panel .aura-command-kicker{color:#8bcfff;font-size:10px}
+.aura-rina-context-panel h3{font-size:28px;letter-spacing:-.045em}
+.aura-rina-emblem{width:122px;margin:auto auto 10px;filter:drop-shadow(0 0 17px #21aaff44)}
+.aura-rina-context-rule{height:1px;background:#395673;margin:5px 0}
+.aura-rina-context-panel strong{font-size:13px}
+.aura-rina-command .rina-shell .rina-messages{height:clamp(330px,48vh,560px)}
+.aura-profile-command .profile-hero{background:radial-gradient(ellipse at 0% 0%,#254660,transparent 65%),#142337;border-radius:22px}
+.aura-profile-command .profile-completeness-card{background:#102034}
+.aura-professional-cockpit{--blue:#155b92;--bg1:#e8eef5;--bg2:#dce5ee;--border:#c8d4e1;--text:#162b40;--muted:#4f647a;background:#e8eef5}
+.aura-professional-cockpit .main-panel{background:#e8eef5}
+.aura-professional-cockpit .card{border-color:#c9d7e5;border-radius:14px}
+.aura-professional-cockpit .aura-section-title .aura-command-kicker{color:#235d85}
+.aura-professional-banner{display:flex;align-items:center;justify-content:space-between;gap:18px;background:radial-gradient(ellipse at 90% 0%,#254763,transparent 65%),#101e30;color:#f0f7ff;border-radius:18px;padding:26px;margin-bottom:14px}
+.aura-professional-banner h2{font-size:clamp(25px,3vw,35px);letter-spacing:-.04em;margin:8px 0}
+.aura-professional-banner p:not(.aura-command-kicker){color:#afc7dc}
+.aura-professional-cockpit .aura-advisor-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.aura-professional-cockpit .aura-advisor-metrics .stat-card{border-top:3px solid #2b759f;background:#fbfdff}
+.aura-professional-cockpit .aura-advisor-metrics .stat-value{font-size:38px;letter-spacing:-.05em;color:#17496a;font-variant-numeric:tabular-nums}
+}
+@media screen and (max-width:900px){
+.aura-client-cockpit .topbar{grid-template-columns:38px minmax(0,1fr) auto}
+.aura-topbar-mark{width:38px}
+.aura-client-cockpit .topbar .pill{display:none}
+.aura-client-cockpit .topbar .page-title{font-size:20px!important}
+.aura-client-cockpit .topbar .page-subtitle{font-size:11px;line-height:1.4}
+.aura-command-header{grid-template-columns:minmax(0,1fr) 96px;gap:10px;padding:20px 15px}
+.aura-command-pulse .aura-pulse{width:88px}
+.aura-command-pulse span,.aura-command-pulse small{font-size:8px}
+.aura-command-summary{margin-top:20px;gap:5px}
+.aura-command-summary>div{padding:0 7px}
+.aura-command-summary span{font-size:9px}
+.aura-command-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+.aura-command-actions>a{min-height:88px;padding:12px;gap:4px}
+.aura-client-cockpit .aura-vehicle-deck,.aura-garage-grid{grid-template-columns:1fr}
+.aura-client-cockpit .aura-owner-vehicle-deck .aura-vehicle-card.active{display:flex;flex-direction:column;padding:18px}
+.aura-client-cockpit .aura-owner-vehicle-deck .active .vehicle-actions{width:100%}
+.aura-client-cockpit .aura-record-hero{grid-template-columns:1fr;gap:14px}
+.aura-rina-workspace-grid{grid-template-columns:1fr}
+.aura-rina-context-panel{display:grid;grid-template-columns:62px 1fr;gap:4px 12px;padding:14px}
+.aura-rina-emblem{grid-row:1/4;width:55px;margin:auto}
+.aura-rina-context-panel h3{font-size:22px}
+.aura-rina-context-panel>p:not(.aura-command-kicker),.aura-rina-context-panel>strong,.aura-rina-context-rule{grid-column:2}
+.aura-rina-context-panel>strong{margin-top:6px}
+.aura-professional-banner{flex-direction:column;align-items:stretch}
+.aura-professional-cockpit .aura-advisor-metrics{grid-template-columns:1fr}
+}
+@media screen and (max-width:380px){
+.aura-command-header{grid-template-columns:1fr}
+.aura-command-pulse{display:none}
+.aura-client-cockpit .aura-health-dial{width:58px;height:58px}
+}
+@media(prefers-reduced-motion:reduce){.aura-command-actions>a{transition:none}}
+@media screen {
+.aura-auth-cockpit .aura-access-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,440px);gap:32px;align-items:center;max-width:1040px}
+.aura-access-brand{display:grid;justify-items:start;gap:14px;}
+.aura-access-brand h2{color:#edf6ff;font-size:clamp(29px,4.5vw,56px);letter-spacing:-.052em;line-height:1.05}
+.aura-access-brand p:not(.aura-command-kicker){color:#b7cce0;max-width:340px}
+.aura-access-brand a{color:#acdfff;min-height:44px;display:flex;align-items:center}
+.aura-access-pulse{width:clamp(110px,17vw,200px);filter:drop-shadow(0 0 25px #219fff44)}
+}
+@media screen and (max-width:900px){
+.aura-auth-cockpit .aura-access-layout{grid-template-columns:1fr;gap:14px;max-width:470px}
+.aura-access-brand{grid-template-columns:80px 1fr;gap:5px 12px;align-items:center}
+.aura-access-pulse{width:80px;grid-row:1/5}
+.aura-access-brand h2{font-size:23px}
+.aura-access-brand p:not(.aura-command-kicker),.aura-access-brand a{grid-column:2;font-size:12px}
+.aura-auth-cockpit .aura-login-card .login-logo-wrap{width:134px;height:146px}
+.aura-auth-cockpit .aura-login-card .login-mini-logo{width:190px}
+}
+@media screen and (max-width:380px){
+.aura-command-header{grid-template-columns:minmax(0,1fr) 72px}
+.aura-command-pulse{display:grid}
+.aura-command-pulse .aura-pulse{width:68px}
+.aura-command-summary{grid-column:1/-1}
+.aura-command-summary span{font-size:8px}
+}
+
+@media screen {
+.aura-client-cockpit .app-shell{overflow:visible}
+.aura-record-group[hidden]{display:none!important}
+.aura-record-show-all{flex:none;min-height:44px;background:#1a3147;color:#d7edff;border:1px solid #486781;border-radius:8px;padding:8px 12px;font-size:12px;cursor:pointer}
+.aura-record-show-all[hidden]{display:none!important}
+.aura-record-show-all[aria-pressed=true]{background:#254561;border-color:#75bce8}
+.aura-client-cockpit .aura-health-instrument .aura-evidence-health-status{margin:0}
+.aura-client-cockpit .aura-health-source{margin-top:6px}
+}

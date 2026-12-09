@@ -44,3 +44,26 @@ def test_cockpit_remains_visual_only():
     assert ".health-red" not in cockpit
     assert "aura-signature-cockpit.css" in read("templates/base.html")
     assert "public-home-signature.css" in read("templates/public/home.html")
+
+
+def test_signature_v3_is_structural_and_preserves_record_navigation():
+    base = read("templates/base.html")
+    assert "aura-signature-v3.css" in base
+    assert "aura-signature-v3.js" in base
+    dashboard = read("templates/dashboard.html")
+    for marker in ("aura-command-summary", "aura-command-actions", "aura-owner-vehicle-deck"):
+        assert marker in dashboard
+    record = read("templates/car_detail.html")
+    for group in ("identity", "health", "care", "history", "rina"):
+        assert f'data-record-group="{group}"' in record
+    assert "aura-record-show-all" in record
+    assert "record-supporting-evidence" in record
+    assert "aura-rina-workspace-grid" in read("templates/chat/workspace.html")
+    assert "aura-garage-tile" in read("templates/cars/index.html")
+    assert "aura-professional-banner" in read("templates/admin/dashboard.html")
+    assert "aura-access-layout" in read("templates/login.html")
+    assert "demo-instrument" in read("templates/public/home.html")
+    script = read("static/js/aura-signature-v3.js")
+    assert "hashchange" in script
+    assert "groupFor(location.hash)" in script
+    assert "fetch(" not in script

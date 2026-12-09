@@ -53,7 +53,7 @@
         <div class="showcase-top"><span>INSIDE AURA</span><span>PRIVATE CARE WORKSPACE</span></div>
         <div class="product-window">
           <div class="product-chrome">
-            <span class="mini-identity"><span class="mini-mark">A</span> AURA <small>VEHICLE WORKSPACE</small></span>
+            <span class="mini-identity"><span class="mini-mark">{{ aura_pulse("static") }}</span> AURA <small>VEHICLE WORKSPACE</small></span>
             <span class="pill">ILLUSTRATION</span>
           </div>
           <div class="product-tabs" role="tablist" aria-label="Explore example Aura workspace views">
@@ -64,6 +64,7 @@
           <div class="product-panels">
             <section class="product-panel" id="view-panel-overview" role="tabpanel" aria-labelledby="view-tab-overview">
               <div class="demo-heading"><div><small>EXAMPLE VEHICLE PROFILE</small><h2>Mercedes-Benz GLE</h2><p>One vehicle. Connected care context.</p></div><span class="demo-mark">01</span></div>
+              <div class="demo-instrument"><svg viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="30"/><path d="M14 37h13l5-11 8 19 7-12 4 4h7"/></svg><div><small>EXAMPLE RECORDED STATUS</small><strong>Awaiting professional review</strong><span>Illustrative · not live telemetry</span></div></div>
               <div class="demo-metrics">
                 <div><span class="metric-icon">◷</span><small>Last recorded mileage</small><strong>Recorded, not live</strong></div>
                 <div><span class="metric-icon">▤</span><small>Service history</small><strong>Records on file</strong></div>
@@ -150,7 +151,7 @@
         <p class="rina-caveat">Rina is decision support, not an autonomous mechanic. Her explanations do not replace physical inspection or advisor-verified findings.</p>
       </div>
       <div class="rina-demo" aria-label="Illustrative fictional chat showing how Rina explains vehicle context">
-        <div class="rina-demo-top"><div class="rina-identity"><span class="rina-avatar">R</span><div><strong>A.J. Rina</strong><small>Vehicle context assistant</small></div></div><span class="pill">EXAMPLE</span></div>
+        <div class="rina-demo-top"><div class="rina-identity"><span class="rina-avatar">{{ aura_pulse("static") }}</span><div><strong>A.J. Rina</strong><small>Vehicle context assistant</small></div></div><span class="pill">EXAMPLE</span></div>
         <div class="chat-divider">ILLUSTRATIVE CONVERSATION · NOT A LIVE CHAT</div>
         <div class="chat-bubble chat-owner"><small>VEHICLE OWNER</small><p>My steering concern is back. Didn't we already work on this?</p></div>
         <div class="chat-bubble chat-rina"><small>A.J. RINA</small><p>The example record contains a previous service entry and a later steering concern, but it doesn't confirm that the concern was resolved.</p><p>Before assuming the cause, I can help organise the sequence and questions for your Ajebo Fix advisor.</p></div>

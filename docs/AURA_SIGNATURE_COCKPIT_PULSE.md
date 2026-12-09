@@ -31,3 +31,12 @@ section. Vehicle detail retains the full record. No synthetic percentage or tele
 is shown. The repair journey connects actual reviewed milestones, and the public enquiry
 form and journey use the same dark palette. All animation is decorative and respects
 reduced motion. No data, account, or backend policy changes.
+
+V3 structural implementation: vehicle-first owner command header with recorded
+vehicle counts, real quick destinations, featured selected vehicle, dedicated
+garage grid; model year and recorded mileage instruments, progressive record
+section navigation (all sections available without JS or via Show all), Rina
+workspace with separate context panel, private access split layout, profile
+identity, and professional command centre. Public demo now mirrors the instrument
+layout with explicitly fictional care data. No manufactured vehicle art or scores.
+Mobile nav, existing links, forms, role gates, evidence and print documents remain.

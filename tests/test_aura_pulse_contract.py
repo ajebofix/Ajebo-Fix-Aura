@@ -31,7 +31,9 @@ def test_motion_is_bounded_and_busy_state_is_real():
     base = read("templates/base.html")
     assert 'aura_pulse("once")' in base
     assert "setTimeout(clearLoading, 6500)" in base
-    assert 'aura_pulse("once")' in read("templates/public/home.html")
+    assert 'aura_pulse("intro")' in read("templates/public/home.html")
+    assert 'aura_pulse("intro")' in read("templates/dashboard.html")
+    assert "4s ease-in-out 3 both" in css
 
 
 def test_cockpit_remains_visual_only():

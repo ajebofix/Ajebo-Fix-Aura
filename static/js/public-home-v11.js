@@ -87,3 +87,17 @@
     }
   }
 })();
+
+// Decorative, non-blocking journey animation; all text remains visible without JS.
+(() => {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('aura-arrived');
+        observer.unobserve(entry.target);
+      }
+    });
+  }, {threshold: 0.25});
+  document.querySelectorAll('.journey li').forEach(item => observer.observe(item));
+})();

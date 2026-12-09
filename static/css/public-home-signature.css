@@ -44,3 +44,24 @@ body{background:var(--dark);color:var(--ivory)}
 .hero-pulse-mark{width:clamp(86px,11vw,126px);margin:0 0 20px}
 .hero-pulse-mark .aura-pulse{filter:drop-shadow(0 0 12px #008ef033)}
 :focus-visible{outline:2px solid #38c8ff;outline-offset:3px}
+
+/* The public journey and private access form share the same material palette. */
+.hero-pulse-mark{width:clamp(114px,14vw,166px);margin-bottom:16px}
+.hero-pulse-mark .aura-pulse{filter:drop-shadow(0 0 20px #008ef050)}
+.form-card{background:linear-gradient(145deg,#16283e,#0e1929);color:#edf4fb;border:1px solid #395673;box-shadow:none;color-scheme:dark}
+.form-card label,.form-card .fine-print{color:#c5d9ec!important}
+.form-card input:not([type=checkbox]),.form-card select,.form-card textarea{background:#0a1421;border-color:#496681;color:#edf4fb}
+.form-card :is(input,textarea)::placeholder{color:#9fb4ca}
+.form-card .consent a{color:#a3dcff}
+.form-intent-banner{background:#1b3450;border-color:#416888;border-left-color:#38c8ff;color:#e1effb}
+.form-intent-eyebrow,.form-intent-banner #request-intent-description,.form-card .selection-help{color:#bfd9ef!important}
+.rina-demo{background:#111e30;color:#e3edf8;border-color:#395673}
+.rina-demo .pill,.rina-identity small,.chat-divider,.chat-owner small,.rina-sources,.rina-demo-foot a{color:#b8d3ea}
+.rina-demo .chat-owner{background:#213d58;border-color:#416888}
+.rina-demo .chat-owner p{color:#e9f5ff!important}
+.rina-sources{background:#142b41;border-color:#395673}
+.journey li{position:relative}
+.journey li::before{content:"";position:absolute;left:0;top:-1px;height:1px;width:100%;background:linear-gradient(90deg,#38c8ff,transparent);transform:scaleX(0);transform-origin:left}
+.journey li.aura-arrived::before{animation:aura-journey-reveal 950ms ease-out both}
+@keyframes aura-journey-reveal{to{transform:scaleX(1)}}
+@media(prefers-reduced-motion:reduce){.journey li::before{animation:none!important;transform:none}}

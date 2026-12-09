@@ -1,6 +1,8 @@
 <!-- templates/driver/checkin.html -->
 
 {% extends "base.html" %}
+{% block aura_area %}Driver workspace{% endblock %}
+{% block aura_layout %}form{% endblock %}
 
 {% block title %}Daily Vehicle Check-In{% endblock %}
 
@@ -18,7 +20,7 @@ Operational readiness review for assigned vehicle.
 <!-- VEHICLE -->
 <!-- ======================= -->
 
-<section class="card">
+<section class="card" data-aura-panel="lead">
 
 <h2>Assigned Vehicle</h2>
 

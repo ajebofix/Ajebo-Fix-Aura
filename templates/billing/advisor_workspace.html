@@ -1,9 +1,11 @@
 {% extends "base.html" %}
+{% block aura_area %}Financial records{% endblock %}
+{% block aura_layout %}finance{% endblock %}
 {% block title %}Vehicle Billing Workspace | Aura{% endblock %}
 {% block page_title %}Vehicle Billing Workspace{% endblock %}
 {% block page_subtitle %}Advisor only · Authoritative Billing documents{% endblock %}
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
   <div class="section-head">
     <div>
       <h2>{{ car.rina_display_name }}</h2>

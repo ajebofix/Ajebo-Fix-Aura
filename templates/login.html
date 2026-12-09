@@ -1,6 +1,8 @@
 <!-- templates/login.html -->
 
 {% extends "base.html" %}
+{% block aura_area %}Private access{% endblock %}
+{% block aura_layout %}form{% endblock %}
 
 {% block title %}Aura | Sign In{% endblock %}
 
@@ -22,7 +24,7 @@ Your vehicles, history and care — in one place.
         <a href="{{ url_for('public_site.home') }}">Explore Aura</a>
     </section>
 
-    <div class="card auth-card aura-login-card">
+    <div class="card auth-card aura-login-card" data-aura-panel="lead">
 
         <!-- HEADER -->
         <div class="login-head">

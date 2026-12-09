@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% block aura_area %}Treatment plans{% endblock %}
+{% block aura_layout %}directory{% endblock %}
 
 {% block title %}Treatment Plans · Aura{% endblock %}
 
@@ -9,7 +11,7 @@ Professional care pathways awaiting or following your authorization.
 {% endblock %}
 
 {% block content %}
-<section class="card fade-up">
+<section class="card fade-up" data-aura-panel="lead">
     <h2>Your Treatment Plans</h2>
     <p class="muted">
         A proposed plan is a professional recommendation. Treatment does not

@@ -1,9 +1,11 @@
 {% extends "base.html" %}
+{% block aura_area %}Access management{% endblock %}
+{% block aura_layout %}directory{% endblock %}
 {% block title %}Aura | Private Access Requests{% endblock %}
 {% block page_title %}Private access requests{% endblock %}
 {% block page_subtitle %}Advisor-only enquiries. Do not treat a request as an approved account.{% endblock %}
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
   <p><a href="{{ url_for('public_site.access_requests', status='pending') }}">Pending</a> ·
      <a href="{{ url_for('public_site.access_requests', status='contacted') }}">Contacted</a> ·
      <a href="{{ url_for('public_site.access_requests', status='closed') }}">Closed</a> ·

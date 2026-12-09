@@ -1,11 +1,13 @@
 {% extends "base.html" %}
+{% block aura_area %}Maintenance care{% endblock %}
+{% block aura_layout %}detail{% endblock %}
 
 {% block title %}Review Historical Service Evidence{% endblock %}
 {% block page_title %}Review Historical Service Evidence{% endblock %}
 {% block page_subtitle %}Verify provenance on existing historical service records without duplicating vehicle history.{% endblock %}
 
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
     <div class="section-head">
         <div>
             <h2>{{ car.brand }} {{ car.model }} {{ car.year }}</h2>

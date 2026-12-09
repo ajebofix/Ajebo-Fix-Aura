@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% block aura_area %}Advisor operations{% endblock %}
+{% block aura_layout %}directory{% endblock %}
 
 {% block title %}Assessment Addenda{% endblock %}
 {% block page_title %}Assessment Corrections & Addenda{% endblock %}
@@ -7,7 +9,7 @@ Append-only professional corrections for finalized Vehicle Assessment #{{ assess
 {% endblock %}
 
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
     <h2>Finalized Assessment</h2>
     <p>
         <strong>{{ assessment.car.display_name }}</strong><br>

@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% block aura_area %}Historical records{% endblock %}
+{% block aura_layout %}detail{% endblock %}
 {% block title %}Historical Service Episode{% endblock %}
 {% block page_title %}Historical Service Episode{% endblock %}
 {% block page_subtitle %}
@@ -6,7 +8,7 @@
 {% endblock %}
 
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
     <div class="section-head">
         <div>
             <h2>{{ episode.title }}</h2>

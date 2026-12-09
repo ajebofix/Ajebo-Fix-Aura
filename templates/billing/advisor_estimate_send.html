@@ -1,9 +1,11 @@
 {% extends "base.html" %}
+{% block aura_area %}Financial records{% endblock %}
+{% block aura_layout %}form{% endblock %}
 {% block title %}Review Estimate Delivery | Ajebo Fix{% endblock %}
 {% block page_title %}Ajebo Fix Accounts{% endblock %}
 {% block page_subtitle %}Advisor approval · Native Billing document · Resend{% endblock %}
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
   <h2>Review before sending</h2>
   <p>This action sends a professional Resend email containing an authenticated Aura viewing link.
   It never manufactures a Billing PDF or marks a payment received.</p>

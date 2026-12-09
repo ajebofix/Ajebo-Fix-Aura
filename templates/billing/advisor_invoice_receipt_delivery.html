@@ -1,9 +1,11 @@
 {% extends "base.html" %}
+{% block aura_area %}Financial records{% endblock %}
+{% block aura_layout %}form{% endblock %}
 {% block title %}Review {{ document.kind|title }} Delivery | Ajebo Fix{% endblock %}
 {% block page_title %}Ajebo Fix Accounts{% endblock %}
 {% block page_subtitle %}Advisor approval · Native Billing document · Client delivery{% endblock %}
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
   <h2>Review {{ document.kind|title }} before {% if published %}sending{% else %}publication{% endif %}</h2>
   <p>This page uses the original Ajebo Fix Billing record. Publication makes an
   authorised document visible to the verified Aura owner; it does not send an email.

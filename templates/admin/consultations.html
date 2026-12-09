@@ -1,6 +1,8 @@
 <!-- templates/admin/consultations.html -->
 
 {% extends "base.html" %}
+{% block aura_area %}Advisor operations{% endblock %}
+{% block aura_layout %}directory{% endblock %}
 
 {% block title %}Aura | Consultation Queue{% endblock %}
 
@@ -30,7 +32,7 @@ Review incoming requests, manage confirmed sessions, and follow active consultat
 <!-- REQUESTED -->
 <!-- ======================== -->
 
-<section class="card">
+<section class="card" data-aura-panel="lead">
 
 <div class="section-head">
     <h2>Requested</h2>

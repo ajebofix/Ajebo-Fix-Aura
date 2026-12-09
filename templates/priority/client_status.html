@@ -1,11 +1,13 @@
 {% extends "base.html" %}
+{% block aura_area %}Priority care{% endblock %}
+{% block aura_layout %}detail{% endblock %}
 
 {% block title %}Priority Access | Aura{% endblock %}
 {% block page_title %}Priority Access{% endblock %}
 {% block page_subtitle %}Advisor-governed priority coordination for this vehicle.{% endblock %}
 
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
     <h2>{{ car.display_name }}</h2>
     <p class="muted">
         A priority request records your request for faster professional review or coordination. It does not itself confirm an appointment, diagnosis, or repair decision.

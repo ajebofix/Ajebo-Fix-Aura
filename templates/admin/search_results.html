@@ -1,6 +1,8 @@
 <!-- templates/admin/search_results.html -->
 
 {% extends "base.html" %}
+{% block aura_area %}Advisor operations{% endblock %}
+{% block aura_layout %}directory{% endblock %}
 
 {% block title %}Advisor Search{% endblock %}
 
@@ -14,7 +16,7 @@ Operational lookup across vehicles, owners, and care records.
 
 {% block content %}
 
-<section class="card">
+<section class="card" data-aura-panel="lead">
 
     <form
         method="GET"

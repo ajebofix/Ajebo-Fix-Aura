@@ -1,11 +1,13 @@
 {% extends "base.html" %}
+{% block aura_area %}Treatment progress{% endblock %}
+{% block aura_layout %}detail{% endblock %}
 
 {% block title %}Treatment Record · Aura{% endblock %}
 {% block page_title %}Treatment Record{% endblock %}
 {% block page_subtitle %}Advisor-governed intervention and outcome history.{% endblock %}
 
 {% block content %}
-<section class="card fade-up">
+<section class="card fade-up" data-aura-panel="lead">
     <div class="button-grid" style="margin-bottom:14px;">
         <a class="btn btn-primary" href="{{ url_for('admin.repair_progress_console', car_id=plan.car_id) }}">
             Live Repair Progress

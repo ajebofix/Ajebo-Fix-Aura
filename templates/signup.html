@@ -1,6 +1,8 @@
 <!-- templates/signup.html -->
 
 {% extends "base.html" %}
+{% block aura_area %}Private access{% endblock %}
+{% block aura_layout %}form{% endblock %}
 
 {% block title %}Aura | Create Account{% endblock %}
 
@@ -14,7 +16,7 @@ Invited drivers can register with an active invitation code. New owners can requ
 
 <div class="auth-wrap">
 
-    <div class="card auth-card aura-signup-card">
+    <div class="card auth-card aura-signup-card" data-aura-panel="lead">
 
         <!-- HEADER -->
         <div class="signup-head">

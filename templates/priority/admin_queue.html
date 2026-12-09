@@ -1,11 +1,13 @@
 {% extends "base.html" %}
+{% block aura_area %}Priority care{% endblock %}
+{% block aura_layout %}directory{% endblock %}
 
 {% block title %}Priority Requests | Aura{% endblock %}
 {% block page_title %}Priority Requests{% endblock %}
 {% block page_subtitle %}Advisor queue for durable priority and emergency-review requests.{% endblock %}
 
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
     <h2>Active Queue</h2>
     <p class="muted">
         These are durable operational requests. Derived priority scores, Rina guidance, and Alert Center projections do not create or accept a request by themselves.

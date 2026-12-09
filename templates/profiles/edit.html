@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% block aura_area %}Private account{% endblock %}
+{% block aura_layout %}form{% endblock %}
 
 {% block title %}Aura | Edit Profile{% endblock %}
 {% block page_title %}Edit Profile{% endblock %}
@@ -7,7 +9,7 @@
 {% block content %}
 <div class="profile-page profile-edit-page">
 
-    <section class="card profile-edit-intro">
+    <section class="card profile-edit-intro" data-aura-panel="lead">
         <div class="profile-avatar small" aria-label="Profile initials">
             {{ initials }}
         </div>

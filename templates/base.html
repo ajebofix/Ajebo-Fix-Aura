@@ -70,6 +70,8 @@ href="{{ url_for('static', filename='images/aura-icon-health.png')}}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/evidence-interaction.css') }}">
 {% endif %}
 
+<link rel="stylesheet" href="{{ url_for('static', filename='css/aura-signature-platform.css') }}">
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
@@ -315,9 +317,10 @@ rel="stylesheet">
     <main class="main-panel">
 
         <header class="topbar">
-            {% if client_cockpit %}<div class="aura-topbar-mark">{{ aura_pulse("static") }}</div>{% endif %}
+            <div class="aura-topbar-mark aura-platform-mark">{{ aura_pulse("static") }}</div>
 
             <div>
+                <p class="aura-workspace-kicker">{% block aura_area %}Private care{% endblock %}</p>
                 <h1 class="page-title">
                     {% block page_title %}Aura{% endblock %}
                 </h1>
@@ -352,7 +355,7 @@ rel="stylesheet">
         {% endif %}
         {% endwith %}
 
-        <section class="content-area">
+        <section class="content-area aura-workflow" data-aura-layout="{% block aura_layout %}detail{% endblock %}">
             {% block content %}{% endblock %}
             {% if evidence_record_surface is defined and evidence_record_surface %}
                 <div id="reviewed-evidence-record">

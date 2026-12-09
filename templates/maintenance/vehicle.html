@@ -1,11 +1,13 @@
 {% extends "base.html" %}
+{% block aura_area %}Maintenance care{% endblock %}
+{% block aura_layout %}detail{% endblock %}
 
 {% block title %}Maintenance Intelligence{% endblock %}
 {% block page_title %}Maintenance Intelligence{% endblock %}
 {% block page_subtitle %}Verified maintenance timing and evidence-backed monitoring.{% endblock %}
 
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
     <div class="section-head">
         <div>
             <h2>{{ car.brand }} {{ car.model }} {{ car.year }}</h2>

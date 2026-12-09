@@ -67,3 +67,29 @@ def test_signature_v3_is_structural_and_preserves_record_navigation():
     assert "hashchange" in script
     assert "groupFor(location.hash)" in script
     assert "fetch(" not in script
+
+
+def test_platform_design_covers_every_base_screen():
+    import re
+    from jinja2 import Environment
+    layouts = {"cockpit", "form", "directory", "detail", "finance", "security", "document", "conversation"}
+    env = Environment()
+    covered = []
+    for path in (ROOT / "templates").rglob("*.html"):
+        source = path.read_text()
+        env.parse(source)
+        if not re.search(r'{%\s*extends\s+["\']base.html["\']\s*%}', source):
+            continue
+        assert "{% block aura_area %}" in source, path
+        match = re.search(r"{% block aura_layout %}(\w+){% endblock %}", source)
+        assert match and match.group(1) in layouts, path
+        covered.append(path)
+    assert len(covered) >= 88
+    assert "aura-signature-platform.css" in read("templates/base.html")
+    sharing = read("templates/sharing/page.html")
+    assert "aura-sharing-signature" in sharing
+    assert 'aura_pulse("static")' in sharing
+    assert "noindex,nofollow,noarchive" in sharing
+    css = read("static/css/aura-signature-platform.css")
+    assert "@media screen" in css
+    assert 'data-aura-layout=document' in css

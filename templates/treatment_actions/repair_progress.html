@@ -1,11 +1,13 @@
 {% extends "base.html" %}
+{% block aura_area %}Treatment progress{% endblock %}
+{% block aura_layout %}detail{% endblock %}
 
 {% block title %}Repair Progress · Aura{% endblock %}
 {% block page_title %}Repair Progress{% endblock %}
 {% block page_subtitle %}{{ car.decoded_display_name }} — live operational journey from custody to delivery.{% endblock %}
 
 {% block content %}
-<section class="card fade-up">
+<section class="card fade-up" data-aura-panel="lead">
     <div class="section-head">
         <div>
             <h2>Live Repair Journey</h2>

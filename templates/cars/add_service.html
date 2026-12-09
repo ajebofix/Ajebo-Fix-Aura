@@ -1,6 +1,8 @@
 <!-- templates/cars/add_service.html -->
 
 {% extends "base.html" %}
+{% block aura_area %}Vehicle care{% endblock %}
+{% block aura_layout %}form{% endblock %}
 
 {% block title %}Record Service{% endblock %}
 
@@ -34,7 +36,7 @@ Document completed maintenance or repairs for your vehicle care history.
 <!-- INTRO -->
 <!-- ======================= -->
 
-<section class="card">
+<section class="card" data-aura-panel="lead">
 
 <p class="subtext">
 Use this form to document service work already performed.

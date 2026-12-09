@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% block aura_area %}Advisor operations{% endblock %}
+{% block aura_layout %}detail{% endblock %}
 
 {% block title %}Aura | Rina Provider Status{% endblock %}
 {% block page_title %}Rina Provider Status{% endblock %}
@@ -9,7 +11,7 @@
 {% set runtime = report.runtime %}
 
 <div class="profile-page">
-    <section class="card profile-card">
+    <section class="card profile-card" data-aura-panel="lead">
         <div class="profile-section-heading">
             <div>
                 <p class="profile-eyebrow">Current diagnosis</p>

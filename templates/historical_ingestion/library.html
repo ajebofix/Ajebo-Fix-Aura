@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% block aura_area %}Historical records{% endblock %}
+{% block aura_layout %}directory{% endblock %}
 {% block title %}Historical Source Library{% endblock %}
 {% block page_title %}Historical Source Library{% endblock %}
 {% block page_subtitle %}
@@ -6,7 +8,7 @@
 {% endblock %}
 
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
     <div class="button-grid" style="margin-bottom:14px;">
         <a class="btn btn-primary" href="{{ url_for('admin.repair_progress_console', car_id=car.id) }}">
             Live Repair Progress

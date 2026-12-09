@@ -1,0 +1,32 @@
+/* Signature Design Language: midnight, titanium, electric blue, chrome.
+   Keep clinical content, professional workflows, forms and status semantics intact. */
+:root{--aura-midnight:#060b14;--aura-titanium:#101c2c;--aura-electric:#008ef0;--aura-cyan:#38c8ff;--aura-platinum:#dce3eb;--aura-blue-ink:#075ca5}
+@media screen {
+.aura-app-body .sidebar{background:var(--aura-midnight);border-color:#24374c}
+.aura-app-body .brand-logo{background:var(--aura-titanium);border-color:#34506b}
+.aura-app-body .nav-item.active,.aura-app-body .nav-item[aria-current="page"]{background:#122a43;box-shadow:inset 3px 0 0 var(--aura-cyan);color:#e8f5ff}
+.aura-app-body .nav-item:hover{background:#132337}
+.aura-app-body .mobile-toggle{background:var(--aura-titanium);border-color:#34506b}
+.aura-app-body .btn-primary{background:#075ca5;border-color:#075ca5;color:#fff}
+.aura-app-body .btn-primary:hover{background:#064b88;border-color:#064b88}
+.aura-app-body :focus-visible{outline-color:#0085df}
+.aura-app-body .aura-hero,.aura-app-body .aura-record-hero,.aura-app-body .rina-shell .rina-header{background:radial-gradient(ellipse at 94% 0%,#163e65 0,transparent 60%),var(--aura-midnight);border-color:#294966}
+.aura-app-body .aura-eyebrow,.aura-app-body .aura-record-eyebrow,.aura-app-body .rina-shell .rina-header-eyebrow{color:#93d8ff}
+.aura-app-body .aura-hero .btn-primary,.aura-app-body .aura-record-hero-actions .btn-primary{background:#bde6ff;border-color:#bde6ff;color:#081b2e}
+.aura-app-body .aura-hero .btn-primary:hover,.aura-app-body .aura-record-hero-actions .btn-primary:hover{background:#e3f5ff;border-color:#e3f5ff}
+.aura-app-body .aura-record-summary{background:#101c2c;border-color:#34506b}
+.aura-app-body .aura-vehicle-card.active{border-color:#72a7d2;box-shadow:0 0 0 1px #b7daef}
+.aura-app-body .rina-shell .rina-presence{background:#0a1625;border-color:#365775}
+.aura-app-body .rina-shell .rina-presence-orb{width:84%;height:auto;border-radius:0;box-shadow:none;background:none;animation:none!important;filter:none!important;display:block}
+.aura-app-body .rina-shell .rina-presence-orb::after{display:none}
+.aura-app-body .aura-login-card{background:linear-gradient(145deg,#15263c,#101c2c 50%,#080e19);border-color:#33516c;color:var(--aura-platinum);box-shadow:0 16px 40px #101c2c24}
+.aura-app-body .aura-login-card .login-title,.aura-app-body .aura-login-card label{color:#f1f5fa}
+.aura-app-body .aura-login-card .login-subtitle,.aura-app-body .aura-login-card .muted{color:#b8c9d8}
+.aura-app-body .aura-login-card a{color:#9bdcff}
+.aura-app-body .aura-login-card input:not([type="checkbox"]){background:#091321;border-color:#49627b;color:#eaf3fb}
+.aura-app-body .aura-login-card input::placeholder{color:#a6b8c9}
+.aura-app-body .aura-login-card .password-toggle{background:#233a50;color:#e3f4ff}
+.aura-app-body .aura-login-card .login-btn{background:#0a70be;border-color:#0a70be}
+.aura-app-body .aura-login-card .login-btn:hover{background:#095c9f}
+.aura-app-body .aura-login-card .login-logo-wrap{background:#eef2f6;border-radius:14px;max-width:185px}
+}

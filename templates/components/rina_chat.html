@@ -17,7 +17,8 @@
     <div class="rina-header">
 
         <div class="rina-presence" aria-hidden="true">
-            <span class="rina-presence-orb"></span>
+            {% from "components/aura_pulse.html" import aura_pulse with context %}
+            <span class="rina-presence-orb">{{ aura_pulse("busy") }}</span>
         </div>
 
         <div class="rina-header-copy">

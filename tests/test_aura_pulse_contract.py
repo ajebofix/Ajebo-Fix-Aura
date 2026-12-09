@@ -1,0 +1,41 @@
+"""Guard the branded animation and the display-only cockpit release."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def read(path):
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+def test_pulse_uses_original_artwork_and_is_decorative():
+    macro = read("templates/components/aura_pulse.html")
+    assert "images/aura-icon-health.png" in macro
+    assert 'aria-hidden="true"' in macro
+    assert 'focusable="false"' in macro
+    assert 'viewBox="0 0 590 510"' in macro
+    assert 'pathLength="100"' in macro
+
+
+def test_motion_is_bounded_and_busy_state_is_real():
+    css = read("static/css/aura-pulse.css")
+    assert "2.8s ease-in-out 1 both" in css
+    assert '.rina-shell[data-busy="true"] .aura-pulse--busy' in css
+    assert "prefers-reduced-motion:reduce" in css
+    assert "animation:none!important" in css
+    assert 'aura_pulse("busy")' in read("templates/components/rina_chat.html")
+    assert 'shell.dataset.busy = loading ? "true" : "false"' in read("templates/components/rina_chat.html")
+    base = read("templates/base.html")
+    assert 'aura_pulse("once")' in base
+    assert "setTimeout(clearLoading, 6500)" in base
+    assert 'aura_pulse("once")' in read("templates/public/home.html")
+
+
+def test_cockpit_remains_visual_only():
+    cockpit = read("static/css/aura-signature-cockpit.css")
+    assert "@media screen" in cockpit
+    assert ".health-green" not in cockpit
+    assert ".health-gold" not in cockpit
+    assert ".health-red" not in cockpit
+    assert "aura-signature-cockpit.css" in read("templates/base.html")
+    assert "public-home-signature.css" in read("templates/public/home.html")

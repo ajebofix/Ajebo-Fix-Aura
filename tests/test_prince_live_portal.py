@@ -938,3 +938,90 @@ def test_live_principal_extended_customer_profile(live, app, client, monkeypatch
     assert client.get(page).status_code == 404
     assert _staff_post(client, contact_path, contacts).status_code == 404
     assert _staff_post(client, vehicle_path, vehicle_data).status_code == 404
+
+
+def test_browser_session_expiry_redirects_only_known_html_pages(live, app, client, monkeypatch):
+    app.config["PRINCE_LIVE_WORKSHOP_APPROVED"] = True
+    monkeypatch.setenv("PRINCE_LIVE_PRIVACY_NOTICE_VERSION", "prince-notice-v1")
+    tenant = PrinceTenant.query.filter_by(slug="prince").one()
+    tenant.approved_privacy_notice_version = "prince-notice-v1"
+    tenant.intake_enabled = True
+    db.session.commit()
+    root = "/pilot/workshops/prince"
+    html = {"Accept": "text/html,application/xhtml+xml"}
+    assert client.get(root + "/customers", headers=html).status_code == 303
+    assert client.get(root + "/customers", headers={"Accept": "application/json"}).status_code == 404
+    assert client.get(root + "/jobs", headers=html).status_code == 404
+    assert client.get("/pilot/workshops/other/customers", headers=html).status_code == 404
+    assert client.get("/cars", headers=html).status_code == 404
+    assert client.get(root + "/jobs/123/clinical", headers=html).status_code == 404
+    result = _sign_in(client)
+    assert result.status_code == 303 and result.location.endswith(root + "/customers")
+    assert client.get(result.location, headers=html).status_code == 200
+    member = db.session.get(PrinceMembership, live)
+    member.role = "operator"
+    db.session.commit()
+    assert client.get(root + "/customers", headers=html).status_code == 404
+
+
+def test_live_job_intelligence_uses_review_evidence_and_verified_local_dtc(live, app, client, monkeypatch):
+    from partnerships.prince_models import PrinceJobEntry, PrinceEntryReview, PrinceJob, PrinceCustomer, PrinceVehicle
+    from models import DiagnosticCodeDefinition
+    app.config["PRINCE_LIVE_WORKSHOP_APPROVED"] = True
+    monkeypatch.setenv("PRINCE_LIVE_PRIVACY_NOTICE_VERSION", "prince-notice-v1")
+    tenant = PrinceTenant.query.filter_by(slug="prince").one()
+    tenant.approved_privacy_notice_version = "prince-notice-v1"
+    tenant.intake_enabled = True
+    db.session.commit()
+    root = "/pilot/workshops/prince"
+    assert _sign_in(client).status_code == 303
+    assert client.get(root + "/operator").status_code == 200
+    with client.session_transaction() as sess:
+        csrf = sess["_csrf_token"]
+    response = client.post(root + "/intake", json={"full_name":"Synthetic customer",
+        "vehicle_brand":"Toyota", "vehicle_model":"Camry", "privacy_notice_version":"prince-notice-v1",
+        "participation_confirmed":True, "reported_concern":"Synthetic concern"},
+        headers={"X-CSRF-Token":csrf})
+    assert response.status_code == 201
+    job_id = response.json["job_id"]
+    user_id = db.session.get(PrinceMembership, live).user_id
+    rows = [PrinceJobEntry(tenant_id=tenant.id, job_id=job_id, category=category,
+             body=body, recorded_by_user_id=user_id) for category, body in
+            [("diagnostic_finding","Synthetic P0300 and P0001"),
+             ("reported_work","Synthetic workshop activity"),
+             ("outstanding_concern","Synthetic follow-up")]]
+    db.session.add_all(rows)
+    db.session.add(DiagnosticCodeDefinition(code="P0300", manufacturer="GENERIC", is_generic=True,
+        description="Synthetic verified reference", source="manual", last_verified_at=datetime.utcnow()))
+    db.session.flush()
+    db.session.add(PrinceEntryReview(tenant_id=tenant.id, job_id=job_id, entry_id=rows[1].id,
+        decision="work_confirmed", basis="direct_inspection", review_note="Synthetic review",
+        reviewed_by_user_id=user_id))
+    db.session.commit()
+    path = root + f"/jobs/{job_id}/intelligence"
+    page = client.get(path)
+    assert page.status_code == 200
+    assert b"Synthetic verified reference" in page.data and b"P0300" in page.data
+    assert b"P0001" in page.data and b"No verified local definition" in page.data
+    assert b"No overall health score" in page.data and b"Synthetic customer" not in page.data
+    assert b"Synthetic workshop activity" not in page.data
+    assert b"Aura Intelligence" in client.get(root + "/manage").data
+    assert b"Aura Intelligence" in client.get(root + "/operator").data
+    assert client.get(root + f"/jobs/{job_id}/clinical").status_code == 404
+    member = db.session.get(PrinceMembership, live)
+    member.role = "operator"
+    db.session.commit()
+    assert client.get(path).status_code == 200
+    # Missing jobs and the wrong tenant continue returning 404.
+    assert client.get(root + "/jobs/999999/intelligence").status_code == 404
+    assert client.get(path.replace("/prince/", "/other/")).status_code == 404
+    other_user = User(name="Synthetic other operator", email="other-operator@example.test",
+                      phone_number="synthetic-other-operator", role="user", is_active=True,
+                      email_verified_at=datetime.utcnow())
+    other_user.set_password(PASSWORD)
+    db.session.add(other_user)
+    db.session.flush()
+    db.session.add(PrinceMembership(tenant_id=tenant.id, user_id=other_user.id, role="operator", active=True))
+    db.session.get(PrinceJob, job_id).assigned_user_id = other_user.id
+    db.session.commit()
+    assert client.get(path).status_code == 404

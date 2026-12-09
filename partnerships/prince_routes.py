@@ -676,6 +676,28 @@ def operator_workspace(slug):
     )
 
 
+@prince_pilot_bp.get("/<slug>/jobs/<int:job_id>/intelligence")
+@limiter.limit("30 per minute; 300 per hour")
+def job_intelligence(slug, job_id):
+    if not current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN", False):
+        abort(404)
+    tenant, actor = _scope(slug)
+    job, _, vehicle = _find_authorized_job(tenant, actor, job_id)
+    from partnerships.prince_intelligence import summarize_job_intelligence
+    records = (db.session.query(PrinceJobEntry, PrinceEntryReview)
+        .outerjoin(PrinceEntryReview,
+                   (PrinceEntryReview.entry_id == PrinceJobEntry.id) &
+                   (PrinceEntryReview.tenant_id == PrinceJobEntry.tenant_id) &
+                   (PrinceEntryReview.job_id == PrinceJobEntry.job_id))
+        .filter(PrinceJobEntry.tenant_id == tenant.id, PrinceJobEntry.job_id == job.id)
+        .order_by(PrinceJobEntry.id.desc()).limit(201).all())
+    result = summarize_job_intelligence(records[:200], vehicle.brand,
+        reported_concern=bool(job.reported_concern), limit_reached=len(records) > 200)
+    return render_template("partnerships/prince_intelligence.html", slug=slug,
+        workshop_name=tenant.display_name, job_id=job.id, brand=vehicle.brand,
+        model=vehicle.model, year=vehicle.year, result=result, principal=actor.role == PrinceRole.PRINCIPAL)
+
+
 @prince_pilot_bp.get("/<slug>/customers")
 def principal_customers(slug):
     """Browse the workshop's existing customer records, without private contacts."""

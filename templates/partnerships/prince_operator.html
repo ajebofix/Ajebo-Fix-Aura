@@ -168,6 +168,7 @@
             {% if job.work_authorization != "accepted" %}<p class="tiny"><strong>Do not start or continue chargeable work.</strong> Ask a principal for authorization. Continue recording actual observations and work history.</p>{% endif %}
             {% endif %}
             <p class="tiny"><a href="{{ url_for('prince_pilot.estimate_workspace', slug=slug, job_id=job.job_id) }}">View or draft estimate</a></p>
+            {% if config.get("PRINCE_LIVE_PILOT_LOCKDOWN") %}<p class="tiny"><a href="{{ url_for('prince_pilot.job_intelligence', slug=slug, job_id=job.job_id) }}">Aura Intelligence · job review</a></p>{% endif %}
             {% if can_manage_private and config.get("PRINCE_LIVE_PILOT_LOCKDOWN") %}
             <p><a href="{{ url_for('prince_pilot.principal_edit_customer', slug=slug, customer_id=job.customer_id) }}">Edit customer details</a></p>
             {% endif %}

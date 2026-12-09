@@ -86,6 +86,7 @@ def _authorized_staff():
 WORKSHOP_ENDPOINTS = frozenset({
     "prince_pilot.operator_workspace", "prince_pilot.principal_management",
     "prince_pilot.principal_customers", "prince_pilot.principal_edit_customer",
+    "prince_pilot.job_intelligence",
     "prince_pilot.principal_edit_vehicle", "prince_pilot.principal_edit_contacts",
     "prince_pilot.intake", "prince_pilot.assigned_jobs", "prince_pilot.job_detail",
     "prince_pilot.returning_vehicle_lookup", "prince_pilot.returning_vehicle_job",
@@ -113,6 +114,34 @@ FINANCE_ENDPOINTS = frozenset({
     "prince_pilot.reverse_payment_allocation", "prince_pilot.print_receipt",
     "prince_pilot.principal_finance", "prince_pilot.principal_finance_data",
 })
+
+
+# Only navigable HTML endpoints may redirect on session expiry; API calls,
+# unknown routes, disabled surfaces and role failures still fail closed.
+WORKSHOP_BROWSER_ENDPOINTS = frozenset({
+    "prince_pilot.operator_workspace", "prince_pilot.principal_management",
+    "prince_pilot.principal_customers", "prince_pilot.principal_edit_customer",
+    "prince_pilot.estimate_workspace", "prince_pilot.job_intelligence",
+})
+FINANCE_BROWSER_ENDPOINTS = frozenset({
+    "prince_pilot.print_estimate", "prince_pilot.customer_estimate_copy",
+    "prince_pilot.invoice_workspace", "prince_pilot.print_receipt",
+    "prince_pilot.principal_finance",
+})
+STAFF_BROWSER_ENDPOINTS = frozenset({
+    "prince_live.staff_accounts", "prince_live.release_setup", "prince_live.workshop_audit",
+})
+
+
+def _browser_login_target(endpoint, args):
+    if endpoint == "prince_live.landing":
+        return True
+    if endpoint in STAFF_BROWSER_ENDPOINTS:
+        return staff_admin_ready()
+    if not args or args.get("slug") != "prince":
+        return False
+    return bool((endpoint in WORKSHOP_BROWSER_ENDPOINTS and workshop_release_ready())
+                or (endpoint in FINANCE_BROWSER_ENDPOINTS and live_finance_ready()))
 
 
 def workshop_release_ready():
@@ -242,6 +271,13 @@ def register_prince_live_portal(app):
             return None
         if request.endpoint in {"prince_live.sign_in", "prince_live.reset_password"}:
             return None
+        if (request.method in {"GET", "HEAD"}
+                and "text/html" in request.headers.get("Accept", "").lower()
+                and request.accept_mimetypes["text/html"] > 0
+                and not _authorized_staff()
+                and _browser_login_target(request.endpoint, request.view_args)):
+            session["prince_login_return"] = {"endpoint": request.endpoint, "args": request.view_args or {}}
+            return redirect(url_for("prince_live.sign_in"), code=303)
         if request.endpoint in {"prince_live.landing", "prince_live.sign_out"}:
             if _authorized_staff():
                 return None
@@ -285,6 +321,7 @@ def sign_in():
     if _staff_member(user) is None or not user.check_password(password):
         return render_template("partnerships/prince_live_login.html",
                                error="Invalid staff access details."), 401
+    return_target = session.get("prince_login_return")
     session.clear()
     if not login_user(user, remember=False, fresh=True):
         abort(401)
@@ -294,6 +331,12 @@ def sign_in():
     db.session.add(PrinceAudit(tenant_id=member.tenant_id, actor_user_id=user.id,
                                action="staff_signed_in", target_kind="staff_session", target_id=user.id))
     db.session.commit()
+    if isinstance(return_target, dict):
+        endpoint, args = return_target.get("endpoint"), return_target.get("args")
+        if isinstance(args, dict) and _browser_login_target(endpoint, args):
+            if member.role == "principal" or endpoint in {"prince_pilot.operator_workspace",
+                    "prince_pilot.estimate_workspace", "prince_pilot.job_intelligence", "prince_live.landing"}:
+                return redirect(url_for(endpoint, **args), code=303)
     return redirect(url_for("prince_live.landing"), code=303)
 
 

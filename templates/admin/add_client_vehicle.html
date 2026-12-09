@@ -1,11 +1,13 @@
 {% extends "base.html" %}
+{% block aura_area %}Advisor operations{% endblock %}
+{% block aura_layout %}form{% endblock %}
 
 {% block title %}Aura | Add Vehicle{% endblock %}
 {% block page_title %}Add vehicle for {{ client.name }}{% endblock %}
 {% block page_subtitle %}Create the vehicle relationship from facts you can support. Unknown details can stay unknown.{% endblock %}
 
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
     <form method="POST" action="{{ url_for('owner_onboarding.add_client_vehicle', user_id=client.id) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 

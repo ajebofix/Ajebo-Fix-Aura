@@ -1,6 +1,8 @@
 <!-- templates/cars/book_consultation.html -->
 
 {% extends "base.html" %}
+{% block aura_area %}Vehicle care{% endblock %}
+{% block aura_layout %}form{% endblock %}
 
 {% block title %}Private Consultation{% endblock %}
 
@@ -40,7 +42,7 @@ Request a confidential advisor review before any professional vehicle action beg
 <!-- VEHICLE -->
 <!-- ======================= -->
 
-<section class="card">
+<section class="card" data-aura-panel="lead">
 
 <h2>Vehicle</h2>
 

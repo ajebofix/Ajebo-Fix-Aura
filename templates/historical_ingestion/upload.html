@@ -1,10 +1,12 @@
 {% extends "base.html" %}
+{% block aura_area %}Historical records{% endblock %}
+{% block aura_layout %}form{% endblock %}
 {% block title %}Import Historical Source{% endblock %}
 {% block page_title %}Import Historical Source{% endblock %}
 {% block page_subtitle %}{{ car.decoded_display_name }} — source first, advisor approval before history.{% endblock %}
 
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
     <h2>Add a historical source</h2>
     <p class="muted">
         Tell Aura what kind of source you are importing, then what the source is for.

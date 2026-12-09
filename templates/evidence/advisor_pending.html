@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% block aura_area %}Evidence management{% endblock %}
+{% block aura_layout %}directory{% endblock %}
 
 {% block title %}Aura | Pending Evidence Review{% endblock %}
 
@@ -9,7 +11,7 @@ Professional review queue for one vehicle.
 {% endblock %}
 
 {% block content %}
-<section class="card evidence-interaction-shell">
+<section class="card evidence-interaction-shell" data-aura-panel="lead">
     <div class="evidence-interaction-header">
         <div>
             <p class="evidence-interaction-kicker">{{ pending_evidence.vehicle_label }}</p>

@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% block aura_area %}Account security{% endblock %}
+{% block aura_layout %}form{% endblock %}
 
 {% block title %}Aura | Activate Account{% endblock %}
 {% block page_title %}Welcome to Aura{% endblock %}
@@ -6,7 +8,7 @@
 
 {% block content %}
 <div class="auth-wrap">
-    <section class="card auth-card">
+    <section class="card auth-card" data-aura-panel="lead">
         <h2>Set your password</h2>
         <p>
             Hello {{ client.name or "there" }}. Choose a private password to activate your account.

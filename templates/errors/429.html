@@ -1,11 +1,13 @@
 {% extends "base.html" %}
+{% block aura_area %}Account assistance{% endblock %}
+{% block aura_layout %}detail{% endblock %}
 
 {% block title %}Aura | Please Pause{% endblock %}
 
 {% block page_title %}Request Paused{% endblock %}
 
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
     <h2>Please wait a moment</h2>
 
     <p>{{ message }}</p>

@@ -1,6 +1,8 @@
 <!-- templates/admin/add_concern.html -->
 
 {% extends "base.html" %}
+{% block aura_area %}Advisor operations{% endblock %}
+{% block aura_layout %}form{% endblock %}
 
 {% block title %}Record Reported Concern — Advisor{% endblock %}
 
@@ -30,7 +32,7 @@ Advisor-recorded owner or driver report. Available before, during or after a con
   <!-- INTRO -->
    <!-- ===================== -->
 
-<section class="card">
+<section class="card" data-aura-panel="lead">
 
 <p class="muted">
     Record what the client actually said, with the dates and times they provided. Do not turn a reported symptom into a verified diagnosis. This does not change a Treatment Plan, handover or invoice.

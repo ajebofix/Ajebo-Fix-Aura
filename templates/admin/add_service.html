@@ -1,6 +1,8 @@
 <!-- templates/admin/add_service.html -->
 
 {% extends "base.html" %}
+{% block aura_area %}Advisor operations{% endblock %}
+{% block aura_layout %}form{% endblock %}
 
 {% set is_historical = record_mode == "historical" %}
 
@@ -22,7 +24,7 @@ Record service being performed or managed within the active consultation.
 
 {% block content %}
 
-<section class="card">
+<section class="card" data-aura-panel="lead">
 
 {% if is_historical %}
 <p class="muted">

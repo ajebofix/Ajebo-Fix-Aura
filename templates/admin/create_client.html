@@ -1,11 +1,13 @@
 {% extends "base.html" %}
+{% block aura_area %}Advisor operations{% endblock %}
+{% block aura_layout %}form{% endblock %}
 
 {% block title %}Aura | Add Client{% endblock %}
 {% block page_title %}Add client{% endblock %}
 {% block page_subtitle %}Start the account for them. They will choose their own password and finish setup privately.{% endblock %}
 
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
     <div class="section-head">
         <div>
             <h2>Client details</h2>

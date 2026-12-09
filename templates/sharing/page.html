@@ -1,3 +1,4 @@
+{% from "components/aura_pulse.html" import aura_pulse %}
 <!doctype html>
 <html lang="en">
 <head>
@@ -24,10 +25,12 @@ dl{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:7px 16px
 .steps{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;font-size:.8rem;color:var(--muted)}.steps li{padding:5px 10px;border:1px solid var(--line);border-radius:99px}.steps .current{background:#e4edf0;color:#193c4d;border-color:#b0c4ce;font-weight:700}
 @media(max-width:480px){main{padding:20px 12px 36px}.panel,.hero{padding:16px}dl{grid-template-columns:1fr;gap:2px}dd{margin-bottom:7px}button,.button{max-width:100%}}
 </style>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/aura-pulse.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/aura-signature-platform.css') }}">
 </head>
-<body>
+<body class="aura-sharing-signature">
 <main>
-<p class="brand">Aura by Ajebo Fix · Vehicle record sharing</p>
+<p class="brand"><span class="aura-share-mark">{{ aura_pulse("static") }}</span><span>Aura by Ajebo Fix · Vehicle record sharing</span></p>
 {% if mode == "manage" %}
 <h1>Share vehicle record</h1>
 <ol class="steps" aria-label="Sharing steps"><li class="current">1 · Recipient &amp; purpose</li><li>2 · Review</li><li>3 · Authorize</li></ol>

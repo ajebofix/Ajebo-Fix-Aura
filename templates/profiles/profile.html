@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% block aura_area %}Private account{% endblock %}
+{% block aura_layout %}cockpit{% endblock %}
 
 {% if current_user.role == 'admin' %}
     {% set profile_role_label = 'Administrator' %}

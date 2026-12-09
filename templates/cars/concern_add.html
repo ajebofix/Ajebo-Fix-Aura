@@ -1,6 +1,8 @@
 <!-- templates/cars/concern_add.html -->
 
 {% extends "base.html" %}
+{% block aura_area %}Vehicle care{% endblock %}
+{% block aura_layout %}form{% endblock %}
 
 {% block title %}Report a Concern{% endblock %}
 
@@ -35,7 +37,7 @@ This does not confirm a fault or diagnosis.
 <!-- VEHICLE -->
 <!-- ======================= -->
 
-<section class="card">
+<section class="card" data-aura-panel="lead">
 
 <h2>Vehicle</h2>
 

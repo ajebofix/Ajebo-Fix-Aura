@@ -1,9 +1,11 @@
 {% extends "base.html" %}
+{% block aura_area %}Treatment progress{% endblock %}
+{% block aura_layout %}detail{% endblock %}
 {% block title %}Repair Journey | Aura{% endblock %}
 {% block page_title %}Vehicle Repair Journey{% endblock %}
 {% block page_subtitle %}Advisor-reviewed updates for your vehicle{% endblock %}
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
   <h2>{{ car.rina_display_name }}</h2>
   <p class="muted">
     This journey shows progress statements that Ajebo Fix has reviewed for your account.

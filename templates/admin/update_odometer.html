@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% block aura_area %}Advisor operations{% endblock %}
+{% block aura_layout %}form{% endblock %}
 
 {% block title %}Aura | Update Odometer{% endblock %}
 
@@ -10,7 +12,7 @@ Record the latest observed main-odometer reading. Aura does not estimate mileage
 
 {% block content %}
 
-<section class="card">
+<section class="card" data-aura-panel="lead">
     <h2>{{ car.display_name }}</h2>
     <p class="muted">
         VIN {{ car.vin }}

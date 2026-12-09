@@ -1,9 +1,11 @@
 {% extends "base.html" %}
+{% block aura_area %}Clinical review{% endblock %}
+{% block aura_layout %}detail{% endblock %}
 {% block title %}Observation management | Aura{% endblock %}
 {% block page_title %}Observation management{% endblock %}
 {% block page_subtitle %}Evidence-based, concern-specific reassessment requirements.{% endblock %}
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
     <h2>{{ car.rina_display_name }}</h2>
     <p>{{ health.label }} · {{ health.next_action }}</p>
     <a href="{{ url_for('admin.view_vehicle', car_id=car.id) }}" class="btn btn-secondary">Return to vehicle record and overall health review</a>

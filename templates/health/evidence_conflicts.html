@@ -1,9 +1,11 @@
 {% extends "base.html" %}
+{% block aura_area %}Clinical review{% endblock %}
+{% block aura_layout %}directory{% endblock %}
 {% block title %}Evidence reconciliation | Aura{% endblock %}
 {% block page_title %}Evidence reconciliation{% endblock %}
 {% block page_subtitle %}Preserve competing findings and record accountable professional decisions.{% endblock %}
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
 <h2>{{ car.rina_display_name }}</h2>
 <p>Review candidates do not establish a diagnosis. A later observation may describe a real change rather than an erroneous earlier finding. Record the scope, methodology, freshness, provenance and limitations before concluding.</p>
 <a href="{{ url_for('admin.view_vehicle', car_id=car.id) }}" class="btn btn-secondary">Return to vehicle record</a>

@@ -1,0 +1,75 @@
+/* Aura Signature platform: original cockpit identity, readable operational workspaces.
+   Print remains governed by existing report and billing styles. */
+.aura-workspace-kicker,.aura-platform-mark{display:none}
+@media screen{
+.aura-app-body{--work-accent:#3285bb;--work-surface:#fff;--work-secondary:#f3f7fb;--work-ink:#17324a;--work-line:#c8d7e5;--work-muted:#53697e}
+.aura-client-cockpit,.aura-auth-cockpit{--work-surface:#111e30;--work-secondary:#0c1727;--work-ink:#edf5ff;--work-line:#38516b;--work-muted:#afc5db;--work-accent:#71caff}
+.aura-app-body .aura-workspace-kicker{display:block;color:var(--work-muted);font-size:10px;font-weight:750;text-transform:uppercase;letter-spacing:.15em;margin:0 0 5px}
+.aura-app-body .aura-platform-mark{display:block;width:43px;flex:none}
+.aura-app-body .topbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:14px}
+.aura-professional-cockpit .topbar{background:linear-gradient(112deg,#132438,#213e56);color:#edf5ff;border:1px solid #38536c;border-radius:16px;padding:18px 22px}
+.aura-professional-cockpit .topbar :is(.page-title,.page-subtitle,.aura-workspace-kicker){color:#edf5ff}
+.aura-professional-cockpit .topbar .page-subtitle{color:#c2d7e7}
+.aura-professional-cockpit .topbar .aura-workspace-kicker{color:#8ccbed}
+.aura-workflow{min-width:0}
+.aura-workflow:not([data-aura-layout=document]) .card{min-width:0;overflow-wrap:anywhere}
+.aura-workflow [data-aura-panel=lead]{position:relative;border:1px solid var(--work-line);border-top:3px solid var(--work-accent);border-radius:18px;padding:clamp(16px,2.5vw,28px);background:linear-gradient(125deg,var(--work-surface),var(--work-secondary))}
+.aura-workflow [data-aura-panel=lead] h2{font-size:clamp(21px,2.5vw,30px);letter-spacing:-.035em}
+.aura-workflow:not([data-aura-layout=document]) :is(h2,h3){letter-spacing:-.025em}
+.aura-workflow:not([data-aura-layout=document]) .section-head{align-items:center;gap:12px;flex-wrap:wrap}
+.aura-workflow:not([data-aura-layout=document]) :is(.meta,.muted,.subtext){color:var(--work-muted)}
+.aura-workflow:not([data-aura-layout=document]) .stat-card{border-top:3px solid var(--work-accent);background:var(--work-surface)}
+.aura-workflow:not([data-aura-layout=document]) :is(.stat-value,.metric-value){font-variant-numeric:tabular-nums;font-weight:550;letter-spacing:-.04em}
+.aura-workflow:is([data-aura-layout=directory],[data-aura-layout=finance],[data-aura-layout=security]) :is(.table-wrap,.table-responsive,.table-scroll){overflow-x:auto;max-width:100%;border:1px solid var(--work-line);border-radius:12px}
+.aura-workflow:not([data-aura-layout=document]) table{border-collapse:separate;border-spacing:0;max-width:100%;font-variant-numeric:tabular-nums}
+.aura-workflow:not([data-aura-layout=document]) table th{background:var(--work-secondary);color:var(--work-ink);font-size:11px;text-transform:uppercase;letter-spacing:.055em}
+.aura-workflow:not([data-aura-layout=document]) table :is(th,td){border-bottom:1px solid var(--work-line);padding:12px 14px;vertical-align:top}
+.aura-workflow:not([data-aura-layout=document]) table tbody tr:hover{background:var(--work-secondary)}
+.aura-workflow:not([data-aura-layout=document]) :is(.form-group,.field){min-width:0}
+.aura-workflow:not([data-aura-layout=document]) :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]),select,textarea){max-width:100%;border-color:var(--work-line);border-radius:10px}
+.aura-workflow:not([data-aura-layout=document]) :is(input,select,textarea,button,a,summary):focus-visible{outline:2px solid var(--work-accent);outline-offset:3px}
+.aura-workflow:not([data-aura-layout=document]) :is(input[type=checkbox],input[type=radio]){accent-color:#1676af}
+.aura-workflow[data-aura-layout=form]{max-width:1000px;margin-inline:auto}
+.aura-workflow[data-aura-layout=form] .form-grid{gap:18px}
+.aura-workflow[data-aura-layout=form] :is(.form-group,label){font-weight:600}
+.aura-workflow[data-aura-layout=form] :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]),select){min-height:44px}
+.aura-workflow[data-aura-layout=form] textarea{min-height:100px}
+.aura-workflow[data-aura-layout=form] .form-group label{display:block;margin-bottom:6px}
+.aura-workflow:is([data-aura-layout=detail],[data-aura-layout=finance],[data-aura-layout=security]) .card:not([data-aura-panel=lead]){border-radius:14px}
+.aura-workflow:is([data-aura-layout=detail],[data-aura-layout=directory],[data-aura-layout=finance],[data-aura-layout=security]) :is(.list-item,.timeline-item){background:var(--work-surface);border-color:var(--work-line);border-radius:12px}
+.aura-workflow[data-aura-layout=finance] :is(.amount,.total,.price){font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+.aura-workflow[data-aura-layout=security]{max-width:1100px;margin-inline:auto}
+.aura-workflow[data-aura-layout=conversation]{min-height:70vh}
+.aura-sharing-signature{color-scheme:dark;--ink:#edf6ff;--muted:#b6cbe0;--line:#3a536d;--paper:#0a1422;--accent:#176ca8;--gold:#f4d38c;background:radial-gradient(ellipse at top right,#23425e,transparent 55%),var(--paper);color:var(--ink)}
+.aura-sharing-signature .brand{color:#c4d8eb;letter-spacing:.1em}
+.aura-sharing-signature .brand:before{display:none}
+.aura-sharing-signature .aura-share-mark{width:44px;flex:none}
+.aura-sharing-signature .panel{background:#13243a;border-color:var(--line);border-radius:18px}
+.aura-sharing-signature .hero{background:radial-gradient(ellipse at top right,#285779,transparent 65%),#101e30;border-color:#42617a}
+.aura-sharing-signature :is(input:not([type=checkbox]),select){background:#0e1b2d;border-color:#55728c;color:var(--ink)}
+.aura-sharing-signature a{color:#9bd6ff}
+.aura-sharing-signature a.button{color:white}
+.aura-sharing-signature :is(.provenance,.secret){background:#0b192a;color:#e4f1ff}
+.aura-sharing-signature .deadline{background:#32291d;border-color:#8d7543}
+.aura-sharing-signature .timer{color:#f4d38c}
+.aura-sharing-signature .steps .current{background:#1d3d59;color:#daf0ff;border-color:#608db0}
+@media(max-width:760px){
+.aura-app-body .topbar{grid-template-columns:34px minmax(0,1fr) auto;gap:8px}
+.aura-app-body .aura-platform-mark{width:34px}
+.aura-professional-cockpit .topbar{padding:62px 12px 16px!important;border-radius:14px}
+.aura-workflow:not([data-aura-layout=document]) .table-wrap{display:block}
+.aura-workflow[data-aura-layout=form] .form-grid{grid-template-columns:1fr}
+.aura-workflow:not([data-aura-layout=document]) table :is(th,td){padding:9px 10px}
+.aura-workflow:not([data-aura-layout=document]) table{overflow-wrap:normal}
+}
+@media(prefers-reduced-motion:reduce){.aura-workflow *{scroll-behavior:auto!important}}
+}
+@media screen {
+.aura-directory-grid,.aura-workflow[data-aura-layout=finance] .stack-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.aura-directory-grid>.card,.aura-workflow[data-aura-layout=finance] .stack-list>.card{margin:0;min-width:0}
+.aura-directory-grid>.card>.section-head{border-bottom:1px solid var(--work-line);padding-bottom:12px}
+.aura-directory-grid>.card>.meta{font-variant-numeric:tabular-nums;line-height:1.7}
+.aura-workflow .historical-analysis-core .aura-pulse{width:75%;height:auto}
+.aura-workflow .historical-analysis-panel{border:1px solid #426782;border-radius:22px}
+@media(max-width:900px){.aura-directory-grid,.aura-workflow[data-aura-layout=finance] .stack-list{grid-template-columns:1fr}}
+}

@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% block aura_area %}Vehicle readings{% endblock %}
+{% block aura_layout %}form{% endblock %}
 
 {% block title %}Submit Odometer Reading{% endblock %}
 
@@ -10,7 +12,7 @@ Share the vehicle's current main-odometer reading for advisor review.
 
 {% block content %}
 
-<section class="card">
+<section class="card" data-aura-panel="lead">
     <h2>{{ car.display_name }}</h2>
     <p class="muted">
         Aura does not estimate distance travelled. Report the number currently shown on the vehicle's main odometer.

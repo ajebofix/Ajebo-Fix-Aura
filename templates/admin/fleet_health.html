@@ -1,6 +1,8 @@
 <!-- templates/admin/fleet_health.html -->
 
 {% extends "base.html" %}
+{% block aura_area %}Advisor operations{% endblock %}
+{% block aura_layout %}directory{% endblock %}
 
 {% block title %}Aura | Fleet Health Overview{% endblock %}
 
@@ -20,7 +22,7 @@ Clinical visibility across all vehicles currently under professional care.
 
 <section class="dashboard-grid">
 
-    <div class="card stat-card">
+    <div class="card stat-card" data-aura-panel="lead">
         <div class="stat-label">Total Vehicles</div>
         <div class="stat-value">{{ summary.total }}</div>
         <p class="muted">All monitored vehicles.</p>

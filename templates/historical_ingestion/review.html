@@ -1,10 +1,12 @@
 {% extends "base.html" %}
+{% block aura_area %}Historical records{% endblock %}
+{% block aura_layout %}detail{% endblock %}
 {% block title %}Review Historical Extraction{% endblock %}
 {% block page_title %}Review Historical Extraction{% endblock %}
 {% block page_subtitle %}{{ car.decoded_display_name }} — nothing becomes durable history without your approval.{% endblock %}
 
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
     <div class="section-head">
         <div>
             <h2>{{ 'WhatsApp case bundle' if evidence.historical_source_type == 'whatsapp_conversation' else 'Source document' }}</h2>

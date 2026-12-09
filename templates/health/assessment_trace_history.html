@@ -1,9 +1,11 @@
 {% extends "base.html" %}
+{% block aura_area %}Clinical review{% endblock %}
+{% block aura_layout %}directory{% endblock %}
 {% block title %}Past health assessments | Aura{% endblock %}
 {% block page_title %}Past professional health assessments{% endblock %}
 {% block page_subtitle %}Recorded decisions and the evidence available at the time.{% endblock %}
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
     <h2>{{ car.rina_display_name }}</h2>
     <p>Historical reviews do not establish current vehicle condition. Restricted or unavailable evidence is withheld. Only reviews in the current ownership period are shown.</p>
     <a class="btn btn-secondary" href="{{ url_for('admin.view_vehicle' if advisor_view else 'cars.car_detail', car_id=car.id) }}#record-supporting-evidence">Return to current assessment</a>

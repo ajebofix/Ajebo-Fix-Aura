@@ -1,9 +1,11 @@
 {% extends "base.html" %}
+{% block aura_area %}Financial records{% endblock %}
+{% block aura_layout %}finance{% endblock %}
 {% block title %}Financial Records | Aura{% endblock %}
 {% block page_title %}Financial Records{% endblock %}
 {% block page_subtitle %}Private vehicle accounts · Ajebo Fix Billing{% endblock %}
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
   <h2>Your financial records</h2>
   <p class="muted">Choose a vehicle to review its published estimates, invoices, receipts and payment history. Financial documents are maintained by Ajebo Fix Billing and displayed securely here.</p>
 </section>

@@ -1,11 +1,13 @@
 {% extends "base.html" %}
+{% block aura_area %}Priority care{% endblock %}
+{% block aura_layout %}form{% endblock %}
 
 {% block title %}Schedule Priority Consultation | Aura{% endblock %}
 {% block page_title %}Schedule Priority Consultation{% endblock %}
 {% block page_subtitle %}Link an accepted priority request to a real consultation.{% endblock %}
 
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
     <h2>{{ priority_request.car.display_name }}</h2>
     <p>
         <strong>{{ "Emergency review" if priority_request.request_kind == "emergency_review" else "Priority scheduling" }}</strong>

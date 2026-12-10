@@ -50,6 +50,27 @@ Your vehicle is under professional care.
     <a href="{{ url_for('cars.owner_treatment_plans') }}"><span class="aura-action-glyph">＋</span><strong>Treatment plans</strong><small>Review your care</small></a>
     {% if current_user.role == "user" and current_user.email_verified_at %}<a href="{{ url_for('client_billing.owner_financial_records_index') }}"><span class="aura-action-glyph">▤</span><strong>Financial records</strong><small>Billing &amp; accounts</small></a>{% endif %}
 </section>
+{% elif dashboard_mode == 'driver' %}
+{% from "components/aura_pulse.html" import aura_pulse %}
+{% from "components/aura_professional_glyph.html" import professional_glyph %}
+<section class="aura-command-header aura-driver-overview" aria-labelledby="driver-home-title">
+    <div class="aura-command-copy">
+        <p class="aura-command-kicker">PRIVATE AUTOMOTIVE HEALTH / DRIVER COCKPIT</p>
+        <h2 id="driver-home-title">Welcome, {{ (current_user.name or 'Driver').split()[0] }}.</h2>
+        <p>Your assignments, operational observations and professional guidance.</p>
+    </div>
+    <div class="aura-command-pulse">{{ aura_pulse("intro") }}<span>AURA PULSE</span><small>Private care intelligence</small></div>
+    <div class="aura-command-summary">
+        <div><strong>{{ vehicles|length }}</strong><span>Assigned vehicles</span></div>
+        <div><strong>{{ vehicles|selectattr('is_active')|list|length }}</strong><span>Active selection</span></div>
+    </div>
+</section>
+<section class="aura-command-actions" aria-label="Driver quick actions">
+    <a href="{{ url_for('driver.driver_dashboard') }}"><span class="aura-action-glyph">{{ professional_glyph("fleet") }}</span><strong>Assigned vehicles</strong><small>Daily check-ins</small></a>
+    <a href="{{ url_for('chat.rina_workspace') }}"><span class="aura-action-glyph">{{ aura_pulse("static") }}</span><strong>Speak with A.J. Rina</strong><small>Context-aware guidance</small></a>
+    <a href="{{ url_for('profiles.profile') }}"><span class="aura-action-glyph">{{ professional_glyph("profile") }}</span><strong>Profile</strong><small>Account information</small></a>
+    <a href="/auth/change-password"><span class="aura-action-glyph">{{ professional_glyph("security") }}</span><strong>Security</strong><small>Manage account access</small></a>
+</section>
 {% elif dashboard_mode in ['advisor', 'administrator'] %}
 {% from "components/aura_professional_glyph.html" import professional_glyph %}
 {% from "components/aura_pulse.html" import aura_pulse %}
@@ -95,7 +116,7 @@ Your vehicle is under professional care.
 
 {% if vehicles %}
 
-<div class="aura-section-title"><div><span class="aura-command-kicker">YOUR GARAGE</span><h2>Vehicle health cockpit</h2></div><span>{{ vehicles|length }} connected</span></div>
+<div class="aura-section-title"><div><span class="aura-command-kicker">{{ 'YOUR ASSIGNMENTS' if dashboard_mode == 'driver' else 'YOUR GARAGE' }}</span><h2>{{ 'Assigned vehicle cockpit' if dashboard_mode == 'driver' else 'Vehicle health cockpit' }}</h2></div><span>{{ vehicles|length }} connected</span></div>
 <div class="stats-grid aura-dashboard-grid aura-vehicle-deck{% if dashboard_mode == 'owner' %} aura-owner-vehicle-deck{% endif %}" id="aura-vehicles">
 
     {% for v in vehicles %}

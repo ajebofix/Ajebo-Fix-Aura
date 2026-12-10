@@ -20,7 +20,7 @@ Operational readiness review for assigned vehicle.
 <!-- VEHICLE -->
 <!-- ======================= -->
 
-<section class="card" data-aura-panel="lead">
+<section class="card aura-driver-checkin-lead" data-aura-panel="lead">
 
 <h2>Assigned Vehicle</h2>
 
@@ -40,7 +40,7 @@ Operational readiness review for assigned vehicle.
 <!-- STATUS -->
 <!-- ======================= -->
 
-{% if today_checkin %}
+{% if existing_checkin %}
 
 <div class="flash success">
 Today's Check-In Completed
@@ -60,7 +60,7 @@ Today's Check-In Pending
 <!-- FORM -->
 <!-- ======================= -->
 
-<section class="card">
+<section class="card aura-driver-checklist">
 
 <h2>Inspection Checklist</h2>
 
@@ -99,9 +99,10 @@ Tick any issue noticed before or during operation.
 
 </div>
 
-<label>Notes</label>
+<label for="driver-checkin-notes">Notes</label>
 
 <textarea
+id="driver-checkin-notes"
 name="notes"
 placeholder="Optional notes about symptoms, timing, or operating condition"
 ></textarea>
@@ -133,7 +134,7 @@ Back to Portal
 
 <section class="card">
 
-<div class="alert alert-info">
+<div class="aura-driver-info">
 
 Daily check-ins help identify risks early and support proactive vehicle care.
 

@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% block aura_area %}Private account{% endblock %}
+{% block aura_layout %}cockpit{% endblock %}
 
 {% if current_user.role == 'admin' %}
     {% set profile_role_label = 'Administrator' %}
@@ -15,7 +17,8 @@
 {% block page_subtitle %}Your Aura identity, relationship and communication preferences.{% endblock %}
 
 {% block content %}
-<div class="profile-page">
+<div class="profile-page aura-profile-command">
+    <div class="aura-section-title"><div><span class="aura-command-kicker">PRIVATE ACCOUNT</span><h2>Your Aura identity</h2></div></div>
 
     <section class="card profile-hero">
         <div class="profile-avatar" aria-label="Profile initials">

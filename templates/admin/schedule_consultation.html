@@ -1,6 +1,8 @@
 <!-- templates/admin/schedule_consultation.html -->
 
 {% extends "base.html" %}
+{% block aura_area %}Advisor operations{% endblock %}
+{% block aura_layout %}form{% endblock %}
 
 {% block title %}
 {% if consultation %}Confirm Consultation Request{% else %}Schedule Consultation{% endif %}
@@ -24,21 +26,13 @@ Arrange a private advisory session for this vehicle.
 <!-- FLASH -->
 <!-- ============================= -->
 
-{% with messages = get_flashed_messages(with_categories=true) %}
-{% if messages %}
-{% for category, message in messages %}
-<div class="flash {{ category }}">
-    {{ message }}
-</div>
-{% endfor %}
-{% endif %}
-{% endwith %}
+
 
 <!-- ============================= -->
 <!-- VEHICLE SUMMARY -->
 <!-- ============================= -->
 
-<section class="card">
+<section class="card" data-aura-panel="lead">
 
     <h2>Vehicle Profile</h2>
 

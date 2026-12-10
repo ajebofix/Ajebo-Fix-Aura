@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% block aura_area %}Evidence management{% endblock %}
+{% block aura_layout %}detail{% endblock %}
 
 {% block title %}Aura | Evidence Access{% endblock %}
 
@@ -9,7 +11,7 @@ Private supporting material for the vehicle care record.
 {% endblock %}
 
 {% block content %}
-<section class="card evidence-interaction-shell">
+<section class="card evidence-interaction-shell" data-aura-panel="lead">
     <p class="evidence-interaction-kicker">Controlled Access</p>
     <h2>{{ heading }}</h2>
     <p class="muted">{{ message }}</p>

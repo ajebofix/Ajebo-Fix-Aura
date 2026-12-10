@@ -1,6 +1,8 @@
 <!-- templates/admin/edit_assessment.html -->
 
 {% extends "base.html" %}
+{% block aura_area %}Advisor operations{% endblock %}
+{% block aura_layout %}form{% endblock %}
 
 {% block title %}Vehicle Assessment{% endblock %}
 
@@ -18,7 +20,7 @@ Professional inspection record, risk profiling, and treatment planning.
 <!-- HEADER -->
 <!-- ======================= -->
 
-<section class="card">
+<section class="card" data-aura-panel="lead">
 
 <div class="section-head">
 
@@ -55,15 +57,7 @@ Professional inspection record, risk profiling, and treatment planning.
 <!-- FLASH -->
 <!-- ======================= -->
 
-{% with messages = get_flashed_messages(with_categories=true) %}
-{% if messages %}
-{% for category, message in messages %}
-<div class="flash {{ category }}">
-    {{ message }}
-</div>
-{% endfor %}
-{% endif %}
-{% endwith %}
+
 
 
 

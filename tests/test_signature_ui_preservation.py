@@ -252,6 +252,11 @@ def test_evidence_health_card_is_rendered_for_owner(app, client):
         ):
             assert marker in body
         assert "No finalized professional assessment is recorded." in body
+        assert 'class="aura-app-body aura-client-cockpit"' in body
+        assert 'aria-label="Quick navigation"' in body
+        assert 'class="aura-health-instrument"' in body
+        assert 'aria-controls="aura-sidebar"' in body
+        assert 'class="aura-health-details"' in body
 
 
 def test_observation_checklist_uses_explicit_states_and_safe_labels(app):

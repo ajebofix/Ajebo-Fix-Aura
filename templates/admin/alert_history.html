@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% block aura_area %}Advisor operations{% endblock %}
+{% block aura_layout %}directory{% endblock %}
 {% block title %}Alert History · Aura{% endblock %}
 {% block page_title %}Alert History{% endblock %}
 {% block page_subtitle %}The recorded lifecycle of this monitoring alert.{% endblock %}
@@ -6,7 +8,7 @@
 {% block content %}
 <a class="btn btn-secondary" href="{{ url_for('admin.admin_alert_center', view='resolved' if signal.status == 'resolved' else 'active') }}">Back to {{ 'Resolved' if signal.status == 'resolved' else 'Active' }} alerts</a>
 
-<section class="card">
+<section class="card" data-aura-panel="lead">
     <div class="section-head">
         <div>
             <h2>{{ signal.alert_type.replace('_', ' ')|title }}</h2>

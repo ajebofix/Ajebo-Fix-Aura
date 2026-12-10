@@ -1,11 +1,13 @@
 {% extends "base.html" %}
+{% block aura_area %}Vehicle care{% endblock %}
+{% block aura_layout %}form{% endblock %}
 
 {% block title %}Aura | Add Vehicle{% endblock %}
 {% block page_title %}Add vehicle{% endblock %}
 {% block page_subtitle %}Start with what you know. Missing details can be completed later.{% endblock %}
 
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
     <h2>Vehicle details</h2>
     <p class="muted">
         Accurate identity helps Ajebo Fix keep the right history with the right vehicle.

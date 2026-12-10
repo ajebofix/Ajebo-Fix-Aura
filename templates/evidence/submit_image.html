@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% block aura_area %}Evidence management{% endblock %}
+{% block aura_layout %}form{% endblock %}
 
 {% block title %}Aura | Submit Vehicle Evidence{% endblock %}
 
@@ -9,7 +11,7 @@ Private supporting material for professional review.
 {% endblock %}
 
 {% block content %}
-<section class="card evidence-interaction-shell">
+<section class="card evidence-interaction-shell" data-aura-panel="lead">
     <div class="evidence-interaction-header">
         <div>
             <p class="evidence-interaction-kicker">{{ evidence_submission.vehicle_label }}</p>

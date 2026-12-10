@@ -1,6 +1,8 @@
 <!-- templates/driver/car_detail.html -->
 
 {% extends "base.html" %}
+{% block aura_area %}Driver workspace{% endblock %}
+{% block aura_layout %}cockpit{% endblock %}
 
 {% block title %}Assigned Vehicle{% endblock %}
 
@@ -18,51 +20,42 @@ Operational access for assigned vehicle.
 <!-- VEHICLE PROFILE -->
 <!-- ======================= -->
 
-<section class="card">
-
-<h2>Vehicle Summary</h2>
-
-<div class="dashboard-grid">
-
-<div class="metric-card">
-<span class="metric-label">Vehicle</span>
-<span class="metric-value">{{ car.display_name }}</span>
-</div>
-
-<div class="metric-card">
-<span class="metric-label">Plate</span>
-<span class="metric-value">{{ car.plate_number or "—" }}</span>
-</div>
-
-<div class="metric-card">
-<span class="metric-label">Latest Recorded Odometer</span>
-<span class="metric-value">{{ car.current_mileage or "—" }} km</span>
-</div>
-
-<div class="metric-card">
-<span class="metric-label">VIN</span>
-<span class="metric-value">{{ car.vin or "—" }}</span>
-</div>
-
-</div>
-
+{% from "components/aura_pulse.html" import aura_pulse %}
+{% from "components/aura_professional_glyph.html" import professional_glyph %}
+<section class="aura-command-header aura-driver-vehicle-header" aria-labelledby="driver-vehicle-title">
+    <div class="aura-command-copy">
+        <p class="aura-command-kicker">ASSIGNED VEHICLE / OPERATIONAL ACCESS</p>
+        <h2 id="driver-vehicle-title">{{ car.display_name }}</h2>
+        <p>Record observations for professional review. Driver access does not include owner approvals or financial records.</p>
+    </div>
+    <div class="aura-command-pulse">{{ aura_pulse("intro") }}<span>AURA PULSE</span><small>Private care intelligence</small></div>
 </section>
-
+<section class="card aura-driver-vehicle-summary">
+    <h2>Vehicle Summary</h2>
+    <dl class="aura-driver-instruments">
+        <div><dt>Vehicle</dt><dd>{{ car.display_name }}</dd></div>
+        <div><dt>Plate</dt><dd>{{ car.plate_number or "—" }}</dd></div>
+        <div><dt>Latest Recorded Odometer</dt><dd>{{ (car.current_mileage|string ~ " km") if car.current_mileage is not none else "—" }}</dd></div>
+        <div><dt>VIN</dt><dd>{{ car.vin or "—" }}</dd></div>
+    </dl>
+</section>
+<section class="aura-command-actions" aria-label="Vehicle reporting shortcuts">
+    <a href="{{ url_for('driver.driver_daily_checkin', car_id=car.id) }}"><span class="aura-action-glyph">{{ professional_glyph("console") }}</span><strong>Daily Check-In</strong><small>Record today's condition</small></a>
+    <a href="{{ url_for('mileage.report_odometer', car_id=car.id) }}"><span class="aura-action-glyph">{{ professional_glyph("fleet") }}</span><strong>Report odometer</strong><small>Submit reading for review</small></a>
+    <a href="#driver-concern"><span class="aura-action-glyph">{{ professional_glyph("concerns") }}</span><strong>Report concern</strong><small>Share an observation</small></a>
+    <a href="#driver-rina"><span class="aura-action-glyph">{{ aura_pulse("static") }}</span><strong>Ask Rina</strong><small>Context-aware guidance</small></a>
+</section>
 
 <!-- ========================= -->
 <!-- RINA -->
 <!-- ========================= -->
 
-<section class="card glow-blue fade-up">
+<section class="card" id="driver-rina">
 
     <div class="section-head">
 
         <div class="mini-health-wrap">
-            <img
-                src="{{ url_for('static', filename='images/aura-icon-health.png') }}"
-                class="mini-health-icon"
-                alt="Rina"
-            >
+            {{ aura_pulse("static") }}
         </div>
 
         <h2>Consult A.J. Rina</h2>
@@ -125,7 +118,7 @@ Submit Odometer Reading
 
 
 <!-- REPORT CONCERN -->
-<div class="card">
+<div class="card" id="driver-concern">
 
 <h2>Report Vehicle Concern</h2>
 
@@ -138,7 +131,9 @@ method="POST"
 action="{{ url_for('driver.driver_report_issue', car_id=car.id) }}"
 >
 
+<label for="driver-concern-description">Describe the concern</label>
 <textarea
+id="driver-concern-description"
 name="description"
 rows="5"
 placeholder="Example: Steering feels heavy, warning light on dashboard, vibration while braking..."

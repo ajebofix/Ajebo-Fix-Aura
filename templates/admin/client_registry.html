@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% block aura_area %}Advisor operations{% endblock %}
+{% block aura_layout %}directory{% endblock %}
 
 {% block title %}Aura | Clients{% endblock %}
 {% block page_title %}Clients{% endblock %}
@@ -11,7 +13,7 @@
     {% set ns.vehicle_count = ns.vehicle_count + (item.vehicles|length) %}
 {% endfor %}
 
-<section class="card">
+<section class="card" data-aura-panel="lead">
     <div class="section-head">
         <div>
             <h2>Client list</h2>
@@ -41,6 +43,7 @@
 </section>
 
 {% if clients %}
+    <div class="aura-directory-grid">
     {% for item in clients %}
     <section class="card">
         <div class="section-head">
@@ -94,6 +97,7 @@
         </div>
     </section>
     {% endfor %}
+    </div>
 {% else %}
 <section class="card">
     <h3>No clients yet</h3>

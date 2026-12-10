@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% block aura_area %}Advisor operations{% endblock %}
+{% block aura_layout %}form{% endblock %}
 
 {% block title %}Aura | Complete Consultation{% endblock %}
 
@@ -10,15 +12,9 @@ Finalize the professional consultation record after the assessment has been comp
 
 {% block content %}
 
-{% with messages = get_flashed_messages(with_categories=true) %}
-{% if messages %}
-{% for category, message in messages %}
-<div class="flash {{ category }}">{{ message }}</div>
-{% endfor %}
-{% endif %}
-{% endwith %}
 
-<section class="card">
+
+<section class="card" data-aura-panel="lead">
     <h2>Consultation Review</h2>
 
     <div class="vehicle-box">

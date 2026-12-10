@@ -1,6 +1,8 @@
 {# templates/car_detail.html #}
 
 {% extends "base.html" %}
+{% block aura_area %}Vehicle care{% endblock %}
+{% block aura_layout %}cockpit{% endblock %}
 
 {% block title %}Vehicle Record | Aura{% endblock %}
 
@@ -19,7 +21,10 @@
             Aura / {{ "Advisor vehicle record" if is_admin_view else "Private vehicle record" }}
         </p>
         <h2 id="aura-record-title">{{ car.rina_display_name }}</h2>
-        <p class="aura-record-hero-desc">Model year: {{ car.year or "—" }} · Recorded mileage: {% if car.current_mileage is not none %}{{ car.current_mileage }} km{% else %}Not yet recorded{% endif %}</p>
+        <div class="aura-record-instruments">
+          <div><span>MODEL YEAR</span><strong>{{ car.year or "—" }}</strong></div>
+          <div><span>RECORDED MILEAGE</span><strong>{% if car.current_mileage is not none %}{{ car.current_mileage }} <small>km</small>{% else %}Not yet recorded{% endif %}</strong></div>
+        </div>
         <p class="aura-record-hero-desc">
             One place for your vehicle's identity, recorded health,
             care decisions and history.
@@ -32,7 +37,7 @@
         </div>
     </div>
     <div class="aura-record-summary">
-        {{ health_overview(health, "#record-supporting-evidence") }}
+        {{ health_overview(health, "#record-supporting-evidence", compact=not is_admin_view) }}
     </div>
 
 </section>
@@ -45,11 +50,13 @@
     </div>
 </section>
 
-<nav class="aura-record-links" aria-label="Jump to vehicle record section">
+<nav class="aura-record-links aura-record-dock" aria-label="Jump to vehicle record section">
     <a href="#record-identity">Vehicle identity</a>
     <a href="#record-health">Health &amp; concerns</a>
     <a href="#record-care">Care pathway</a>
     <a href="#record-history">History</a>
+    <a href="#rina-chat-shell">Ask Rina</a>
+    {% if not is_admin_view %}<button class="aura-record-show-all" type="button" hidden>Show all</button>{% endif %}
 </nav>
 
 <div class="aura-record-support-actions">
@@ -283,6 +290,8 @@
 <!-- TOP GRID -->
 <!-- ========================= -->
 
+{% if not is_admin_view %}<div class="aura-record-group" data-record-group="identity">{% endif %}
+<div class="aura-section-title"><div><span class="aura-command-kicker">01 / IDENTITY</span><h2>Vehicle profile</h2></div></div>
 <section class="dashboard-grid" id="record-identity">
 
     <!-- VEHICLE ID -->
@@ -398,6 +407,9 @@
 <!-- HEALTH -->
 <!-- ========================= -->
 
+{% if not is_admin_view %}</div>{% endif %}
+{% if not is_admin_view %}<div class="aura-record-group" data-record-group="health">{% endif %}
+<div class="aura-section-title"><div><span class="aura-command-kicker">02 / HEALTH</span><h2>Evidence &amp; health record</h2></div></div>
 <section class="card glow-blue fade-up" id="record-health">
 
     <div class="mini-health-wrap">
@@ -706,6 +718,9 @@
 <!-- CARE PATHWAY -->
 <!-- ========================= -->
 
+{% if not is_admin_view %}</div>{% endif %}
+{% if not is_admin_view %}<div class="aura-record-group" data-record-group="care">{% endif %}
+<div class="aura-section-title"><div><span class="aura-command-kicker">03 / CARE</span><h2>Care pathway</h2></div></div>
 <section class="card fade-up" id="record-care">
 
     <h2>Care Pathway</h2>
@@ -1416,6 +1431,9 @@
 <!-- HISTORY -->
 <!-- ========================= -->
 
+{% if not is_admin_view %}</div>{% endif %}
+{% if not is_admin_view %}<div class="aura-record-group" data-record-group="history">{% endif %}
+<div class="aura-section-title"><div><span class="aura-command-kicker">04 / HISTORY</span><h2>Vehicle memory</h2></div></div>
 <section class="card fade-up" id="record-history">
 
     <h2>Vehicle Care History</h2>
@@ -1668,6 +1686,7 @@
 <!-- RINA -->
 <!-- ========================= -->
 
+{% if not is_admin_view %}</div><div class="aura-record-group" data-record-group="rina">{% endif %}
 <section class="card glow-blue fade-up">
 
     <div class="mini-health-wrap">
@@ -1693,6 +1712,7 @@
 
 
 <!-- ========================= -->
+{% if not is_admin_view %}</div>{% endif %}
 <!-- FOOTER -->
 <!-- ========================= -->
 

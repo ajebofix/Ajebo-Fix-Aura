@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% block aura_area %}Historical records{% endblock %}
+{% block aura_layout %}form{% endblock %}
 {% block title %}Correct Historical Context{% endblock %}
 {% block page_title %}Correct Historical Context{% endblock %}
 {% block page_subtitle %}
@@ -6,7 +8,7 @@
 {% endblock %}
 
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
     <h2>Review the historical context</h2>
     <p class="muted">
         These notes explain reports, observations, decisions and uncertainty;

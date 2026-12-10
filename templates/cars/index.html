@@ -1,14 +1,17 @@
 {% extends "base.html" %}
+{% block aura_area %}Vehicle care{% endblock %}
+{% block aura_layout %}cockpit{% endblock %}
 
 {% block title %}Aura | My Vehicles{% endblock %}
 {% block page_title %}My vehicles{% endblock %}
 {% block page_subtitle %}The vehicles currently connected to your Aura account.{% endblock %}
 
 {% block content %}
-<section class="card">
+<section class="aura-garage-intro">
     <div class="section-head">
         <div>
-            <h2>Your vehicles</h2>
+            <p class="aura-command-kicker">PRIVATE GARAGE / VEHICLE RECORDS</p>
+            <h2>Your vehicle collection</h2>
             <p class="muted">Open a vehicle to see its current care, history and next steps.</p>
         </div>
         <a href="{{ url_for('cars.add_car') }}" class="btn btn-primary">Add vehicle</a>
@@ -16,9 +19,10 @@
 </section>
 
 {% if ownerships %}
-<section class="stack-list">
+<section class="aura-garage-grid">
     {% for ownership in ownerships %}
-    <div class="card">
+    <article class="card aura-garage-tile">
+        <div class="aura-garage-id"><span>VEHICLE {{ '%02d'|format(loop.index) }}</span><span>{{ ownership.car.year or "Year not recorded" }}</span></div>
         <div class="section-head">
             <div>
                 <h3>{{ ownership.car.decoded_display_name }} {{ ownership.car.year }}</h3>
@@ -64,7 +68,7 @@
             </a>
             {% endif %}
         </div>
-    </div>
+    </article>
     {% endfor %}
 </section>
 {% else %}

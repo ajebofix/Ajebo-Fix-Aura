@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% block aura_area %}Private account{% endblock %}
+{% block aura_layout %}detail{% endblock %}
 
 {% block title %}Aura | Privacy Centre{% endblock %}
 {% block page_title %}Privacy Centre{% endblock %}
@@ -7,7 +9,7 @@
 {% block content %}
 <div class="profile-page privacy-page">
 
-    <section class="card privacy-hero">
+    <section class="card privacy-hero" data-aura-panel="lead">
         <div class="profile-security-icon large" aria-hidden="true">✓</div>
         <div>
             <p class="profile-eyebrow">Private automotive health</p>

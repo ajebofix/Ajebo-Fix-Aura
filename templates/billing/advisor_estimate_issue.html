@@ -1,9 +1,11 @@
 {% extends "base.html" %}
+{% block aura_area %}Financial records{% endblock %}
+{% block aura_layout %}form{% endblock %}
 {% block title %}Review &amp; Issue Draft | Ajebo Fix{% endblock %}
 {% block page_title %}Review &amp; Issue Estimate{% endblock %}
 {% block page_subtitle %}Advisor approval · Native Billing record · No email sent{% endblock %}
 {% block content %}
-<section class="card">
+<section class="card" data-aura-panel="lead">
   <h2>Review before issuing</h2>
   <p>Issuing turns the existing Billing draft into an official estimate. It does
   <strong>not</strong> publish the document to a client, send an email,

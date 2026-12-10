@@ -1,6 +1,8 @@
 <!-- templates/admin/concerns.html -->
 
 {% extends "base.html" %}
+{% block aura_area %}Advisor operations{% endblock %}
+{% block aura_layout %}directory{% endblock %}
 
 {% block title %}Aura | Reported Concerns{% endblock %}
 
@@ -23,15 +25,7 @@ Client-reported observations awaiting professional review and action.
 <!-- FLASH -->
 <!-- ============================= -->
 
-{% with messages = get_flashed_messages(with_categories=true) %}
-{% if messages %}
-{% for category, message in messages %}
-<div class="flash {{ category }}">
-    {{ message }}
-</div>
-{% endfor %}
-{% endif %}
-{% endwith %}
+
 
 
 
@@ -45,7 +39,7 @@ Client-reported observations awaiting professional review and action.
 
 {% for fault in faults %}
 
-<div class="card concern-card">
+<div class="card concern-card" data-aura-panel="lead">
 
     <!-- Header -->
     <div class="section-head">

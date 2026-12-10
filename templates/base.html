@@ -6,27 +6,28 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="csrf-token" content="{{ csrf_token() }}">
-<meta name="theme-color" content="#111820">
+<meta name="theme-color" content="#060B14">
 <link rel="preload" href="{{ url_for('static', filename='images/aura-icon-health.png') }}" as="image">
 <style>
   /* First-paint only: a browser-controlled blank screen before HTML cannot be styled. */
-  html { background: #111820; }
+  html { background: #060B14; }
   .aura-loading-screen { display: none; }
   html.aura-starting .aura-loading-screen {
     position: fixed; inset: 0; z-index: 99999;
     display: flex; flex-direction: column; align-items: center;
     justify-content: center; gap: 14px;
     padding: 24px; text-align: center;
-    background: #111820; color: #f2f5f5;
+    background: radial-gradient(ellipse at 50% 40%,#14263a 0%,#060B14 55%); color: #f2f5f5;
+    pointer-events:none;
   }
   .aura-loading-symbol {
     display: flex; align-items: center; justify-content: center;
-    width: 110px; height: 110px; border-radius: 50%;
-    background: #202f3a; border: 1px solid rgba(171,198,210,.25);
-    box-shadow: none;
-    animation: none;
+    width: 164px; height: 164px; border-radius: 50%;
+    background: radial-gradient(circle,#182b40 0%,#0b1726 70%); border: 1px solid #34506b;
+    box-shadow: inset 0 0 0 5px #92c8e80d, 0 0 40px #16426355;
+    animation: aura-startup-arrive .46s cubic-bezier(.2,.75,.25,1) both;
   }
-  .aura-loading-symbol img { width: 80px; height: 80px; object-fit: contain; }
+  .aura-loading-symbol .aura-pulse { width: 126px; }
   .aura-loading-label { font: 600 21px/1.3 -apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif; letter-spacing: -.02em; }
   .aura-loading-context { font: 400 13px/1.6 Inter,system-ui,sans-serif; color: #b4c4cb; }
   .aura-loading-progress {
@@ -35,10 +36,10 @@
   }
   .aura-loading-progress:after {
     content: ""; display: block; height: 100%; width: 35%;
-    background: #abc8d6; border-radius: 3px;
+    background: #38c8ff; border-radius: 3px;
     animation: aura-progress 1.6s ease-in-out infinite alternate;
   }
-  @keyframes aura-breathe { 0%,100% { opacity:.86; transform:scale(.98) } 50% { opacity:1; transform:scale(1.025) } }
+  @keyframes aura-startup-arrive { from { opacity:.72; transform:scale(.96) } to { opacity:1; transform:scale(1) } }
   @keyframes aura-progress { from { transform:translateX(0) } to { transform:translateX(190%) } }
   @media (prefers-reduced-motion: reduce) {
     .aura-loading-symbol, .aura-loading-progress:after { animation: none !important; }
@@ -55,6 +56,11 @@
 href="{{ url_for('static', filename='images/aura-icon-health.png')}}">
 
 <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/aura-pulse.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/aura-signature-cockpit.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/aura-cockpit-experience.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/aura-signature-v3.css') }}">
+<script defer src="{{ url_for('static', filename='js/aura-signature-v3.js') }}"></script>
 {% if alert_history_styles is defined and alert_history_styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/alert-history.css') }}">
 {% endif %}
@@ -65,6 +71,12 @@ href="{{ url_for('static', filename='images/aura-icon-health.png')}}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/evidence-interaction.css') }}">
 {% endif %}
 
+<link rel="stylesheet" href="{{ url_for('static', filename='css/aura-signature-platform.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/aura-signature-motion.css') }}">
+<script defer src="{{ url_for('static', filename='js/aura-signature-motion.js') }}"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/aura-signature-professional.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/aura-signature-driver.css') }}">
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
@@ -72,10 +84,13 @@ href="{{ url_for('static', filename='images/aura-icon-health.png')}}">
 rel="stylesheet">
 
 </head>
-<body class="aura-app-body">
+{% set client_cockpit = current_user.is_authenticated and current_user.role in ['user', 'driver'] and request.endpoint != 'client_billing.owner_billing_document' %}
+{% set professional_cockpit = current_user.is_authenticated and current_user.role in ['admin', 'advisor'] %}
+<body class="aura-app-body{% if client_cockpit %} aura-client-cockpit{% if current_user.role == 'driver' %} aura-driver-cockpit{% endif %}{% elif not current_user.is_authenticated %} aura-auth-cockpit{% elif professional_cockpit %} aura-professional-cockpit{% endif %}" data-screen="{{ request.endpoint or '' }}">
 <div class="aura-loading-screen" role="status" aria-live="polite" aria-label="Loading Aura">
   <div class="aura-loading-symbol">
-    <img src="{{ url_for('static', filename='images/aura-icon-health.png') }}" alt="Aura" width="80" height="80">
+    {% from "components/aura_pulse.html" import aura_pulse %}
+    {{ aura_pulse("once") }}
   </div>
   <div class="aura-loading-label">Aura</div>
   <div class="aura-loading-context">Preparing your secure view…</div>
@@ -86,22 +101,13 @@ rel="stylesheet">
   var root = document.documentElement;
   function clearLoading() { root.classList.remove('aura-starting'); }
   // Keep this a genuine loading indicator, not an artificial wait.
-  if (document.readyState === 'complete') clearLoading();
-  else window.addEventListener('load', clearLoading, { once: true });
+  if (document.readyState !== 'loading') clearLoading();
+  else document.addEventListener('DOMContentLoaded', clearLoading, { once: true });
+  window.addEventListener('load', clearLoading, { once: true });
   // A failed asset must never leave the interface trapped behind a splash.
   window.setTimeout(clearLoading, 6500);
   window.addEventListener('pageshow', clearLoading);
-  document.addEventListener('click', function (event) {
-    var a = event.target.closest && event.target.closest('a[href]');
-    if (!a || event.defaultPrevented || event.button !== 0 || event.metaKey ||
-        event.ctrlKey || event.shiftKey || event.altKey ||
-        a.target === '_blank' || a.hasAttribute('download')) return;
-    try {
-      var url = new URL(a.href, location.href);
-      if (url.origin === location.origin && url.pathname !== location.pathname)
-        root.classList.add('aura-starting');
-    } catch (_) {}
-  });
+  // Native navigation is never intercepted or covered while the old page is still interactive.
 })();
 </script>
 
@@ -143,9 +149,10 @@ rel="stylesheet">
         toggle.classList.toggle("open", isOpen);
         document.body.classList.toggle("aura-menu-open", isOpen);
         toggle.setAttribute("aria-expanded", String(isOpen));
+        document.querySelector(".aura-mobile-more")?.setAttribute("aria-expanded", String(isOpen));
         overlay.setAttribute("aria-hidden", String(!isOpen));
         if (isOpen && close) close.focus();
-        else if (!isOpen && document.activeElement === close) toggle.focus();
+        else if (!isOpen && document.activeElement === close) (document.querySelector(".aura-mobile-more") || toggle).focus();
     }
     window.toggleSidebar = function (open) {
         const sidebar = document.querySelector(".sidebar");
@@ -157,7 +164,7 @@ rel="stylesheet">
             document.querySelector(".sidebar.open")) {
             event.preventDefault();
             setSidebarOpen(false);
-            document.querySelector(".mobile-toggle")?.focus();
+            (document.querySelector(".aura-mobile-more") || document.querySelector(".mobile-toggle"))?.focus();
         }
     });
     window.addEventListener("resize", function () {
@@ -165,7 +172,7 @@ rel="stylesheet">
     });
     document.addEventListener("DOMContentLoaded", function () {
         const currentPath = location.pathname.replace(/\/$/, "") || "/";
-        document.querySelectorAll(".side-nav .nav-item[href]").forEach(function (item) {
+        document.querySelectorAll(".side-nav .nav-item[href], .aura-mobile-nav a[href]").forEach(function (item) {
             try {
                 const url = new URL(item.href, location.origin);
                 if (url.origin === location.origin &&
@@ -307,8 +314,10 @@ rel="stylesheet">
     <main class="main-panel">
 
         <header class="topbar">
+            <div class="aura-topbar-mark aura-platform-mark">{{ aura_pulse("once") }}</div>
 
             <div>
+                <p class="aura-workspace-kicker">{% block aura_area %}Private care{% endblock %}</p>
                 <h1 class="page-title">
                     {% block page_title %}Aura{% endblock %}
                 </h1>
@@ -321,6 +330,9 @@ rel="stylesheet">
             </div>
 
             <div class="topbar-right">
+                {% if current_user.is_authenticated %}
+                <a class="aura-topbar-profile" href="{{ url_for('profiles.profile') }}" aria-label="My Profile">{{ (current_user.name or 'A')[:1]|upper }}</a>
+                {% endif %}
                 {% if current_user.is_authenticated %}
                 <span class="pill">
                     {{ aura_role_label }}
@@ -340,7 +352,7 @@ rel="stylesheet">
         {% endif %}
         {% endwith %}
 
-        <section class="content-area">
+        <section class="content-area aura-workflow" data-aura-layout="{% block aura_layout %}detail{% endblock %}">
             {% block content %}{% endblock %}
             {% if evidence_record_surface is defined and evidence_record_surface %}
                 <div id="reviewed-evidence-record">
@@ -354,6 +366,33 @@ rel="stylesheet">
         </footer>
 
     </main>
+
+    {% if client_cockpit %}
+    <nav class="aura-mobile-nav" aria-label="Quick navigation">
+      <a href="/dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7v10h-6v-6H9v6H3z"/></svg><span>Home</span></a>
+      <a href="{{ '/driver/dashboard' if current_user.role == 'driver' else url_for('cars.my_vehicles') }}"{% if current_user.role == 'driver' and (request.blueprint == 'driver' or request.endpoint in ['mileage.report_odometer', 'evidence_interaction.submit_vehicle_evidence']) %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 5 6h14l2 5v7H3zM3 11h18M7 15h2m6 0h2M5 18v2m14-2v2"/></svg><span>{{ 'Assigned' if current_user.role == 'driver' else 'Garage' }}</span></a>
+      <a href="{{ url_for('chat.rina_workspace') }}">{{ aura_pulse("static") }}<span>Rina</span></a>
+      <a href="{{ url_for('profiles.profile') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2z"/></svg><span>Profile</span></a>
+      <button type="button" class="aura-mobile-more" aria-controls="aura-sidebar" aria-expanded="false" onclick="toggleSidebar()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>More</span></button>
+    </nav>
+    {% elif professional_cockpit %}
+    <nav class="aura-mobile-nav aura-professional-nav" aria-label="Professional quick navigation">
+      {% if current_user.is_admin %}
+      <a href="{{ url_for('admin.admin_dashboard') }}"{% if request.endpoint in ['admin.admin_dashboard', 'advisor.admin_dashboard'] %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z"/></svg><span>Console</span></a>
+      <a href="{{ url_for('admin.admin_clients') }}"{% if request.endpoint == 'admin.admin_clients' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3zM16 4a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 5"/></svg><span>Clients</span></a>
+      {% else %}
+      <a href="/dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7v10h-6v-6H9v6H3z"/></svg><span>Home</span></a>
+      <a href="/auth/change-password"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg><span>Security</span></a>
+      {% endif %}
+      <a href="{{ url_for('chat.rina_workspace') }}">{{ aura_pulse("static") }}<span>Rina</span></a>
+      {% if current_user.is_admin %}
+      <a href="/admin/alerts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17h14l-2-4V8a5 5 0 0 0-10 0v5zM10 21h4"/></svg><span>Alerts</span></a>
+      {% else %}
+      <a href="{{ url_for('profiles.profile') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2z"/></svg><span>Profile</span></a>
+      {% endif %}
+      <button type="button" class="aura-mobile-more" aria-controls="aura-sidebar" aria-expanded="false" onclick="toggleSidebar()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>More</span></button>
+    </nav>
+    {% endif %}
 
 </div>
 

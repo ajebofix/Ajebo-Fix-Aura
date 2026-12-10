@@ -1,0 +1,96 @@
+/* Aura Signature Motion: decorative, progressive, no invented telemetry.
+   Motion never controls navigation, visibility of evidence, or authorization. */
+.aura-health-sweep,.aura-health-ring-reflection{display:none}
+@media screen {
+:root{
+  --aura-motion-press:100ms;
+  --aura-motion-control:180ms;
+  --aura-motion-enter:340ms;
+  --aura-motion-instrument:1050ms;
+  --aura-motion-ease:cubic-bezier(.2,.75,.25,1);
+}
+/* Replace the legacy blanket fade-up, including form buttons. */
+.aura-app-body :is(.card,.btn,.flash){animation:none}
+.aura-app-body .aura-workflow:not([data-aura-layout=document])>.card,
+.aura-app-body .aura-workflow:not([data-aura-layout=document])>.aura-command-header,
+.aura-app-body .aura-workflow:not([data-aura-layout=document])>.aura-professional-banner,
+.aura-app-body .aura-workflow:not([data-aura-layout=document])>.aura-garage-intro,
+.aura-app-body .aura-record-group:not([hidden]),
+.aura-public-motion [role=tabpanel]:not([hidden]),
+.aura-sharing-signature main>.hero,
+.aura-sharing-signature main>.panel{
+  animation:aura-surface-arrive var(--aura-motion-enter) var(--aura-motion-ease) both
+}
+@keyframes aura-surface-arrive{from{opacity:.83}to{opacity:1}}
+/* Small header entrance, without sliding or hiding page contents. */
+.aura-app-body .topbar,.aura-sharing-signature .brand,.aura-public-motion .hero-pulse-mark{
+  animation:aura-header-arrive var(--aura-motion-enter) var(--aura-motion-ease) both
+}
+@keyframes aura-header-arrive{from{opacity:.78}to{opacity:1}}
+.aura-app-body .aura-command-copy,.aura-public-motion .hero-copy,.aura-app-body .aura-garage-intro>h2{animation:aura-copy-arrive var(--aura-motion-enter) var(--aura-motion-ease) both}
+@keyframes aura-copy-arrive{from{opacity:.85;transform:translateY(5px)}to{opacity:1;transform:none}}
+/* Only interactive controls get tactile motion, not every passive card. */
+:is(.aura-app-body,.aura-public-motion,.aura-sharing-signature) :is(.btn,.button,button:not([disabled]),.nav-item,.aura-mobile-nav a,.aura-command-actions>a,summary,[role=tab]){
+  transition:background-color var(--aura-motion-control) ease,border-color var(--aura-motion-control) ease,box-shadow var(--aura-motion-control) ease,color var(--aura-motion-control) ease,transform var(--aura-motion-press) ease;
+}
+:is(.aura-app-body,.aura-public-motion,.aura-sharing-signature) :is(.btn,.button,button,.nav-item,.aura-mobile-nav a,.aura-command-actions>a,[role=tab]):not(:disabled):not([aria-disabled=true]):active{
+  transform:scale(.985)
+}
+:is(.aura-app-body,.aura-public-motion,.aura-sharing-signature) :is(input,select,textarea){transition:border-color var(--aura-motion-control) ease,box-shadow var(--aura-motion-control) ease}
+@media(hover:hover) and (pointer:fine){
+  .aura-app-body .aura-command-actions>a:hover{transform:translateY(-2px)}
+  .aura-app-body .aura-mobile-nav a:hover{filter:brightness(1.08)}
+}
+:is(.aura-app-body,.aura-public-motion,.aura-sharing-signature) details[open]>:not(summary){animation:aura-disclosure-arrive 220ms var(--aura-motion-ease) both}
+@keyframes aura-disclosure-arrive{from{opacity:.78}to{opacity:1}}
+/* The persistent circle/path is unchanged. The traveling accent never measures
+   a health score, and the recorded status text is immediately readable. */
+.aura-health-sweep{display:none;opacity:0;stroke-width:3;stroke-dasharray:15 100;stroke-dashoffset:16;pointer-events:none}
+:is(.aura-health-instrument,.demo-instrument).aura-instrument-arrived .aura-health-sweep{
+  display:block;animation:aura-instrument-sweep var(--aura-motion-instrument) var(--aura-motion-ease) 1 both
+}
+/* A short, complete bezel reflection—not a partial progress/rating gauge. */
+.aura-health-ring-reflection{stroke-dasharray:12 100;stroke-dashoffset:13;opacity:0;pointer-events:none}
+:is(.aura-health-instrument,.demo-instrument).aura-instrument-arrived .aura-health-ring-reflection{
+  display:block;animation:aura-bezel-sweep 1250ms linear 1 both;transform-origin:center;transform:rotate(-90deg)
+}
+@keyframes aura-bezel-sweep{0%{stroke-dashoffset:13;opacity:0}15%,65%{opacity:.65}100%{stroke-dashoffset:-100;opacity:0}}
+@keyframes aura-instrument-sweep{0%{stroke-dashoffset:16;opacity:0}15%,78%{opacity:.95}100%{stroke-dashoffset:-100;opacity:0}}
+/* Rina and historical analysis: continue only for their real existing active state. */
+.aura-app-body .rina-shell:not([data-busy=true]) .rina-presence-orb,
+.aura-app-body .rina-shell:not([data-busy=true]) #rina-loading .rina-bubble{animation:none!important}
+html.aura-motion-paused :is(.aura-pulse-trail,.aura-pulse-highlight,.aura-pulse-metal,.aura-health-sweep,.aura-health-ring-reflection,.historical-analysis-ring,.historical-analysis-track span){animation-play-state:paused!important}
+/* Cockpit cadence: items animate once when visible, not while offscreen.
+   Delay is capped, and content stays immediately readable. */
+.aura-app-body .aura-sequence-arrived{
+  animation:aura-cockpit-arrive 430ms var(--aura-motion-ease) both;
+  animation-delay:var(--aura-sequence-delay,0ms)
+}
+.aura-app-body .aura-sequence-arrived:nth-child(2){--aura-sequence-delay:45ms}
+.aura-app-body .aura-sequence-arrived:nth-child(3){--aura-sequence-delay:90ms}
+.aura-app-body .aura-sequence-arrived:nth-child(4){--aura-sequence-delay:135ms}
+@keyframes aura-cockpit-arrive{from{opacity:.86;transform:translateY(6px)}to{opacity:1;transform:none}}
+.aura-app-body .aura-record-dock>a{position:relative;transition:background-color 180ms,border-color 180ms,color 180ms}
+.aura-app-body .aura-record-dock>a[aria-current=location]::after{
+  content:"";position:absolute;left:14px;right:14px;bottom:4px;height:2px;
+  background:#88d6ff;border-radius:2px;transform-origin:center;
+  animation:aura-navigation-trace 240ms var(--aura-motion-ease) both;pointer-events:none
+}
+@keyframes aura-navigation-trace{from{transform:scaleX(.15);opacity:.45}to{transform:scaleX(1);opacity:1}}
+/* Actual response has a finite accent; an error does not signal success. */
+.aura-app-body .rina-shell[data-motion-phase=processing] .rina-presence{border-color:#68b5e6}
+.aura-app-body .rina-shell[data-motion-phase=response] .rina-presence{animation:aura-response-bezel 680ms var(--aura-motion-ease) 1 both}
+.aura-app-body .rina-shell .rina-message-arrived .rina-bubble{animation:aura-message-arrive 260ms var(--aura-motion-ease) both}
+@keyframes aura-response-bezel{0%{border-color:#84d9ff;box-shadow:0 0 0 0 #7dcfff40}100%{border-color:rgba(181,208,222,.3);box-shadow:0 0 0 9px #7dcfff00}}
+@keyframes aura-message-arrive{from{opacity:.85;transform:translateY(3px)}to{opacity:1;transform:none}}
+html.aura-motion-paused :is(.aura-sequence-arrived,.rina-message-arrived .rina-bubble,.rina-shell .rina-presence){animation-play-state:paused!important}
+@media(prefers-reduced-motion:reduce){
+  :is(.aura-app-body,.aura-sharing-signature,.aura-public-motion) *,
+  :is(.aura-app-body,.aura-sharing-signature,.aura-public-motion) *::before,
+  :is(.aura-app-body,.aura-sharing-signature,.aura-public-motion) *::after{
+    animation:none!important;transition:none!important;scroll-behavior:auto!important
+  }
+  :is(.aura-app-body,.aura-sharing-signature,.aura-public-motion) :is(.btn,.button,button,.nav-item,.aura-mobile-nav a,.aura-command-actions>a,[role=tab]):active{transform:none}
+  .aura-health-sweep,.aura-health-ring-reflection{display:none!important}
+}
+}

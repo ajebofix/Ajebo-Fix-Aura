@@ -1,6 +1,8 @@
 <!-- templates/cars/faults_list.html -->
 
 {% extends "base.html" %}
+{% block aura_area %}Vehicle care{% endblock %}
+{% block aura_layout %}directory{% endblock %}
 
 {% block title %}Aura | Reported Concerns{% endblock %}
 
@@ -34,7 +36,7 @@ Submitted observations currently under professional review.
 <!-- VEHICLE -->
 <!-- ======================= -->
 
-<section class="card">
+<section class="card" data-aura-panel="lead">
 
 <h2>Vehicle</h2>
 

@@ -37,7 +37,7 @@ def vehicle_health_trajectory(car_id):
         is_active=True,
     ).first_or_404()
 
-    trajectory = HealthTrendService.analyze_car_trend(car_id)
+    trajectory = HealthTrendService.analyze_car_trajectory(car_id)
 
     return (
         jsonify(

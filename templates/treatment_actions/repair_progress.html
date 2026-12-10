@@ -61,7 +61,7 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <div class="form-group">
             <label class="label">Milestone</label>
-            <select class="input" name="milestone">
+            <select class="input" name="milestone" aria-label="Milestone">
                 {% for milestone in milestones %}
                 <option value="{{ milestone }}">{{ milestone|replace("_", " ")|title }}</option>
                 {% endfor %}
@@ -70,7 +70,7 @@
 
         <div class="form-group">
             <label class="label">When it happened</label>
-            <input class="input" type="datetime-local" name="occurred_at">
+            <input class="input" type="datetime-local" name="occurred_at" aria-label="When it happened">
             <p class="muted">Leave blank if the exact time is not important or not known.</p>
         </div>
 
@@ -78,7 +78,7 @@
             <label class="label">What happened</label>
             <textarea
                 class="input"
-                name="summary"
+                name="summary" aria-label="What happened"
                 rows="5"
                 maxlength="3000"
                 required
@@ -124,7 +124,7 @@
             <input
                 class="input"
                 type="text"
-                name="job_reference"
+                name="job_reference" aria-label="Job reference"
                 maxlength="80"
                 value="JOB-2026-003"
                 placeholder="Example: JOB-2026-003"
@@ -133,7 +133,7 @@
 
         <div class="form-group">
             <label class="label">Source service document</label>
-            <select class="input" name="source_evidence_id">
+            <select class="input" name="source_evidence_id" aria-label="Source service document">
                 <option value="">No source document selected</option>
                 {% for evidence in service_documents %}
                 <option value="{{ evidence.id }}" {% if evidence.id == 225 %}selected{% endif %}>

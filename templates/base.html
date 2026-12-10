@@ -166,7 +166,7 @@ rel="stylesheet">
             sidebar.removeAttribute("role");
             sidebar.removeAttribute("aria-modal");
             if (wasOpen && isMobile) {
-                const target = previousFocus?.getClientRects().length ? previousFocus :
+                const target = (previousFocus?.offsetWidth || previousFocus?.offsetHeight) ? previousFocus :
                     (document.querySelector(".aura-mobile-more") || toggle);
                 target?.focus();
             }
@@ -187,7 +187,7 @@ rel="stylesheet">
             const sidebar = document.querySelector(".sidebar.open");
             if (!sidebar) return;
             const focusable = [...sidebar.querySelectorAll('a[href], button:not([disabled]), input:not([type=hidden]):not([disabled])')]
-                .filter(el => el.getClientRects().length);
+                .filter(el => el.offsetWidth || el.offsetHeight);
             const first = focusable[0], last = focusable[focusable.length - 1];
             if (!first) return;
             if (event.shiftKey && (document.activeElement === first || !sidebar.contains(document.activeElement))) {

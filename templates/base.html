@@ -17,16 +17,17 @@
     display: flex; flex-direction: column; align-items: center;
     justify-content: center; gap: 14px;
     padding: 24px; text-align: center;
-    background: #060B14; color: #f2f5f5;
+    background: radial-gradient(ellipse at 50% 40%,#14263a 0%,#060B14 55%); color: #f2f5f5;
+    pointer-events:none;
   }
   .aura-loading-symbol {
     display: flex; align-items: center; justify-content: center;
-    width: 136px; height: 118px; border-radius: 20px;
-    background: #101c2c; border: 1px solid #34506b;
-    box-shadow: none;
-    animation: none;
+    width: 164px; height: 164px; border-radius: 50%;
+    background: radial-gradient(circle,#182b40 0%,#0b1726 70%); border: 1px solid #34506b;
+    box-shadow: inset 0 0 0 5px #92c8e80d, 0 0 40px #16426355;
+    animation: aura-startup-arrive .46s cubic-bezier(.2,.75,.25,1) both;
   }
-  .aura-loading-symbol .aura-pulse { width: 112px; }
+  .aura-loading-symbol .aura-pulse { width: 126px; }
   .aura-loading-label { font: 600 21px/1.3 -apple-system,BlinkMacSystemFont,Inter,system-ui,sans-serif; letter-spacing: -.02em; }
   .aura-loading-context { font: 400 13px/1.6 Inter,system-ui,sans-serif; color: #b4c4cb; }
   .aura-loading-progress {
@@ -38,7 +39,7 @@
     background: #38c8ff; border-radius: 3px;
     animation: aura-progress 1.6s ease-in-out infinite alternate;
   }
-  @keyframes aura-breathe { 0%,100% { opacity:.86; transform:scale(.98) } 50% { opacity:1; transform:scale(1.025) } }
+  @keyframes aura-startup-arrive { from { opacity:.72; transform:scale(.96) } to { opacity:1; transform:scale(1) } }
   @keyframes aura-progress { from { transform:translateX(0) } to { transform:translateX(190%) } }
   @media (prefers-reduced-motion: reduce) {
     .aura-loading-symbol, .aura-loading-progress:after { animation: none !important; }
@@ -97,8 +98,9 @@ rel="stylesheet">
   var root = document.documentElement;
   function clearLoading() { root.classList.remove('aura-starting'); }
   // Keep this a genuine loading indicator, not an artificial wait.
-  if (document.readyState === 'complete') clearLoading();
-  else window.addEventListener('load', clearLoading, { once: true });
+  if (document.readyState !== 'loading') clearLoading();
+  else document.addEventListener('DOMContentLoaded', clearLoading, { once: true });
+  window.addEventListener('load', clearLoading, { once: true });
   // A failed asset must never leave the interface trapped behind a splash.
   window.setTimeout(clearLoading, 6500);
   window.addEventListener('pageshow', clearLoading);

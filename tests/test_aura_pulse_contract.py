@@ -22,7 +22,7 @@ def test_pulse_uses_original_artwork_and_is_decorative():
 
 def test_motion_is_bounded_and_busy_state_is_real():
     css = read("static/css/aura-pulse.css")
-    assert "2.8s ease-in-out 1 both" in css
+    assert "--pulse-period:2.8s;--pulse-repeats:1" in css
     assert '.rina-shell[data-busy="true"] .aura-pulse--busy' in css
     assert "prefers-reduced-motion:reduce" in css
     assert "animation:none!important" in css
@@ -33,7 +33,7 @@ def test_motion_is_bounded_and_busy_state_is_real():
     assert "setTimeout(clearLoading, 6500)" in base
     assert 'aura_pulse("intro")' in read("templates/public/home.html")
     assert 'aura_pulse("intro")' in read("templates/dashboard.html")
-    assert "4s ease-in-out 3 both" in css
+    assert "--pulse-period:3.6s;--pulse-repeats:2" in css
 
 
 def test_cockpit_remains_visual_only():
@@ -108,7 +108,7 @@ def test_motion_loads_every_shell_and_preserves_record_truth():
     assert "@media screen" in css
     assert "prefers-reduced-motion:reduce" in css
     assert "data-aura-layout=document" in css
-    assert ".historical-analysis-overlay.is-active" in css
+    assert ".historical-analysis-overlay.is-active" in read("static/css/aura-pulse.css")
     assert ".rina-shell:not([data-busy=true])" in css
     assert "animation-play-state:paused" in css
     assert 'aura_pulse("busy")' in read("templates/historical_ingestion/_analysis_overlay.html")
@@ -128,3 +128,26 @@ def test_motion_observer_runtime_is_progressive_and_respects_preferences():
         [node, str(ROOT / "tests" / "aura_motion_runtime.cjs")],
         cwd=ROOT, check=True, capture_output=True, text=True,
     )
+
+
+
+def test_signature_motion_polish_preserves_truth_and_bounded_choreography():
+    pulse = read("static/css/aura-pulse.css")
+    macro = read("templates/components/aura_pulse.html")
+    assert "aura-metal-reflection" in pulse
+    assert "aura-pulse-reply" in pulse
+    assert "aura-pulse-metal--silver" in macro
+    assert "aura-pulse-metal--blue" in macro
+    assert "--pulse-repeats:infinite" in pulse
+    rina = read("templates/components/rina_chat.html")
+    assert 'responseReceived = typeof data.reply === "string" && Boolean(data.reply.trim())' in rina
+    assert 'shell.dataset.motionPhase = phase' in rina
+    assert 'responseReceived = false;' in rina
+    assert 'matchMedia("(prefers-reduced-motion: reduce)")' in rina
+    base = read("templates/base.html")
+    assert "DOMContentLoaded', clearLoading" in base
+    assert "pointer-events:none" in base
+    css = read("static/css/aura-signature-motion.css")
+    for marker in ("aura-cockpit-arrive", "135ms", "aura-navigation-trace", "aura-bezel-sweep", "aura-message-arrive"):
+        assert marker in css
+    assert "aura-health-ring-reflection" in read("templates/partials/health_overview.html")

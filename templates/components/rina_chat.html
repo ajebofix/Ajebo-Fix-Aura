@@ -12,6 +12,7 @@
     data-page-car-id="{{ rina_page_car_id or '' }}"
     data-csrf-token="{{ csrf_token() }}"
     data-professional="{{ 'true' if rina_professional else 'false' }}"
+    data-motion-phase="ready"
 >
 
     <div class="rina-header">
@@ -230,6 +231,7 @@
     let selectedCarId = null;
     let selectedAuthority = null;
     let loading = false;
+    let responseReceived = false;
     let accountWelcome = null;
     let rinaVoice = null;
     const mobileMultilineEnter = (
@@ -482,6 +484,7 @@
     }
 
     function scrollToLatest(behavior = "smooth") {
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) behavior = "auto";
         messagesEl.scrollTo({ top: messagesEl.scrollHeight, behavior });
         window.setTimeout(updateJumpLatest, behavior === "smooth" ? 220 : 0);
     }
@@ -524,10 +527,12 @@
 
     function setChatEnabled(enabled) {
         shell.dataset.busy = loading ? "true" : "false";
+        // Motion follows actual request/reply state, never a timer or fabricated progress.
+        const phase = loading ? "processing" : responseReceived && enabled ? "response" : enabled ? "ready" : "unavailable";
+        shell.dataset.motionPhase = phase;
+        if (loading) responseReceived = false;
         if (presenceStatusEl) {
-            presenceStatusEl.textContent = loading
-                ? "Working with your request"
-                : "Ready for your questions";
+            presenceStatusEl.textContent = {processing: "Working with your request", response: "Response received · Ready for your questions", ready: "Ready for your questions", unavailable: "Choose an available context"}[phase];
         }
         inputEl.disabled = !enabled || loading;
         if (vehicleSelectEl) vehicleSelectEl.disabled = loading;
@@ -1482,7 +1487,9 @@
                 selectedAuthority = data.authority;
                 updateAuthorityBanner();
             }
-            appendMessage("assistant", data.reply || "Rina could not produce a safe response.");
+            const replyNode = appendMessage("assistant", data.reply || "Rina could not produce a safe response.");
+            responseReceived = typeof data.reply === "string" && Boolean(data.reply.trim());
+            if (responseReceived) replyNode.classList.add("rina-message-arrived");
 
             if (data.intent === "booking" && data.car_id) {
                 appendBookingCTA(data.car_id);
@@ -1492,6 +1499,7 @@
                 speak(data.reply);
             }
         } catch (error) {
+            responseReceived = false;
             loadingNode.remove();
 
             if (error.status === 403) {

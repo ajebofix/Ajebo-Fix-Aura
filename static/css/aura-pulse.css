@@ -1,13 +1,41 @@
-/* Aura Pulse: original brand artwork, not diagnostic telemetry. */
+/* The exact approved Aura artwork remains fixed. These are light reflections,
+   not a recreated emblem, medical ECG, score or vehicle signal. */
 .aura-pulse{display:block;width:100%;height:auto;aspect-ratio:590/510;overflow:hidden;flex:none}
-.aura-pulse-trail,.aura-pulse-highlight{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:6 106;stroke-dashoffset:8;opacity:0;pointer-events:none}
+.aura-pulse-trail,.aura-pulse-highlight,.aura-pulse-metal{fill:none;stroke-linecap:round;stroke-linejoin:round;opacity:0;pointer-events:none}
+.aura-pulse-trail,.aura-pulse-highlight{stroke-dasharray:9 107;stroke-dashoffset:12}
 .aura-pulse-trail{stroke:#38c8ff;stroke-width:20;filter:blur(5px)}
 .aura-pulse-highlight{stroke:#e5fbff;stroke-width:5}
-.aura-pulse--once .aura-pulse-trail,.aura-pulse--once .aura-pulse-highlight{animation:aura-pulse-travel 2.8s ease-in-out 1 both}
-.rina-shell[data-busy="true"] .aura-pulse--busy .aura-pulse-trail,.rina-shell[data-busy="true"] .aura-pulse--busy .aura-pulse-highlight{animation:aura-pulse-travel 3s ease-in-out infinite}
-@keyframes aura-pulse-travel{0%{stroke-dashoffset:8;opacity:0}10%{opacity:1}88%{opacity:1}100%{stroke-dashoffset:-103;opacity:0}}
-@media(prefers-reduced-motion:reduce){.aura-pulse-trail,.aura-pulse-highlight{animation:none!important;opacity:0!important}}
-@media print{.aura-pulse-trail,.aura-pulse-highlight{display:none!important}}
-/* The entrance identity gets three visible sweeps; Rina continues only while busy. */
-.aura-pulse--intro .aura-pulse-trail,.aura-pulse--intro .aura-pulse-highlight{animation:aura-pulse-travel 4s ease-in-out 3 both}
-@media(prefers-reduced-motion:reduce){.aura-pulse--intro .aura-pulse-trail,.aura-pulse--intro .aura-pulse-highlight{animation:none!important;opacity:0!important}}
+.aura-pulse-metal{stroke:#e6f7ff;stroke-width:5;stroke-dasharray:10 110;stroke-dashoffset:12}
+.aura-pulse-metal--blue{stroke:#b8f2ff}
+.aura-pulse--once{--pulse-period:2.8s;--pulse-repeats:1}
+.aura-pulse--intro{--pulse-period:3.6s;--pulse-repeats:2}
+.rina-shell[data-busy="true"] .aura-pulse--busy,.historical-analysis-overlay.is-active .aura-pulse--busy{--pulse-period:3.6s;--pulse-repeats:infinite}
+.rina-shell[data-motion-phase=response] .aura-pulse--busy{--pulse-period:2.4s;--pulse-repeats:1}
+:is(.aura-pulse--once,.aura-pulse--intro,.rina-shell[data-busy="true"] .aura-pulse--busy,.rina-shell[data-motion-phase=response] .aura-pulse--busy,.historical-analysis-overlay.is-active .aura-pulse--busy) :is(.aura-pulse-trail,.aura-pulse-highlight){animation:aura-pulse-travel var(--pulse-period) linear var(--pulse-repeats) both}
+:is(.aura-pulse--once,.aura-pulse--intro,.rina-shell[data-motion-phase=response] .aura-pulse--busy) .aura-pulse-metal{animation:aura-metal-reflection var(--pulse-period) linear var(--pulse-repeats) both}
+.rina-shell[data-motion-phase=response] .aura-pulse--busy :is(.aura-pulse-trail,.aura-pulse-highlight){animation-name:aura-pulse-reply}
+.aura-pulse-metal--silver{animation-direction:reverse}
+@keyframes aura-pulse-travel{
+  0%{stroke-dashoffset:12;opacity:0}
+  7%{opacity:.95}
+  19%{stroke-dashoffset:-22;opacity:.85}
+  29%{stroke-dashoffset:-56;opacity:1}
+  37%{stroke-dashoffset:-56;opacity:.45}
+  53%{stroke-dashoffset:-103;opacity:.95}
+  63%,100%{stroke-dashoffset:-108;opacity:0}
+}
+@keyframes aura-pulse-reply{
+  0%{stroke-dashoffset:12;opacity:0}
+  8%{opacity:.95}
+  40%{stroke-dashoffset:-56;opacity:1}
+  65%{stroke-dashoffset:-103;opacity:.95}
+  75%,100%{stroke-dashoffset:-108;opacity:0}
+}
+@keyframes aura-metal-reflection{
+  0%,43%{stroke-dashoffset:12;opacity:0}
+  50%{opacity:.65}
+  77%{stroke-dashoffset:-102;opacity:.7}
+  86%,100%{stroke-dashoffset:-108;opacity:0}
+}
+@media(prefers-reduced-motion:reduce){.aura-pulse-trail,.aura-pulse-highlight,.aura-pulse-metal{animation:none!important;opacity:0!important}}
+@media print{.aura-pulse-trail,.aura-pulse-highlight,.aura-pulse-metal{display:none!important}}

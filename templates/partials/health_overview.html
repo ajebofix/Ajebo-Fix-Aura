@@ -23,7 +23,7 @@
 {% macro health_overview(health, evidence_href, compact=false) %}
 <div class="aura-evidence-health" aria-label="Health Overview">
     <div class="aura-health-instrument" data-state="{{ health.health_status|default('unknown', true) }}">
-      <span class="aura-health-dial" aria-hidden="true"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27"/><path d="M12 33h10l5-8 6 16 6-12 4 4h9"/><path class="aura-health-sweep" pathLength="100" d="M12 33h10l5-8 6 16 6-12 4 4h9"/></svg></span>
+      <span class="aura-health-dial" aria-hidden="true"><svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="27"/><circle class="aura-health-ring-reflection" cx="32" cy="32" r="27" pathLength="100"/><path d="M12 33h10l5-8 6 16 6-12 4 4h9"/><path class="aura-health-sweep" pathLength="100" d="M12 33h10l5-8 6 16 6-12 4 4h9"/></svg></span>
       <div><p class="aura-evidence-health-kicker">Health Overview</p>
       <strong class="aura-evidence-health-status" data-state="{{ health.health_status|default('unknown', true) }}">{{ health.label or "Not yet assessed" }}</strong>
       <small class="aura-health-source">Recorded care status · not live telemetry</small></div>

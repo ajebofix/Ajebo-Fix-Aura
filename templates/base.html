@@ -74,6 +74,7 @@ href="{{ url_for('static', filename='images/aura-icon-health.png')}}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/aura-signature-platform.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/aura-signature-motion.css') }}">
 <script defer src="{{ url_for('static', filename='js/aura-signature-motion.js') }}"></script>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/aura-signature-professional.css') }}">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -83,7 +84,8 @@ rel="stylesheet">
 
 </head>
 {% set client_cockpit = current_user.is_authenticated and current_user.role in ['user', 'driver'] and request.endpoint != 'client_billing.owner_billing_document' %}
-<body class="aura-app-body{% if client_cockpit %} aura-client-cockpit{% elif not current_user.is_authenticated %} aura-auth-cockpit{% elif current_user.role in ['admin','advisor'] %} aura-professional-cockpit{% endif %}" data-screen="{{ request.endpoint or '' }}">
+{% set professional_cockpit = current_user.is_authenticated and current_user.role in ['admin', 'advisor'] %}
+<body class="aura-app-body{% if client_cockpit %} aura-client-cockpit{% elif not current_user.is_authenticated %} aura-auth-cockpit{% elif professional_cockpit %} aura-professional-cockpit{% endif %}" data-screen="{{ request.endpoint or '' }}">
 <div class="aura-loading-screen" role="status" aria-live="polite" aria-label="Loading Aura">
   <div class="aura-loading-symbol">
     {% from "components/aura_pulse.html" import aura_pulse %}
@@ -370,6 +372,23 @@ rel="stylesheet">
       <a href="{{ '/driver/dashboard' if current_user.role == 'driver' else url_for('cars.my_vehicles') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 5 6h14l2 5v7H3zM3 11h18M7 15h2m6 0h2M5 18v2m14-2v2"/></svg><span>{{ 'Assigned' if current_user.role == 'driver' else 'Garage' }}</span></a>
       <a href="{{ url_for('chat.rina_workspace') }}">{{ aura_pulse("static") }}<span>Rina</span></a>
       <a href="{{ url_for('profiles.profile') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2z"/></svg><span>Profile</span></a>
+      <button type="button" class="aura-mobile-more" aria-controls="aura-sidebar" aria-expanded="false" onclick="toggleSidebar()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>More</span></button>
+    </nav>
+    {% elif professional_cockpit %}
+    <nav class="aura-mobile-nav aura-professional-nav" aria-label="Professional quick navigation">
+      {% if current_user.is_admin %}
+      <a href="{{ url_for('admin.admin_dashboard') }}"{% if request.endpoint in ['admin.admin_dashboard', 'advisor.admin_dashboard'] %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z"/></svg><span>Console</span></a>
+      <a href="{{ url_for('admin.admin_clients') }}"{% if request.endpoint == 'admin.admin_clients' %} aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3zM16 4a3 3 0 0 1 0 6m2 4a5 5 0 0 1 3 5"/></svg><span>Clients</span></a>
+      {% else %}
+      <a href="/dashboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 3l9 7v10h-6v-6H9v6H3z"/></svg><span>Home</span></a>
+      <a href="/auth/change-password"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg><span>Security</span></a>
+      {% endif %}
+      <a href="{{ url_for('chat.rina_workspace') }}">{{ aura_pulse("static") }}<span>Rina</span></a>
+      {% if current_user.is_admin %}
+      <a href="/admin/alerts"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17h14l-2-4V8a5 5 0 0 0-10 0v5zM10 21h4"/></svg><span>Alerts</span></a>
+      {% else %}
+      <a href="{{ url_for('profiles.profile') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2z"/></svg><span>Profile</span></a>
+      {% endif %}
       <button type="button" class="aura-mobile-more" aria-controls="aura-sidebar" aria-expanded="false" onclick="toggleSidebar()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>More</span></button>
     </nav>
     {% endif %}

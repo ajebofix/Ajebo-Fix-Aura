@@ -60,7 +60,7 @@ def test_signature_v3_is_structural_and_preserves_record_navigation():
     assert "record-supporting-evidence" in record
     assert "aura-rina-workspace-grid" in read("templates/chat/workspace.html")
     assert "aura-garage-tile" in read("templates/cars/index.html")
-    assert "aura-professional-banner" in read("templates/admin/dashboard.html")
+    assert "aura-professional-command" in read("templates/admin/dashboard.html")
     assert "aura-access-layout" in read("templates/login.html")
     assert "demo-instrument" in read("templates/public/home.html")
     script = read("static/js/aura-signature-v3.js")

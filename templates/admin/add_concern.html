@@ -16,16 +16,6 @@ Advisor-recorded owner or driver report. Available before, during or after a con
 
 <h1>Record Reported Concern</h1>
 
-<!-- FLASH MESSAGES -->
- {% with messages = get_flashed_messages(with_categories=true) %}
- {% if messages %}
- {% for category, message in messages %}
- <div class="flash {{ category }}">
-    {{ message }}
- </div>
- {% endfor %}
- {% endif %}
- {% endwith %}
 
 
  <!-- ===================== -->

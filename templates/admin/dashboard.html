@@ -9,12 +9,28 @@
 {% block page_title %}Advisor Console{% endblock %}
 
 {% block page_subtitle %}
-Operational command center for client vehicles, health intelligence, and advisory oversight.
+Client vehicles, health intelligence and advisory oversight.
 {% endblock %}
 
 {% block content %}
 
-<section class="aura-professional-banner"><div><p class="aura-command-kicker">AJEBO FIX / PROFESSIONAL OPERATIONS</p><h2>Advisor command centre</h2><p>Prioritise client care and review evidence within your authorised scope.</p></div><a href="{{ url_for('chat.rina_workspace') }}" class="btn btn-primary">Open advisor workspace</a></section>
+{% from "components/aura_pulse.html" import aura_pulse %}
+{% from "components/aura_professional_glyph.html" import professional_glyph %}
+<section class="aura-command-header aura-professional-command aura-professional-overview" aria-labelledby="professional-command-title">
+    <div class="aura-command-copy">
+        <p class="aura-command-kicker">AJEBO FIX / PROFESSIONAL OPERATIONS</p>
+        <h2 id="professional-command-title">Advisor command centre</h2>
+        <p>Prioritise client care and review evidence within your authorised scope.</p>
+    </div>
+    <div class="aura-command-pulse">{{ aura_pulse("intro") }}<span>AURA PULSE</span><small>Private care intelligence</small></div>
+    {% if stats %}
+    <div class="aura-command-summary">
+            <div><strong>{{ stats.clients }}</strong><span>Clients</span></div>
+            <div><strong>{{ stats.vehicles }}</strong><span>Vehicles</span></div>
+            <div><strong>{{ stats.active_assignments if stats.active_assignments is defined else stats.active_care_assignments }}</strong><span>Care assignments</span></div>
+    </div>
+    {% endif %}
+</section>
 <section class="card aura-advisor-search">
     <form method="GET" action="{{ url_for('admin.admin_global_search') }}">
         <label for="q">Search Vehicles, Clients, VIN, Plate, Phone</label>
@@ -23,7 +39,7 @@ Operational command center for client vehicles, health intelligence, and advisor
                 type="text"
                 id="q"
                 name="q"
-                placeholder="Search VIN, plate, owner, phone..."
+                placeholder="VIN, plate, owner, phone…"
                 required
             >
             <button type="submit" class="btn btn-primary">Search</button>
@@ -31,35 +47,20 @@ Operational command center for client vehicles, health intelligence, and advisor
     </form>
 </section>
 
-{% with messages = get_flashed_messages(with_categories=true) %}
-{% if messages %}
-{% for category, message in messages %}
-<div class="flash {{ category }}">{{ message }}</div>
-{% endfor %}
-{% endif %}
-{% endwith %}
-
-{% if stats %}
-<section class="dashboard-grid aura-advisor-metrics">
-    <div class="card stat-card">
-        <div class="stat-label">Clients</div>
-        <div class="stat-value">{{ stats.clients }}</div>
-        <p class="muted">Active client accounts enrolled in Aura.</p>
-    </div>
-
-    <div class="card stat-card">
-        <div class="stat-label">Vehicles</div>
-        <div class="stat-value">{{ stats.vehicles }}</div>
-        <p class="muted">Registered vehicles under monitoring.</p>
-    </div>
-
-    <div class="card stat-card">
-        <div class="stat-label">Care Assignments</div>
-        <div class="stat-value">{{ stats.active_assignments }}</div>
-        <p class="muted">Vehicles currently under active management.</p>
-    </div>
+<section class="aura-command-actions" aria-label="Quick actions">
+    <a href="{{ url_for('chat.rina_workspace') }}"><span class="aura-action-glyph">{{ aura_pulse("static") }}</span><strong>Ask Rina</strong><small>Open advisor workspace</small></a>
+    <a href="{{ url_for('admin.advisor_control_panel') }}"><span class="aura-action-glyph">{{ professional_glyph("console") }}</span><strong>Advisor Panel</strong><small>Professional oversight</small></a>
+    <a href="{{ url_for('admin.admin_priority_queue') }}"><span class="aura-action-glyph">{{ professional_glyph("priority") }}</span><strong>Priority Requests</strong><small>Review requests</small></a>
+    <a href="{{ url_for('admin.admin_alert_center') }}"><span class="aura-action-glyph">{{ professional_glyph("alerts") }}</span><strong>Alert Center</strong><small>Follow up on alerts</small></a>
+    <a href="{{ url_for('admin.admin_fleet_health') }}"><span class="aura-action-glyph">{{ professional_glyph("fleet") }}</span><strong>Fleet Health</strong><small>Vehicle overview</small></a>
+    <a href="{{ url_for('admin.admin_reported_concerns') }}"><span class="aura-action-glyph">{{ professional_glyph("concerns") }}</span><strong>Concerns</strong><small>Reported issues</small></a>
+    <a href="{{ url_for('admin.admin_clients') }}"><span class="aura-action-glyph">{{ professional_glyph("clients") }}</span><strong>Clients</strong><small>Client records</small></a>
+    <a href="{{ url_for('client_billing.advisor_billing_index') }}"><span class="aura-action-glyph">{{ professional_glyph("billing") }}</span><strong>Billing &amp; Accounts</strong><small>Financial operations</small></a>
+    <a href="{{ url_for('owner_onboarding.create_client') }}"><span class="aura-action-glyph">{{ professional_glyph("add") }}</span><strong>Add Client</strong><small>Client onboarding</small></a>
+    <a href="{{ url_for('dashboard.aura_home') }}"><span class="aura-action-glyph">{{ professional_glyph("home") }}</span><strong>Client View</strong><small>Account dashboard</small></a>
 </section>
 
+{% if stats %}
 <section class="dashboard-grid">
     <div class="card">
         <h2>Records Intelligence</h2>
@@ -108,47 +109,6 @@ Operational command center for client vehicles, health intelligence, and advisor
     {% endfor %}
 </section>
 {% endif %}
-
-<section class="card">
-    <h2>Quick Actions</h2>
-    <p><a href="{{ url_for('chat.rina_workspace') }}" class="btn btn-primary">Ask Rina</a></p>
-    <div class="button-grid">
-        <a href="{{ url_for('admin.advisor_control_panel') }}" class="btn btn-primary">
-            Advisor Panel
-        </a>
-
-        <a href="{{ url_for('admin.admin_priority_queue') }}" class="btn btn-primary">
-            Priority Requests
-        </a>
-
-        <a href="{{ url_for('admin.admin_alert_center') }}" class="btn btn-secondary">
-            Alert Center
-        </a>
-
-        <a href="{{ url_for('admin.admin_fleet_health') }}" class="btn btn-secondary">
-            Fleet Health
-        </a>
-
-        <a href="{{ url_for('admin.admin_reported_concerns') }}" class="btn btn-warning">
-            Concerns
-        </a>
-
-        <a href="{{ url_for('admin.admin_clients') }}" class="btn btn-primary">
-            Clients
-        </a>
-        <a href="{{ url_for('client_billing.advisor_billing_index') }}" class="btn btn-primary">
-            Billing &amp; Accounts
-        </a>
-
-        <a href="{{ url_for('owner_onboarding.create_client') }}" class="btn btn-primary">
-            Add Client
-        </a>
-
-        <a href="{{ url_for('dashboard.aura_home') }}" class="btn btn-neutral">
-            Client View
-        </a>
-    </div>
-</section>
 
 <section class="card">
     <h2>Secure Exit</h2>

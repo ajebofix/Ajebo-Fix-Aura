@@ -50,6 +50,25 @@ Your vehicle is under professional care.
     <a href="{{ url_for('cars.owner_treatment_plans') }}"><span class="aura-action-glyph">＋</span><strong>Treatment plans</strong><small>Review your care</small></a>
     {% if current_user.role == "user" and current_user.email_verified_at %}<a href="{{ url_for('client_billing.owner_financial_records_index') }}"><span class="aura-action-glyph">▤</span><strong>Financial records</strong><small>Billing &amp; accounts</small></a>{% endif %}
 </section>
+{% elif dashboard_mode in ['advisor', 'administrator'] %}
+{% from "components/aura_professional_glyph.html" import professional_glyph %}
+{% from "components/aura_pulse.html" import aura_pulse %}
+<section class="aura-command-header aura-professional-command" aria-labelledby="professional-home-title">
+    <div class="aura-command-copy">
+        <p class="aura-command-kicker">AJEBO FIX / PROFESSIONAL OPERATIONS</p>
+        <h2 id="professional-home-title">{{ 'Administrator' if dashboard_mode == 'administrator' else 'Advisor' }} cockpit</h2>
+        <p>Professional automotive health, governed by your account's authorised scope.</p>
+    </div>
+    <div class="aura-command-pulse">{{ aura_pulse("intro") }}<span>AURA PULSE</span><small>Private care intelligence</small></div>
+</section>
+<section class="aura-command-actions" aria-label="Professional quick actions">
+    {% if dashboard_mode == 'administrator' %}
+    <a href="/admin/dashboard"><span class="aura-action-glyph">{{ professional_glyph("console") }}</span><strong>Advisor Console</strong><small>Professional operations</small></a>
+    {% endif %}
+    <a href="{{ url_for('chat.rina_workspace') }}"><span class="aura-action-glyph">{{ aura_pulse("static") }}</span><strong>Open Advisor Workspace</strong><small>Context-aware guidance</small></a>
+    <a href="{{ url_for('profiles.profile') }}"><span class="aura-action-glyph">{{ professional_glyph("profile") }}</span><strong>Profile</strong><small>Account information</small></a>
+    <a href="/auth/change-password"><span class="aura-action-glyph">{{ professional_glyph("security") }}</span><strong>Security</strong><small>Manage account access</small></a>
+</section>
 {% endif %}
 
 <div class="card aura-relationship-card" style="margin-bottom: 18px;">

@@ -1,0 +1,128 @@
+/* Professional cockpit: the same Aura identity as the private garage.
+   Screen-only presentation. Document layouts intentionally retain paper tokens. */
+@media screen {
+.aura-professional-cockpit{
+  --bg1:#090f1b;--bg2:#111e30;--glass:#111e30;--glass-strong:#131f31;
+  --text:#edf4fb;--muted:#afc2d6;--border:#344d66;--blue:#8ed7ff;--blue2:#38c8ff;
+  --work-surface:#111e30;--work-secondary:#0c1727;--work-ink:#edf5ff;
+  --work-line:#38516b;--work-muted:#afc5db;--work-accent:#71caff;
+  --shadow-sm:0 4px 15px #02060d44;--shadow-md:0 12px 28px #02060d66;
+  color-scheme:dark;color:var(--text);
+  background:radial-gradient(ellipse at 90% 0%,#142a43 0,transparent 48%),#090f1b;
+}
+.aura-professional-cockpit .main-panel{background:transparent;min-height:100vh}
+.aura-professional-cockpit .topbar{
+  background:transparent;border:0;border-bottom:1px solid var(--border);
+  border-radius:0;padding:8px 2px 20px;grid-template-columns:auto minmax(0,1fr) auto;
+}
+.aura-professional-cockpit .topbar .page-title{font-size:clamp(22px,2.5vw,32px)}
+.aura-professional-cockpit .topbar .page-subtitle{font-size:13px;color:var(--muted);line-height:1.45}
+.aura-professional-cockpit .topbar .pill{background:#1c3047;color:#cce8ff;border-color:#385571}
+.aura-professional-cockpit .topbar .aura-workspace-kicker{color:#8ccbed}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .card{
+  background:linear-gradient(145deg,#162438,#101a2a);border-color:var(--border);color:var(--text);
+}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) :is(.list-item,.profile-stat,.profile-long-value,.profile-security-card,.privacy-hero,.aura-record-next,.evidence-record-item,.evidence-record-empty,.timeline-item,.aura-trace-item,.alert-tabs){
+  background:#101b2b;border-color:var(--border);color:var(--text)
+}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) :is(.meta,.subtext,.reassurance,.muted,.stat-label,.vehicle-note,.aura-record-next small,.aura-trace-title span,.aura-trace-relevance,.aura-trace-record dt,.alert-facts dt){color:var(--muted)}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) :is(.stat-value,.metric-value){color:#edf5ff}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) :is(.pill:not(.success):not(.warning):not(.error):not(.danger),.evidence-record-count){background:#1c3047;border-color:#385571;color:#cce8ff}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]),select,textarea){
+  background:#0b1422;border-color:#48617a;color:var(--text);min-width:0;
+}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) :is(input,textarea)::placeholder{color:#a5b7cb}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) :is(.btn-dark,.btn-secondary,.btn-outline,.btn-ghost,.btn-neutral){background:#1b3047;color:#e4f2ff;border:1px solid #45627c}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) :is(.btn-dark,.btn-secondary,.btn-outline,.btn-ghost,.btn-neutral):hover{background:#27445f;color:#fff}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .btn-primary{background:#126db2;border-color:#348bc8;color:#fff}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .btn-primary:hover{background:#09568f}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) a:not(.btn):not(.aura-command-actions>a){color:#a8dbff}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) :is(table,.table-wrap,.table-scroll,.table-responsive){color:var(--text);border-color:var(--border)}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) :is(.table-wrap,.table-scroll,.table-responsive){max-width:100%;overflow-x:auto}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) table :is(th,td){border-color:var(--work-line)}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) table th{background:#0c1727;color:#d5e8fa}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .alert-tabs a[aria-current=page]{background:#254561;color:#e7f6ff}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) :is(.evidence-record-purpose,.evidence-record-summary,.evidence-record-safety,.evidence-record-item h3){color:var(--text)}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) :is(.evidence-record-link-status,.evidence-record-kicker,.evidence-record-links-label,.evidence-record-governance,.evidence-record-empty p){color:var(--muted)}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .aura-section-title .aura-command-kicker{color:#8ccbed}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .aura-record-dock{background:#0d1928;border-color:#354c63}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .aura-record-links{border-color:var(--border)}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .aura-record-links>a:hover{background:#21374c;border-color:#48617a}
+.aura-professional-cockpit :focus-visible{outline-color:#8ed7ff}
+.aura-professional-cockpit .flash{max-width:1420px;margin-inline:auto;padding:12px 16px;border-radius:12px}
+.aura-professional-cockpit .flash.success{background:#123b34;color:#b5f4d8;border:1px solid #316d5c}
+.aura-professional-cockpit .flash.error{background:#3f222a;color:#ffc9ca;border:1px solid #80515b}
+.aura-professional-cockpit .aura-professional-command{margin-bottom:16px}
+.aura-professional-cockpit .aura-professional-overview{row-gap:14px}
+.aura-professional-cockpit .aura-professional-overview .aura-command-pulse{grid-column:2;grid-row:1/3}
+.aura-professional-cockpit .aura-professional-overview .aura-command-summary{grid-column:1;margin:0}
+.aura-professional-cockpit .aura-professional-command h2{font-size:clamp(24px,4vw,42px)}
+.aura-professional-cockpit .aura-advisor-search .button-grid{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
+.aura-professional-cockpit .aura-advisor-search label{display:block;font-size:13px;margin-bottom:8px}
+.aura-professional-cockpit .aura-advisor-search input{width:100%;margin:0}
+.aura-professional-cockpit .aura-advisor-search .btn{min-height:44px;margin:0}
+.aura-professional-cockpit .aura-command-actions>a{min-width:0}
+.aura-professional-cockpit .aura-action-glyph>svg{display:block;width:25px;height:25px}
+.aura-professional-cockpit .aura-command-actions strong{overflow-wrap:anywhere}
+.aura-professional-cockpit .aura-workflow[data-aura-layout=document]{
+  color-scheme:light;--text:#1a252e;--muted:#56636d;--border:#dfe3e4;
+  --blue:#315d76;--bg1:#f4f3f0;--bg2:#eceeec;--glass:#fff;--glass-strong:#fff;
+  --work-surface:#fff;--work-secondary:#f3f7fb;--work-ink:#17324a;--work-line:#c8d7e5;--work-muted:#53697e;
+  color:var(--text);
+}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .rina-workspace-intro :is(h2,p,.eyebrow){color:var(--text)}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .rina-context-reassurance{background:#132237;border-color:#39536c;color:#bbd9ef}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .rina-shell{--rina-ink:#edf4fb;--rina-muted:#afc2d6;--rina-line:#344a64;background:#111d2e!important;border-color:#344a64!important;box-shadow:none!important}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .rina-shell :is(#rina-authority-banner,#rina-current-context,.rina-context-row .input,#rina-jump-latest){background:#172b40;border-color:#3b5772;color:#d5e9f8}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .rina-shell :is(#rina-authority-banner strong,.rina-context-row>.label,#rina-vehicle-status,.rina-note){color:#b6cce0}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .rina-shell .rina-messages{background:#0a1321;border-color:#304157}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .rina-shell .rina-bubble{background:#17263a;border-color:#344a64;color:#edf4fb}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .rina-shell .rina-bubble :is(h3,h4,h5,strong:first-child){color:#a7dcff}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .rina-shell .rina-message.user .rina-bubble{background:#1b4770;border-color:#3575a6;color:#f2f7fa}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .rina-shell #rina-loading .rina-bubble{background:linear-gradient(110deg,#152437 20%,#253e58 48%,#152437 80%);background-size:210% 100%}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .rina-shell .rina-input-row{background:#111d2e}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .rina-shell #rina-input{background:#091422;color:#edf4fb;border-color:#496783}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .rina-shell #rina-input::placeholder{color:#afc2d6}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .rina-shell #rina-send{background:#126db2;border-color:#348bc8;color:#fff}
+.aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .rina-shell #rina-send:disabled{background:#26374a;border-color:#3b5066;color:#afc2d6}
+@media(max-width:900px){
+  .aura-professional-cockpit .mobile-toggle{display:none}
+  .aura-professional-cockpit .main-panel{padding:12px 14px calc(98px + env(safe-area-inset-bottom,0px))!important}
+  .aura-professional-cockpit .topbar{padding:10px 2px 16px!important;border-radius:0;gap:9px;grid-template-columns:34px minmax(0,1fr) auto}
+  .aura-professional-cockpit .topbar .page-title{font-size:21px!important;line-height:1.25;overflow-wrap:anywhere}
+  .aura-professional-cockpit .topbar .page-subtitle{font-size:12px;line-height:1.45;margin-top:4px}
+  .aura-professional-cockpit .topbar-right{flex-direction:column;align-items:end;gap:4px;max-width:100px}
+  .aura-professional-cockpit .topbar .pill{font-size:9px;padding:3px 6px;line-height:1.2}
+  .aura-professional-cockpit .aura-topbar-profile{width:36px;height:36px}
+  .aura-professional-cockpit .aura-professional-nav{
+    display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;z-index:80;
+    bottom:0;left:0;right:0;padding:7px 5px calc(7px + env(safe-area-inset-bottom,0px));
+    background:#0c1725f7;border-top:1px solid #36506a;backdrop-filter:blur(18px);
+  }
+  .aura-professional-cockpit .sidebar{padding:12px 16px calc(20px + env(safe-area-inset-bottom,0px));justify-content:flex-start}
+  .aura-professional-cockpit .sidebar.open .sidebar-close{position:sticky;top:0;align-self:flex-end;flex:none;margin:0 0 8px;right:auto}
+  .aura-professional-cockpit .sidebar.open .brand-block{padding-top:0;margin:0 4px 18px}
+  .aura-professional-cockpit .side-nav{gap:2px}
+  .aura-professional-cockpit .side-nav .nav-item{min-height:44px;padding:9px 12px}
+  .aura-professional-cockpit .sidebar-user{margin-top:16px;padding-top:14px}
+  .aura-professional-cockpit .aura-professional-command{grid-template-columns:minmax(0,1fr) 82px;padding:18px 14px;gap:8px}
+  .aura-professional-cockpit .aura-professional-command .aura-command-pulse .aura-pulse{width:78px}
+  .aura-professional-cockpit .aura-professional-overview .aura-command-pulse{grid-row:1}
+  .aura-professional-cockpit .aura-professional-overview .aura-command-summary{grid-column:1/-1;padding-top:10px;margin:0}
+  .aura-professional-cockpit .aura-professional-overview .aura-command-summary span{font-size:11px;overflow-wrap:normal}
+  .aura-professional-cockpit .aura-professional-command .aura-command-summary strong{font-size:23px}
+  .aura-professional-cockpit .aura-command-actions{gap:10px}
+  .aura-professional-cockpit .aura-advisor-search .button-grid{grid-template-columns:minmax(0,1fr) auto}
+  .aura-professional-cockpit .aura-advisor-search .btn{width:auto;padding-inline:15px}
+}
+@media(max-width:360px){
+  .aura-professional-cockpit .aura-professional-command{grid-template-columns:minmax(0,1fr) 66px}
+  .aura-professional-cockpit .aura-professional-command .aura-command-pulse .aura-pulse{width:64px}
+  .aura-professional-cockpit .aura-advisor-search .button-grid{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){
+  .aura-professional-cockpit .rina-shell #rina-loading .rina-bubble{animation:none!important}
+  .aura-professional-cockpit .sidebar,.aura-professional-cockpit .sidebar-overlay{transition:none}
+}
+}
+@media print{.aura-professional-nav{display:none!important}}

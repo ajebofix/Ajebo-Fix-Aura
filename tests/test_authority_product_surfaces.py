@@ -241,3 +241,55 @@ def test_rina_chat_prefers_female_voice_and_exposes_historical_copilot():
     assert "last successful snapshot" in source
     assert "Retry historical reasoning" in source
 
+
+
+def test_professional_dashboard_dock_and_controls_preserve_admin_authority(app, client):
+    with app.app_context():
+        admin = _user(suffix=91, role="admin")
+        db.session.commit()
+        _sign_in(client, admin)
+    response = client.get("/admin/dashboard")
+    assert response.status_code == 200
+    body = response.get_data(as_text=True)
+    assert 'aura-professional-cockpit' in body
+    assert 'aura-signature-professional.css' in body
+    assert 'aria-label="Professional quick navigation"' in body
+    assert 'aura-professional-command' in body
+    assert 'aura-command-pulse' in body
+    assert body.count("Signed in successfully.") == 1
+    for label in ("Clients", "Alert Center", "Advisor Panel", "Priority Requests",
+                  "Fleet Health", "Concerns", "Billing &amp; Accounts", "Add Client",
+                  "Client View", "Treatment Actions", "Private Access Requests", "Sign Out"):
+        assert label in body
+    assert 'name="q"' in body
+    assert 'aria-current="page"' in body
+    assert client.get("/admin/clients").status_code == 200
+
+
+def test_professional_advisor_nav_does_not_expose_admin_routes(app, client):
+    with app.app_context():
+        advisor = _user(suffix=92, role="advisor")
+        db.session.commit()
+        _sign_in(client, advisor)
+    response = client.get("/dashboard/")
+    assert response.status_code == 200
+    body = response.get_data(as_text=True)
+    assert 'aura-professional-cockpit' in body
+    dock = body.split('aria-label="Professional quick navigation"', 1)[1].split("</nav>", 1)[0]
+    assert "/admin/" not in dock
+    assert "Security" in dock and "Profile" in dock and "Rina" in dock
+    assert client.get("/admin/clients").status_code == 403
+
+
+def test_owner_navigation_remains_separate_from_professional_workspace(app, client):
+    with app.app_context():
+        owner = _user(suffix=93)
+        db.session.commit()
+        _sign_in(client, owner)
+    response = client.get("/dashboard/")
+    assert response.status_code == 200
+    body = response.get_data(as_text=True)
+    assert 'aura-client-cockpit' in body
+    assert 'aria-label="Quick navigation"' in body
+    assert 'aria-label="Professional quick navigation"' not in body
+    assert client.get("/admin/clients").status_code == 403

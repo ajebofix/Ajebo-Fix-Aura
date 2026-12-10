@@ -88,8 +88,43 @@ def test_platform_design_covers_every_base_screen():
     assert "aura-signature-platform.css" in read("templates/base.html")
     sharing = read("templates/sharing/page.html")
     assert "aura-sharing-signature" in sharing
-    assert 'aura_pulse("static")' in sharing
+    assert 'aura_pulse("once")' in sharing
     assert "noindex,nofollow,noarchive" in sharing
     css = read("static/css/aura-signature-platform.css")
     assert "@media screen" in css
     assert 'data-aura-layout=document' in css
+
+
+def test_motion_loads_every_shell_and_preserves_record_truth():
+    for name in ("base.html", "public/home.html", "sharing/page.html"):
+        template = read("templates/" + name)
+        assert "aura-signature-motion.css" in template
+        assert "aura-signature-motion.js" in template
+    health = read("templates/partials/health_overview.html")
+    assert 'class="aura-health-sweep" pathLength="100"' in health
+    assert "Recorded care status · not live telemetry" in health
+    assert 'health.label or "Not yet assessed"' in health
+    css = read("static/css/aura-signature-motion.css")
+    assert "@media screen" in css
+    assert "prefers-reduced-motion:reduce" in css
+    assert "data-aura-layout=document" in css
+    assert ".historical-analysis-overlay.is-active" in css
+    assert ".rina-shell:not([data-busy=true])" in css
+    assert "animation-play-state:paused" in css
+    assert 'aura_pulse("busy")' in read("templates/historical_ingestion/_analysis_overlay.html")
+    script = read("static/js/aura-signature-motion.js")
+    for forbidden in ("fetch(", "XMLHttpRequest", "preventDefault(", "setTimeout(", "innerHTML", "localStorage"):
+        assert forbidden not in script
+
+
+def test_motion_observer_runtime_is_progressive_and_respects_preferences():
+    import shutil
+    import subprocess
+    import pytest
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node is unavailable")
+    subprocess.run(
+        [node, str(ROOT / "tests" / "aura_motion_runtime.cjs")],
+        cwd=ROOT, check=True, capture_output=True, text=True,
+    )

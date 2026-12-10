@@ -14,8 +14,10 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/aura-pulse.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/public-home-signature.css') }}">
   <script src="{{ url_for('static', filename='js/public-home-v11.js') }}" defer></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/aura-signature-motion.css') }}">
+  <script defer src="{{ url_for('static', filename='js/aura-signature-motion.js') }}"></script>
 </head>
-<body>
+<body class="aura-public-motion">
   <a class="skip" href="#main">Skip to content</a>
   <header class="site-header">
     <div class="wrap header-inner">
@@ -64,7 +66,7 @@
           <div class="product-panels">
             <section class="product-panel" id="view-panel-overview" role="tabpanel" aria-labelledby="view-tab-overview">
               <div class="demo-heading"><div><small>EXAMPLE VEHICLE PROFILE</small><h2>Mercedes-Benz GLE</h2><p>One vehicle. Connected care context.</p></div><span class="demo-mark">01</span></div>
-              <div class="demo-instrument"><svg viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="30"/><path d="M14 37h13l5-11 8 19 7-12 4 4h7"/></svg><div><small>EXAMPLE RECORDED STATUS</small><strong>Awaiting professional review</strong><span>Illustrative · not live telemetry</span></div></div>
+              <div class="demo-instrument"><svg viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="30"/><path d="M14 37h13l5-11 8 19 7-12 4 4h7"/><path class="aura-health-sweep" pathLength="100" d="M14 37h13l5-11 8 19 7-12 4 4h7"/></svg><div><small>EXAMPLE RECORDED STATUS</small><strong>Awaiting professional review</strong><span>Illustrative · not live telemetry</span></div></div>
               <div class="demo-metrics">
                 <div><span class="metric-icon">◷</span><small>Last recorded mileage</small><strong>Recorded, not live</strong></div>
                 <div><span class="metric-icon">▤</span><small>Service history</small><strong>Records on file</strong></div>

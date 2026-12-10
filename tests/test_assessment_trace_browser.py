@@ -84,7 +84,10 @@ def test_assessment_trace_browser_layout(app, tmp_path):
                           if "Location" in response.headers else {})
 
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch(headless=True)
+        options = {"headless": True}
+        if os.environ.get("AURA_CHROMIUM_EXECUTABLE"):
+            options["executable_path"] = os.environ["AURA_CHROMIUM_EXECUTABLE"]
+        browser = playwright.chromium.launch(**options)
         try:
             for width, height in ((375, 812), (768, 1024), (1440, 900)):
                 for label, client, path in surfaces:
@@ -96,6 +99,12 @@ def test_assessment_trace_browser_layout(app, tmp_path):
                         assert response is not None and response.status == 200
                         trace = page.locator(".aura-assessment-trace").first
                         assert trace.count() == 1
+                        # The owner cockpit intentionally starts on identity; exercise
+                        # the actual Health navigation rather than bypassing its hidden group.
+                        if label == "owner":
+                            dock = page.locator(".aura-record-dock")
+                            dock.get_by_role("link", name="Health & concerns").click()
+                            assert dock.get_by_role("link", name="Health & concerns").get_attribute("aria-current") == "location"
                         # Ancestor disclosure sections may start collapsed.
                         trace.evaluate("""el => {
                             for (let node = el; node; node = node.parentElement) {

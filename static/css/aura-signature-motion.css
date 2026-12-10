@@ -85,7 +85,7 @@ html.aura-motion-paused :is(.aura-pulse-trail,.aura-pulse-highlight,.aura-pulse-
 @keyframes aura-message-arrive{from{opacity:.85;transform:translateY(3px)}to{opacity:1;transform:none}}
 html.aura-motion-paused :is(.aura-sequence-arrived,.rina-message-arrived .rina-bubble,.rina-shell .rina-presence){animation-play-state:paused!important}
 @media(prefers-reduced-motion:reduce){
-  :is(.aura-app-body,.aura-sharing-signature,.aura-public-motion) *, 
+  :is(.aura-app-body,.aura-sharing-signature,.aura-public-motion) *,
   :is(.aura-app-body,.aura-sharing-signature,.aura-public-motion) *::before,
   :is(.aura-app-body,.aura-sharing-signature,.aura-public-motion) *::after{
     animation:none!important;transition:none!important;scroll-behavior:auto!important

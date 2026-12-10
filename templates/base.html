@@ -71,6 +71,8 @@ href="{{ url_for('static', filename='images/aura-icon-health.png')}}">
 {% endif %}
 
 <link rel="stylesheet" href="{{ url_for('static', filename='css/aura-signature-platform.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/aura-signature-motion.css') }}">
+<script defer src="{{ url_for('static', filename='js/aura-signature-motion.js') }}"></script>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -100,17 +102,7 @@ rel="stylesheet">
   // A failed asset must never leave the interface trapped behind a splash.
   window.setTimeout(clearLoading, 6500);
   window.addEventListener('pageshow', clearLoading);
-  document.addEventListener('click', function (event) {
-    var a = event.target.closest && event.target.closest('a[href]');
-    if (!a || event.defaultPrevented || event.button !== 0 || event.metaKey ||
-        event.ctrlKey || event.shiftKey || event.altKey ||
-        a.target === '_blank' || a.hasAttribute('download')) return;
-    try {
-      var url = new URL(a.href, location.href);
-      if (url.origin === location.origin && url.pathname !== location.pathname)
-        root.classList.add('aura-starting');
-    } catch (_) {}
-  });
+  // Native navigation is never intercepted or covered while the old page is still interactive.
 })();
 </script>
 
@@ -317,7 +309,7 @@ rel="stylesheet">
     <main class="main-panel">
 
         <header class="topbar">
-            <div class="aura-topbar-mark aura-platform-mark">{{ aura_pulse("static") }}</div>
+            <div class="aura-topbar-mark aura-platform-mark">{{ aura_pulse("once") }}</div>
 
             <div>
                 <p class="aura-workspace-kicker">{% block aura_area %}Private care{% endblock %}</p>

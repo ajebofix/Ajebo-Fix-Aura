@@ -1,0 +1,47 @@
+/* Driver-only cockpit: operational reporting, not owner or advisor authority. */
+@media screen {
+.aura-driver-cockpit :is(.aura-driver-overview,.aura-driver-vehicle-header){margin-bottom:16px}
+.aura-driver-cockpit .aura-driver-overview{row-gap:14px}
+.aura-driver-cockpit .aura-driver-overview .aura-command-pulse{grid-column:2;grid-row:1/3}
+.aura-driver-cockpit .aura-driver-overview .aura-command-summary{grid-column:1;margin:0}
+.aura-driver-cockpit :is(.aura-driver-overview,.aura-driver-vehicle-header) h2{font-size:clamp(25px,4vw,42px);overflow-wrap:anywhere}
+.aura-driver-cockpit .aura-action-glyph>svg{display:block;width:25px;height:25px}
+.aura-driver-cockpit .aura-driver-assignment-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--border)}
+.aura-driver-cockpit .aura-driver-assignment h3{font-size:clamp(19px,2.5vw,25px);line-height:1.25}
+.aura-driver-cockpit .aura-driver-assignment .button-grid{margin-top:10px}
+.aura-driver-cockpit .aura-driver-instruments{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0 0}
+.aura-driver-cockpit .aura-driver-instruments>div{padding:12px;border:1px solid var(--border);border-radius:12px;background:#101b2b;min-width:0}
+.aura-driver-cockpit .aura-driver-instruments dt{color:var(--muted);font-size:11px;line-height:1.4}
+.aura-driver-cockpit .aura-driver-instruments dd{margin:4px 0 0;font-size:16px;font-weight:650;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.aura-driver-cockpit .aura-driver-instruments>div:nth-child(4) dd{font-size:13px}
+.aura-driver-cockpit .mini-health-wrap .aura-pulse{width:38px}
+.aura-driver-cockpit .aura-driver-checkin-lead .metric-card{padding:0;margin-top:12px}
+.aura-driver-cockpit .aura-driver-checkin-lead .metric-value{font-size:clamp(20px,4vw,28px);overflow-wrap:anywhere}
+.aura-driver-cockpit .aura-driver-checklist .check-group{display:grid;gap:8px;margin:16px 0}
+.aura-driver-cockpit .aura-driver-checklist .checkbox-row{min-height:54px;align-items:center;gap:12px;padding:12px;border:1px solid var(--border);border-radius:12px;background:#101b2b;color:var(--text)}
+.aura-driver-cockpit .aura-driver-checklist .checkbox-row:has(input:checked){border-color:#71caff;background:#203c54}
+.aura-driver-cockpit .aura-driver-checklist .checkbox-row input{width:20px;height:20px;flex:none;margin:0;accent-color:#57baf0}
+.aura-driver-cockpit .aura-driver-info{color:var(--muted)}
+.aura-driver-cockpit .flash.success{background:#123b34;color:#b5f4d8;border:1px solid #316d5c}
+.aura-driver-cockpit .flash.warning{background:#352b1c;color:#ffe2aa;border:1px solid #866b3c}
+.aura-driver-cockpit .flash.error{background:#3f222a;color:#ffc9ca;border:1px solid #80515b}
+.aura-driver-cockpit .flash.info{background:#172e44;color:#b9dfff;border:1px solid #416886}
+@media(max-width:900px){
+  .aura-driver-cockpit .aura-driver-overview,.aura-driver-cockpit .aura-driver-vehicle-header{grid-template-columns:minmax(0,1fr) 82px;padding:18px 14px;gap:10px}
+  .aura-driver-cockpit .aura-driver-overview .aura-command-pulse{grid-row:1}
+  .aura-driver-cockpit .aura-driver-overview .aura-command-summary{grid-column:1/-1;padding-top:10px}
+  .aura-driver-cockpit .aura-driver-overview .aura-command-summary span{font-size:11px;overflow-wrap:normal}
+  .aura-driver-cockpit .aura-command-pulse .aura-pulse{width:78px}
+  .aura-driver-cockpit .sidebar{padding:12px 16px calc(20px + env(safe-area-inset-bottom,0px));justify-content:flex-start}
+  .aura-driver-cockpit .sidebar.open .sidebar-close{position:sticky;top:0;align-self:flex-end;flex:none;margin:0 0 8px;right:auto}
+  .aura-driver-cockpit .sidebar.open .brand-block{padding-top:0;margin:0 4px 18px}
+  .aura-driver-cockpit .side-nav{gap:2px}
+  .aura-driver-cockpit .side-nav .nav-item{min-height:44px;padding:9px 12px}
+  .aura-driver-cockpit .sidebar-user{margin-top:16px;padding-top:14px}
+}
+@media(max-width:360px){
+  .aura-driver-cockpit :is(.aura-driver-overview,.aura-driver-vehicle-header){grid-template-columns:minmax(0,1fr) 66px}
+  .aura-driver-cockpit .aura-command-pulse .aura-pulse{width:64px}
+}
+@media(prefers-reduced-motion:reduce){.aura-driver-cockpit .sidebar,.aura-driver-cockpit .sidebar-overlay{transition:none}}
+}

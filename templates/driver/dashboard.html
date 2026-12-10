@@ -1,4 +1,4 @@
-<!-- templates/driver/checkin.html -->
+<!-- templates/driver/dashboard.html -->
 
 {% extends "base.html" %}
 {% block aura_area %}Driver workspace{% endblock %}
@@ -16,22 +16,22 @@ Assigned vehicle access, daily check-ins, and operational reporting.
 
 
 
-<!-- ======================= -->
-<!-- FLASH -->
-<!-- ======================= -->
-
-{% with messages = get_flashed_messages(with_categories=true) %}
-{% if messages %}
-{% for category, message in messages %}
-<div class="flash {{ category }}">
-    {{ message }}
-</div>
-{% endfor %}
-{% endif %}
-{% endwith %}
-
-
-
+{% from "components/aura_pulse.html" import aura_pulse %}
+{% from "components/aura_professional_glyph.html" import professional_glyph %}
+{% set completed = vehicles|selectattr('today_checkin')|list|length %}
+<section class="aura-command-header aura-driver-overview" aria-labelledby="driver-command-title">
+    <div class="aura-command-copy">
+        <p class="aura-command-kicker">AJEBO FIX / DRIVER OPERATIONS</p>
+        <h2 id="driver-command-title">Driver cockpit</h2>
+        <p>Review your assigned vehicles and record today's observations.</p>
+    </div>
+    <div class="aura-command-pulse">{{ aura_pulse("intro") }}<span>AURA PULSE</span><small>Private care intelligence</small></div>
+    <div class="aura-command-summary">
+        <div><strong>{{ vehicles|length }}</strong><span>Assigned</span></div>
+        <div><strong>{{ completed }}</strong><span>Checked in today</span></div>
+        <div><strong>{{ vehicles|length - completed }}</strong><span>Pending today</span></div>
+    </div>
+</section>
 <!-- ======================= -->
 <!-- VEHICLES -->
 <!-- ======================= -->
@@ -43,11 +43,12 @@ Assigned vehicle access, daily check-ins, and operational reporting.
 
 {% for v in vehicles %}
 
-<div class="card">
-
-<div class="vehicle-title">
-{{ v.car.brand }} {{ v.car.model }} {{ v.car.year }}
+<div class="card aura-garage-tile aura-driver-assignment">
+<div class="aura-driver-assignment-heading">
+    <span class="aura-vehicle-index" aria-hidden="true">{{ '%02d'|format(loop.index) }}</span>
+    <span class="health-pill {{ 'health-green' if v.today_checkin else 'health-gold' }}">{{ 'Check-in completed' if v.today_checkin else 'Check-in pending' }}</span>
 </div>
+<h3>{{ v.car.brand }} {{ v.car.model }} {{ v.car.year }}</h3>
 
 <div class="meta">
 <strong>Owner:</strong>
@@ -113,11 +114,7 @@ Once a vehicle is assigned, it will appear here.
     <div class="section-head">
 
         <div class="mini-health-wrap">
-            <img
-                src="{{ url_for('static', filename='images/aura-icon-health.png') }}"
-                class="mini-health-icon"
-                alt="Rina"
-            >
+            {{ aura_pulse("static") }}
         </div>
 
         <h2>Consult A.J. Rina</h2>

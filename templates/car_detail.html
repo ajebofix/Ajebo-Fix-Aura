@@ -237,7 +237,7 @@
     action="{{ url_for('admin.update_care_pathway', car_id=car.id) }}"
 >
 
-    <select name="care_plan" class="input">
+    <select name="care_plan" aria-label="Update care pathway" class="input">
 
         <option
             value="active_monitoring"
@@ -534,7 +534,7 @@
             <div class="col-md-8">
                 <input
                     type="text"
-                    name="code"
+                    name="code" aria-label="Diagnostic trouble code"
                     class="form-control"
                     placeholder="Example: P0300"
                     maxlength="10"
@@ -917,7 +917,7 @@
                 </label>
 
                 <select
-                    name="care_plan"
+                    name="care_plan" aria-label="Update care pathway"
                     class="input"
                 >
 

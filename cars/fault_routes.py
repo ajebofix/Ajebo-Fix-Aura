@@ -123,12 +123,5 @@ def add_fault(car_id):
 
         return redirect(url_for("faults.list_faults", car_id=car.id))
 
-    return render_template(
-        "cars/fault_add.html",  # renamed later
-        car=car,
-        ownership=ownership,
-        disclaimer=(
-            "Please note: reported concerns are observations only and "
-            "do not confirm mechanical failure."
-        ),
-    )
+    # The legacy entry point must open the current observation form.
+    return redirect(url_for("cars.add_reported_concern", car_id=car.id))

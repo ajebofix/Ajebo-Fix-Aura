@@ -470,7 +470,8 @@ def admin_vehicle_concerns(car_id):
     active_concerns = [c for c in concerns if c.status != "resolved"]
 
     return render_template(
-        "admin/vehicle_concerns.html",
+        "admin/concerns.html",
+        faults=concerns,
         car=car,
         ownership=ownership,
         concerns=concerns,

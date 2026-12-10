@@ -163,7 +163,7 @@ Client-reported observations awaiting professional review and action.
     <h2>No Reported Concerns</h2>
 
     <p class="muted">
-        There are currently no pending client concerns requiring review.
+        {{ 'There are no logged concerns for this vehicle.' if car else 'There are currently no pending client concerns requiring review.' }}
     </p>
 
 </section>
@@ -178,9 +178,12 @@ Client-reported observations awaiting professional review and action.
 
 <section class="page-footer">
 
-    <a href="/admin/dashboard">
-        ← Return to Advisor Console
-    </a>
+    {% if car %}
+    <a class="btn btn-secondary" href="{{ url_for('admin.view_vehicle', car_id=car.id) }}">Return to vehicle record</a>
+    <a class="btn btn-primary" href="{{ url_for('admin.admin_add_concern', car_id=car.id) }}">Record a concern</a>
+    {% else %}
+    <a href="{{ url_for('admin.admin_dashboard') }}">← Return to Advisor Console</a>
+    {% endif %}
 
 </section>
 

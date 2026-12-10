@@ -1,0 +1,81 @@
+/* Shared refinements after the cross-role rendered-screen audit.
+   Scope to screen workspaces; documents and printed records retain their own presentation. */
+@media screen {
+  .aura-auth-cockpit .app-shell { grid-template-columns: minmax(0,1fr); }
+  .aura-auth-cockpit .main-panel { width:100%; max-width:1200px; margin-inline:auto; }
+  .aura-auth-cockpit .topbar { background:transparent; border-color:var(--work-line); }
+  .aura-auth-cockpit .aura-workflow .card { color:var(--work-ink); background:linear-gradient(145deg,#162438,#101a2a); border-color:var(--work-line); }
+  .aura-auth-cockpit .aura-workflow a:not(.btn) { color:#a8dbff; }
+  .aura-auth-cockpit .aura-workflow .btn-primary { background:#126db2; color:#fff; }
+  .aura-auth-cockpit .aura-workflow .helper { color:var(--work-muted); }
+  :is(.aura-client-cockpit,.aura-professional-cockpit,.aura-auth-cockpit) .flash {
+    padding:12px 16px; border-radius:12px; border:1px solid #416886; background:#172e44; color:#b9dfff;
+  }
+  :is(.aura-client-cockpit,.aura-professional-cockpit,.aura-auth-cockpit) .flash.success { background:#123b34;color:#b5f4d8;border-color:#316d5c; }
+  :is(.aura-client-cockpit,.aura-professional-cockpit,.aura-auth-cockpit) .flash:is(.error,.danger) { background:#3f222a;color:#ffc9ca;border-color:#80515b; }
+  :is(.aura-client-cockpit,.aura-professional-cockpit,.aura-auth-cockpit) .flash.warning { background:#352b1c;color:#ffe2aa;border-color:#866b3c; }
+  :is(.aura-client-cockpit,.aura-professional-cockpit) .aura-workflow:not([data-aura-layout=document]) .profile-security-icon {
+    color:#092137; background:#8ed7ff;
+  }
+  .aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .aura-record-next {
+    background:var(--work-surface); border-color:var(--work-line);
+  }
+  .aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .aura-record-next p {color:var(--work-ink)}
+  .aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .aura-record-next small {color:var(--work-muted)}
+  .aura-professional-cockpit .aura-workflow:not([data-aura-layout=document]) .aura-record-next-label {color:var(--work-accent)}
+  .aura-professional-cockpit .aura-record-dock {
+    position:sticky;top:0;z-index:15;display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;
+    gap:6px;padding:8px;border:1px solid var(--work-line);border-radius:12px;margin:16px 0;
+  }
+  .aura-professional-cockpit .aura-record-dock>a {flex:none;min-height:44px;display:grid;place-items:center;padding:8px 16px;border-radius:8px}
+  .aura-professional-cockpit .aura-record-dock>a[aria-current=location] {background:#254561;color:#e7f6ff;border-color:#456d8a}
+  .aura-professional-cockpit .aura-record-page [id^=record-] {scroll-margin-top:72px}
+  .aura-app-body :is(.aura-record-hero-primary,.aura-record-summary,.aura-command-copy,.rina-header-copy) {min-width:0;overflow-wrap:anywhere}
+  .aura-app-body .aura-workflow:not([data-aura-layout=document]) :is(.table-wrap,.table-responsive,.table-scroll) {max-width:100%;overflow-x:auto}
+  .aura-app-body .aura-workflow:not([data-aura-layout=document]) :is(.btn,.button-grid>a) {white-space:normal;overflow-wrap:anywhere}
+  .aura-app-body :is(.sidebar,.aura-mobile-nav,.topbar) :focus-visible {outline:2px solid #8ed7ff;outline-offset:3px}
+  @media (max-width:900px) {
+    .aura-auth-cockpit .main-panel {padding:14px 14px calc(24px + env(safe-area-inset-bottom,0px))!important}
+    .aura-auth-cockpit .topbar {padding:10px 3px 14px!important;grid-template-columns:34px minmax(0,1fr)}
+    .aura-auth-cockpit .topbar-right:empty {display:none}
+    .aura-app-body .aura-workflow:not([data-aura-layout=document]) :is(input:not([type=checkbox]):not([type=radio]):not([type=hidden]),select,textarea) {font-size:max(16px,1em)}
+    .aura-client-cockpit .sidebar {padding:12px 16px calc(20px + env(safe-area-inset-bottom,0px));justify-content:flex-start}
+    .aura-client-cockpit .sidebar.open .sidebar-close {position:sticky;top:0;align-self:flex-end;flex:none;margin:0 0 8px;right:auto}
+    .aura-client-cockpit .sidebar.open .brand-block {padding-top:0;margin:0 4px 18px}
+    .aura-client-cockpit .side-nav {gap:2px}
+    .aura-client-cockpit .side-nav .nav-item {min-height:44px;padding:9px 12px}
+    .aura-client-cockpit .sidebar-user {margin-top:16px;padding-top:14px}
+    .aura-app-body .aura-record-page .aura-record-hero {grid-template-columns:minmax(0,1fr)}
+    .aura-app-body .aura-record-instruments {grid-template-columns:repeat(2,minmax(0,1fr))}
+    .aura-app-body .aura-record-instruments>div {min-width:0;overflow-wrap:anywhere}
+    .aura-app-body .aura-mobile-nav {padding-left:max(5px,env(safe-area-inset-left));padding-right:max(5px,env(safe-area-inset-right))}
+  }
+  @media (prefers-reduced-motion:reduce) {
+    .aura-app-body :is(.sidebar,.sidebar-overlay) {transition:none}
+  }
+}
+@media screen {
+  .aura-professional-cockpit .aura-workflow .vehicle-health-card {
+    background:#15283d;color:#edf5ff;border:1px solid #45627c;border-inline-start-width:4px;
+  }
+  .aura-professional-cockpit .aura-workflow .vehicle-health-card.warning {background:#30281e;border-color:#9d7c41}
+  .aura-professional-cockpit .aura-workflow .vehicle-health-card.critical {background:#35232c;border-color:#a65c6a}
+  .aura-professional-cockpit .aura-workflow .vehicle-health-card.success {background:#17302d;border-color:#477d6b}
+  .aura-professional-cockpit .aura-workflow .vehicle-health-card .meta {color:#c2d4e3}
+  .aura-professional-cockpit .aura-workflow .vehicle-health-card .badge {
+    display:inline-block;margin-block:8px;line-height:1.4;
+  }
+  .aura-professional-cockpit .aura-workflow .vehicle-health-card .badge.success {background:#bcebd7;color:#124537}
+  .aura-professional-cockpit .app-shell {overflow:visible}
+}
+@media screen {
+  :is(.aura-client-cockpit,.aura-professional-cockpit) .aura-workflow:not([data-aura-layout=document]) :is(.evidence-record-date,.evidence-record-self-note) {
+    color:var(--work-muted);
+  }
+  :is(.aura-client-cockpit,.aura-professional-cockpit) .aura-workflow:not([data-aura-layout=document]) .evidence-record-link-row {
+    color:var(--work-ink);
+  }
+  :is(.aura-client-cockpit,.aura-professional-cockpit) .aura-workflow:not([data-aura-layout=document]) :is(.evidence-record-links,.evidence-record-governance,.evidence-record-safety,.alert-history-list li) {
+    border-color:var(--work-line);
+  }
+}

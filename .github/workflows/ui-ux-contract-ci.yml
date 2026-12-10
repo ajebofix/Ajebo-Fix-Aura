@@ -8,6 +8,8 @@ on:
       - "templates/**"
       - "static/css/**"
       - "tests/test_ui_control_contracts.py"
+      - "tests/test_platform_ui_sweep.py"
+      - "static/js/**"
       - "tests/test_signature_ui_contracts.py"
       - "tests/test_aura_pulse_contract.py"
       - "tests/test_signature_ui_preservation.py"
@@ -59,6 +61,12 @@ jobs:
           tests/test_signature_ui_preservation.py
           tests/test_signature_release_scope.py
           tests/test_authority_product_surfaces.py
+      - name: Install Chromium for cross-role browser review
+        run: |
+          pip install -q playwright
+          python -m playwright install chromium --with-deps
+      - name: Audit role-specific routes at phone and desktop widths
+        run: pytest -q --tb=short tests/test_platform_ui_sweep.py
       - name: Lint UI contract tests
         run: >-
           ruff check

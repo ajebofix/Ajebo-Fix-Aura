@@ -4,7 +4,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="csrf-token" content="{{ csrf_token() }}">
 <meta name="theme-color" content="#060B14">
 <link rel="preload" href="{{ url_for('static', filename='images/aura-icon-health.png') }}" as="image">
@@ -76,6 +76,7 @@ href="{{ url_for('static', filename='images/aura-icon-health.png')}}">
 <script defer src="{{ url_for('static', filename='js/aura-signature-motion.js') }}"></script>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/aura-signature-professional.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/aura-signature-driver.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/aura-platform-refinement.css') }}">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -123,6 +124,7 @@ rel="stylesheet">
     {% endif %}
 {% endif %}
 
+{% if current_user.is_authenticated %}
 <button
     class="mobile-toggle"
     type="button"
@@ -132,10 +134,11 @@ rel="stylesheet">
     onclick="toggleSidebar()"
 >☰</button>
 
-<button class="sidebar-overlay" type="button" aria-label="Close navigation" onclick="toggleSidebar(false)"></button>
+<button class="sidebar-overlay" type="button" tabindex="-1" aria-hidden="true" aria-label="Close navigation" onclick="toggleSidebar(false)"></button>
 
 <script>
 (function () {
+    let previousFocus = null;
     function setSidebarOpen(open) {
         const sidebar = document.querySelector(".sidebar");
         const overlay = document.querySelector(".sidebar-overlay");
@@ -144,15 +147,31 @@ rel="stylesheet">
         if (!sidebar || !overlay || !toggle) return;
         const isMobile = window.matchMedia("(max-width: 900px)").matches;
         const isOpen = Boolean(open && isMobile);
+        const wasOpen = sidebar.classList.contains("open");
+        if (isOpen && !wasOpen) previousFocus = document.activeElement;
         sidebar.classList.toggle("open", isOpen);
         overlay.classList.toggle("open", isOpen);
         toggle.classList.toggle("open", isOpen);
         document.body.classList.toggle("aura-menu-open", isOpen);
         toggle.setAttribute("aria-expanded", String(isOpen));
         document.querySelector(".aura-mobile-more")?.setAttribute("aria-expanded", String(isOpen));
-        overlay.setAttribute("aria-hidden", String(!isOpen));
-        if (isOpen && close) close.focus();
-        else if (!isOpen && document.activeElement === close) (document.querySelector(".aura-mobile-more") || toggle).focus();
+        const background = document.querySelectorAll(".main-panel, .aura-mobile-nav, .mobile-toggle");
+        if (isOpen) {
+            sidebar.setAttribute("role", "dialog");
+            sidebar.setAttribute("aria-modal", "true");
+            if (!wasOpen && close) close.focus();
+            background.forEach(el => el.inert = true);
+        } else {
+            background.forEach(el => el.inert = false);
+            sidebar.removeAttribute("role");
+            sidebar.removeAttribute("aria-modal");
+            if (wasOpen && isMobile) {
+                const target = (previousFocus?.offsetWidth || previousFocus?.offsetHeight) ? previousFocus :
+                    (document.querySelector(".aura-mobile-more") || toggle);
+                target?.focus();
+            }
+            previousFocus = null;
+        }
     }
     window.toggleSidebar = function (open) {
         const sidebar = document.querySelector(".sidebar");
@@ -164,7 +183,18 @@ rel="stylesheet">
             document.querySelector(".sidebar.open")) {
             event.preventDefault();
             setSidebarOpen(false);
-            (document.querySelector(".aura-mobile-more") || document.querySelector(".mobile-toggle"))?.focus();
+        } else if (event.key === "Tab") {
+            const sidebar = document.querySelector(".sidebar.open");
+            if (!sidebar) return;
+            const focusable = [...sidebar.querySelectorAll('a[href], button:not([disabled]), input:not([type=hidden]):not([disabled])')]
+                .filter(el => el.offsetWidth || el.offsetHeight);
+            const first = focusable[0], last = focusable[focusable.length - 1];
+            if (!first) return;
+            if (event.shiftKey && (document.activeElement === first || !sidebar.contains(document.activeElement))) {
+                event.preventDefault(); last.focus();
+            } else if (!event.shiftKey && (document.activeElement === last || !sidebar.contains(document.activeElement))) {
+                event.preventDefault(); first.focus();
+            }
         }
     });
     window.addEventListener("resize", function () {
@@ -186,8 +216,10 @@ rel="stylesheet">
 })();
 </script>
 
+{% endif %}
 <div class="app-shell">
 
+    {% if current_user.is_authenticated %}
     <aside class="sidebar" id="aura-sidebar" aria-label="Main navigation">
 
         <button
@@ -309,6 +341,7 @@ rel="stylesheet">
         {% endif %}
 
     </aside>
+    {% endif %}
 
 
     <main class="main-panel">
@@ -345,7 +378,7 @@ rel="stylesheet">
         {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
         {% for category, message in messages %}
-        <div class="flash {{ category }}">
+        <div class="flash {{ category }}" role="{{ 'alert' if category in ['error', 'danger'] else 'status' }}">
             {{ message }}
         </div>
         {% endfor %}

@@ -12,7 +12,7 @@ import secrets
 from uuid import UUID
 
 from flask import (
-    Blueprint, abort, current_app, flash, redirect, render_template, request, session, url_for,
+    Blueprint, abort, current_app, flash, jsonify, redirect, render_template, request, session, url_for,
 )
 from flask_login import current_user, login_fresh, login_user, logout_user
 from sqlalchemy import func
@@ -85,6 +85,7 @@ def _authorized_staff():
 # Explicit route names rather than a blueprint wildcard.
 WORKSHOP_ENDPOINTS = frozenset({
     "prince_pilot.operator_workspace", "prince_pilot.principal_management",
+    "prince_pilot.workshop_session",
     "prince_pilot.principal_customers", "prince_pilot.principal_edit_customer",
     "prince_pilot.job_intelligence", "prince_pilot.vehicle_intelligence", "prince_pilot.decode_workshop_vin",
     "prince_pilot.record_live_clinical_preparation", "prince_pilot.withdraw_live_clinical_preparation",
@@ -272,6 +273,14 @@ def register_prince_live_portal(app):
             return None
         if request.endpoint in {"prince_live.sign_in", "prince_live.reset_password"}:
             return None
+        # The intake and VIN widgets call this read-only endpoint before sending
+        # customer data. An expired session is distinguishable from a disabled
+        # or unknown workshop, without opening any other API or relaxing CSRF.
+        if (request.endpoint == "prince_pilot.workshop_session"
+                and request.method in {"GET", "HEAD"}
+                and request.view_args and request.view_args.get("slug") == "prince"
+                and workshop_release_ready() and not _authorized_staff()):
+            return jsonify({"code": "sign_in_required"}), 401
         if (request.method in {"GET", "HEAD"}
                 and "text/html" in request.headers.get("Accept", "").lower()
                 and request.accept_mimetypes["text/html"] > 0

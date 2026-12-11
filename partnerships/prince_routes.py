@@ -281,10 +281,12 @@ def intake(slug):
         abort(400)
     year = data.get("vehicle_year")
     if (brand is None) != (model is None):
-        abort(400)
+        return jsonify({"code": "make_model_required"}), 400
+    if set(data) & VEHICLE_EXTRA_FIELDS and data.get("vehicle_details_confirmed") is not True:
+        return jsonify({"code": "vehicle_details_confirmation_required"}), 400
     details = _vehicle_details(data, tenant)
     if not brand and (year is not None or concern is not None or details):
-        abort(400)
+        return jsonify({"code": "make_model_required"}), 400
     if year is not None and (isinstance(year, bool) or not isinstance(year, int) or
                              not 1886 <= year <= 2100):
         abort(400)
@@ -811,6 +813,19 @@ def withdraw_live_clinical_preparation(slug, job_id):
         db.session.rollback()
         abort(503)
     return redirect(url_for("prince_pilot.job_intelligence", slug=slug, job_id=job.id), code=303)
+
+
+@prince_pilot_bp.get("/<slug>/session")
+@limiter.limit("60 per minute; 600 per hour")
+def workshop_session(slug):
+    """Refresh CSRF for active staff without reading or writing customer data."""
+    if not current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN", False):
+        abort(404)
+    tenant, actor = _scope(slug)
+    if actor.role not in (PrinceRole.PRINCIPAL, PrinceRole.OPERATOR):
+        abort(404)
+    from security.csrf import generate_csrf_token
+    return jsonify({"csrf_token": generate_csrf_token()})
 
 
 @prince_pilot_bp.post("/<slug>/vin/decode")

@@ -7,8 +7,8 @@
   <meta name="robots" content="noindex,nofollow">
   <title>{{ workshop_name }} · Private Pilot</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/prince_pilot.css') }}">
-  <script defer src="{{ url_for('static', filename='js/prince_pilot_operator.js') }}"></script>
-  {% if config.get("PRINCE_LIVE_PILOT_LOCKDOWN") %}<script defer src="{{ url_for('static', filename='js/prince_vin_decoder.js', v='2') }}"></script>{% endif %}
+  <script defer src="{{ url_for('static', filename='js/prince_pilot_operator.js', v='3') }}"></script>
+  {% if config.get("PRINCE_LIVE_PILOT_LOCKDOWN") %}<script defer src="{{ url_for('static', filename='js/prince_vin_decoder.js', v='3') }}"></script>{% endif %}
 </head>
 <body>
   <a class="pilot-skip" href="#main">Skip to content</a>
@@ -92,7 +92,7 @@
         <p class="muted">Customer intake is locked until the workshop principal approves the pilot privacy notice and intake is enabled.</p>
       {% else %}
         <p class="muted">{{ "Use fictional details only, including a Demo or Synthetic name. This test site must not contain genuine customer data." if config.get("PRINCE_STAGING_LOCKDOWN") else "Use actual customer details only with documented authorization. Enter only the minimum approved information." }}</p>
-        <form id="prince-intake-form" action="{{ url_for('prince_pilot.intake', slug=slug) }}" method="post" data-intake-url="{{ url_for('prince_pilot.intake', slug=slug) }}" autocomplete="off">
+        <form id="prince-intake-form" action="{{ url_for('prince_pilot.intake', slug=slug) }}" method="post" data-intake-url="{{ url_for('prince_pilot.intake', slug=slug) }}" {% if config.get("PRINCE_LIVE_PILOT_LOCKDOWN") %}data-session-url="{{ url_for('prince_pilot.workshop_session', slug=slug) }}"{% endif %} autocomplete="off">
           <input type="hidden" name="privacy_notice_version" value="{{ privacy_notice_version }}">
           <div class="field">
             <label for="full-name">Customer full name <em>Required</em></label>
@@ -129,7 +129,7 @@
           <div class="field"><label for="vehicle-body_type">Body type</label><input id="vehicle-body_type" name="body_type" maxlength="40" autocomplete="off"></div>
           <div class="field"><label for="vehicle-odometer">Odometer (km)</label><input id="vehicle-odometer" name="odometer_km" type="number" min="0" max="9999999" step="1"></div></div>
           {% if config.get("PRINCE_LIVE_PILOT_LOCKDOWN") %}{% include "partnerships/prince_vin_decoder.html" %}{% endif %}
-          <label class="consent-row"><input type="checkbox" name="vehicle_details_confirmed"><span>I have provided the approved vehicle-details addendum and verified participation before recording any additional vehicle information.</span></label>
+          <label class="consent-row"><input type="checkbox" name="vehicle_details_confirmed"><span>I have provided the approved vehicle-details notice before recording the additional vehicle information above. Required when saving VIN or other additional vehicle details; not required to decode a VIN.</span></label>
           {% endif %}
           <div class="field">
             <label for="concern">Customer-reported concern <span>Not a diagnosis</span></label>
@@ -140,6 +140,7 @@
             <span>I have followed the approved privacy-notice and participation-verification procedure for this customer.</span>
           </label>
           <div id="intake-message" class="form-message" role="status" aria-live="polite"></div>
+          {% if config.get("PRINCE_LIVE_PILOT_LOCKDOWN") %}<p data-intake-sign-in hidden><a href="{{ url_for('prince_live.sign_in') }}" target="_blank" rel="noopener noreferrer">Sign in again in a new tab</a> — then return here and click Register customer &amp; vehicle. Your entries stay in this tab.</p>{% endif %}
           <button class="primary-btn" type="submit" id="submit-intake">Register customer &amp; vehicle</button>
           <p class="tiny">No phone numbers, emails or home addresses are accepted in this form. {% if not config.get("PRINCE_LIVE_PILOT_LOCKDOWN") %}Only authorized principals can maintain private contact details.{% endif %}</p>
         </form>

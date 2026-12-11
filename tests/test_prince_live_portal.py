@@ -1238,3 +1238,56 @@ def test_vin_preview_imported_fin_and_provider_make_only(live, app, client, monk
     result = client.post(url, json={"vin":"5UXWX7C50BA003928"}, headers=headers)
     assert result.status_code == 503 and result.json["code"] == "provider_unavailable"
     assert b"private url" not in result.data
+
+
+def test_intake_session_recovery_and_vehicle_notice_validation(live, app, client, monkeypatch):
+    from partnerships.prince_models import PrinceCustomer, PrinceJob, PrinceVehicle
+    from security.session_registry import UserSession
+    app.config["PRINCE_LIVE_WORKSHOP_APPROVED"] = True
+    monkeypatch.setenv("PRINCE_LIVE_PRIVACY_NOTICE_VERSION", "prince-notice-v1")
+    tenant = PrinceTenant.query.filter_by(slug="prince").one()
+    tenant.approved_privacy_notice_version = "prince-notice-v1"
+    tenant.vehicle_details_notice_version = "prince-vehicle-details-v1"
+    tenant.intake_enabled = True
+    db.session.commit()
+    root = "/pilot/workshops/prince"
+    session_url = root + "/session"
+    assert client.get(session_url).status_code == 401
+    assert client.get(session_url).json == {"code": "sign_in_required"}
+    assert client.get("/pilot/workshops/other/session").status_code == 404
+    assert _sign_in(client).status_code == 303
+    page = client.get(root + "/operator")
+    assert page.status_code == 200 and b"data-session-url" in page.data and b"data-intake-sign-in" in page.data
+    status = client.get(session_url)
+    assert status.status_code == 200 and set(status.json) == {"csrf_token"}
+    assert "no-store" in status.headers["Cache-Control"]
+    token = status.json["csrf_token"]
+    payload = {"full_name":"Synthetic new customer", "vehicle_brand":"Mercedes-Benz",
+        "vehicle_model":"S-Class 221", "vin":"WDD2211561A123456",
+        "privacy_notice_version":"prince-notice-v1", "participation_confirmed":True}
+    response = client.post(root + "/intake", json=payload, headers={"X-CSRF-Token":token})
+    assert response.status_code == 400 and response.json["code"] == "vehicle_details_confirmation_required"
+    assert PrinceCustomer.query.count() == 0
+    # Revoke the current server-side session, then reauthenticate like a tab left open.
+    UserSession.query.filter_by(revoked_at=None).update({"expires_at": datetime(2000, 1, 1)})
+    db.session.commit()
+    assert client.get(session_url).status_code == 401
+    assert PrinceCustomer.query.count() == 0
+    assert _sign_in(client).status_code == 303
+    new_token = client.get(session_url).json["csrf_token"]
+    assert new_token != token
+    payload["vehicle_details_confirmed"] = True
+    assert client.post(root + "/intake", json=payload, headers={"X-CSRF-Token":token}).status_code == 400
+    response = client.post(root + "/vin/decode", json={"vin":payload["vin"]}, headers={"X-CSRF-Token":new_token})
+    assert response.status_code == 200 and response.json["fields"]["model"] == "S-Class 221"
+    response = client.post(root + "/intake", json=payload, headers={"X-CSRF-Token":new_token})
+    assert response.status_code == 201
+    assert PrinceCustomer.query.count() == PrinceVehicle.query.count() == PrinceJob.query.count() == 1
+    assert client.post(root + "/intake", json=payload, headers={"X-CSRF-Token":new_token}).status_code == 409
+    assert PrinceCustomer.query.count() == 1
+    # Revocation or unrelated tenant cannot be bypassed with the refreshed token.
+    member = db.session.get(PrinceMembership, live)
+    member.active = False
+    db.session.commit()
+    assert client.get(session_url).status_code == 401
+    assert client.post(root + "/intake", json=payload, headers={"X-CSRF-Token":new_token}).status_code == 404

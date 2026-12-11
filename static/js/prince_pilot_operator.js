@@ -6,11 +6,17 @@
   const submit = document.getElementById("submit-intake");
   const feedback = document.getElementById("intake-message");
   const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content");
+  const signIn = form.querySelector("[data-intake-sign-in]");
   let submitting = false;
+  function showSignIn() {
+    feedback.textContent = "Your staff session ended. Sign in again in a new tab, then return here and retry. Your entries have not been cleared.";
+    if (signIn) signIn.hidden = false;
+  }
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (submitting || !form.reportValidity()) return;
+    if (signIn) signIn.hidden = true;
     if (!csrf || !form.dataset.intakeUrl) {
       feedback.textContent = "The secure form is unavailable. Refresh and try again.";
       return;
@@ -25,13 +31,20 @@
       const value = String(data.get(field) || "").trim();
       if (value) payload[field] = value;
     }
-    for (const field of ["vin", "registration_number", "colour", "engine_number", "trim", "engine_type", "fuel_type", "transmission", "body_type"]) {
+    const additionalFields = ["vin", "registration_number", "colour", "engine_number", "trim", "engine_type", "fuel_type", "transmission", "body_type", "odometer_km"];
+    for (const field of additionalFields.filter(key => key !== "odometer_km")) {
       const value = String(data.get(field) || "").trim();
       if (value) payload[field] = value;
     }
     const odometer = String(data.get("odometer_km") || "").trim();
     if (odometer) payload.odometer_km = Number(odometer);
-    if (data.get("vehicle_details_confirmed") === "on") payload.vehicle_details_confirmed = true;
+    const hasAdditionalDetails = additionalFields.some(key => Object.hasOwn(payload, key));
+    if (hasAdditionalDetails && data.get("vehicle_details_confirmed") !== "on") {
+      feedback.textContent = "Please confirm the vehicle-details notice below the VIN decoder, or clear the additional vehicle details you cannot verify.";
+      form.elements.namedItem("vehicle_details_confirmed")?.focus();
+      return;
+    }
+    if (hasAdditionalDetails) payload.vehicle_details_confirmed = true;
     const yearValue = String(data.get("vehicle_year") || "").trim();
     if (yearValue) {
       if (!/^\d{4}$/.test(yearValue)) {
@@ -40,16 +53,32 @@
       }
       payload.vehicle_year = Number(yearValue);
     }
+    if (Boolean(payload.vehicle_brand) !== Boolean(payload.vehicle_model) ||
+        (!payload.vehicle_brand && (hasAdditionalDetails || payload.vehicle_year || payload.reported_concern))) {
+      feedback.textContent = "Enter both the vehicle make and model, or leave all vehicle details blank to register only the customer.";
+      form.elements.namedItem("vehicle_brand")?.focus();
+      return;
+    }
     submitting = true;
     submit.disabled = true;
     feedback.textContent = "Saving securely…";
+    let sent = false;
     try {
+      let token = csrf;
+      if (form.dataset.sessionUrl) {
+        const status = await fetch(form.dataset.sessionUrl, {credentials:"same-origin", cache:"no-store", redirect:"error"});
+        if (status.status === 401) { showSignIn(); return; }
+        if (!status.ok) { feedback.textContent = "Workshop access is unavailable. Ask a principal to check that intake is enabled."; return; }
+        token = (await status.json()).csrf_token;
+        if (!token) throw new Error("session-check");
+      }
+      sent = true;
       const response = await fetch(form.dataset.intakeUrl, {
         method: "POST",
         credentials: "same-origin",
         cache: "no-store",
         redirect: "error",
-        headers: {"Content-Type": "application/json", "X-CSRF-Token": csrf},
+        headers: {"Content-Type": "application/json", "X-CSRF-Token": token},
         body: JSON.stringify(payload),
       });
       if (response.status === 409) {
@@ -58,7 +87,22 @@
         submitting = false;
         return;
       }
-      if (!response.ok) throw new Error("save-failed");
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 404) {
+          showSignIn();
+        } else if (response.status === 403) {
+          feedback.textContent = "Customer intake is not enabled. Ask a principal to review workshop access.";
+        } else if (response.status === 400) {
+          const error = await response.json().catch(() => ({}));
+          feedback.textContent = error.code === "vehicle_details_confirmation_required"
+            ? "Confirm the vehicle-details notice before saving additional vehicle information."
+            : error.code === "make_model_required" ? "Enter both the vehicle make and model."
+            : "Check the name, model year, VIN, plate number and odometer. Do not include contact information in the concern. If your session just changed, retry.";
+        } else {
+          feedback.textContent = "Registration was not confirmed. Check customer records before retrying.";
+        }
+        return;
+      }
       // Clear sensitive form fields before navigating; do not put PII in URLs.
       form.reset();
       for (const field of form.querySelectorAll("input:not([type=hidden]), textarea")) {
@@ -69,7 +113,10 @@
       url.hash = "assigned-jobs";
       window.location.replace(url.toString());
     } catch {
-      feedback.textContent = "Could not save. Check the form or ask the pilot administrator. No receipt or job approval was issued.";
+      feedback.textContent = sent
+        ? "Registration could not be confirmed. Check the customer records before retrying to avoid duplicates."
+        : "Unable to check your staff session. Check your connection and try again. No registration was sent.";
+    } finally {
       submit.disabled = false;
       submitting = false;
     }

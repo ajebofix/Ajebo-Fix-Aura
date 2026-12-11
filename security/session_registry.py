@@ -282,4 +282,8 @@ def init_session_registry(app: Flask) -> None:
             "Your Aura session ended or was revoked. Please sign in again.",
             "info",
         )
+        if app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN", False):
+            # Let the dedicated live staff gate handle reauthentication.
+            # The general Aura login is deliberately inaccessible here.
+            return None
         return redirect(url_for("auth.login", next=request.path))

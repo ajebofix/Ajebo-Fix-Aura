@@ -36,6 +36,11 @@
     const button = widget.querySelector("[data-vin-lookup]");
     const apply = widget.querySelector("[data-vin-apply]");
     const message = widget.querySelector("[data-vin-message]");
+    const signIn = widget.querySelector("[data-vin-sign-in]");
+    function showSignIn() {
+      message.textContent = "Your staff session ended. Sign in again in a new tab, then return here and retry the VIN.";
+      signIn.hidden = false;
+    }
     const preview = widget.querySelector("[data-vin-preview]");
     const list = widget.querySelector("[data-vin-fields]");
     const card = widget.querySelector("[data-vin-card]");
@@ -48,7 +53,7 @@
       odometer_km:"Read the current odometer."};
     const field = key => form.elements.namedItem(key) || form.elements.namedItem("vehicle_" + key);
     let decoded = null, requested = null, generation = 0;
-    function clear() { generation++; decoded = null; requested = null; preview.hidden = true; list.replaceChildren(); }
+    function clear() { generation++; decoded = null; requested = null; preview.hidden = true; list.replaceChildren(); signIn.hidden = true; }
     vin.addEventListener("input", () => { clear(); card.value = ""; message.textContent = ""; });
     form.addEventListener("reset", () => { clear(); card.value = ""; message.textContent = ""; });
     function showPreview(data, submitted) {
@@ -98,10 +103,17 @@
       message.textContent = "Looking up vehicle specifications…";
       const requestGeneration = generation;
       try {
-        const res = await fetch(widget.dataset.vinDecoder, {method:"POST", credentials:"same-origin", cache:"no-store", redirect:"error",
-          headers:{"Content-Type":"application/json","X-CSRF-Token":csrf}, body:JSON.stringify({vin:submitted})});
+        const status = await fetch(widget.dataset.sessionUrl, {credentials:"same-origin", cache:"no-store", redirect:"error"});
         if (generation !== requestGeneration || vin.value.trim().toUpperCase() !== submitted) return;
-        if (res.status === 401 || res.status === 404) { message.textContent = "Your session may have expired or lookup is not available. Sign in again and retry."; return; }
+        if (status.status === 401) { showSignIn(); return; }
+        if (!status.ok) { message.textContent = "Workshop access is unavailable. Ask a principal to check access."; return; }
+        const token = (await status.json()).csrf_token;
+        if (!token || generation !== requestGeneration || vin.value.trim().toUpperCase() !== submitted) return;
+        const res = await fetch(widget.dataset.vinDecoder, {method:"POST", credentials:"same-origin", cache:"no-store", redirect:"error",
+          headers:{"Content-Type":"application/json","X-CSRF-Token":token}, body:JSON.stringify({vin:submitted})});
+        if (generation !== requestGeneration || vin.value.trim().toUpperCase() !== submitted) return;
+        if (res.status === 401) { showSignIn(); return; }
+        if (res.status === 404) { message.textContent = "VIN lookup is not available for this session or workshop. Sign in again or ask a principal to review access."; signIn.hidden = false; return; }
         if (res.status === 429) { message.textContent = "Too many VIN lookups. Wait a moment and retry."; return; }
         if (res.status === 400) { message.textContent = "Check the VIN or refresh the form and retry."; return; }
         const data = await res.json();

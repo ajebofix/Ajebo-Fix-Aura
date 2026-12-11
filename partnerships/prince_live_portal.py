@@ -86,7 +86,8 @@ def _authorized_staff():
 WORKSHOP_ENDPOINTS = frozenset({
     "prince_pilot.operator_workspace", "prince_pilot.principal_management",
     "prince_pilot.principal_customers", "prince_pilot.principal_edit_customer",
-    "prince_pilot.job_intelligence", "prince_pilot.vehicle_intelligence",
+    "prince_pilot.job_intelligence", "prince_pilot.vehicle_intelligence", "prince_pilot.decode_workshop_vin",
+    "prince_pilot.record_live_clinical_preparation", "prince_pilot.withdraw_live_clinical_preparation",
     "prince_pilot.principal_edit_vehicle", "prince_pilot.principal_edit_contacts",
     "prince_pilot.intake", "prince_pilot.assigned_jobs", "prince_pilot.job_detail",
     "prince_pilot.returning_vehicle_lookup", "prince_pilot.returning_vehicle_job",

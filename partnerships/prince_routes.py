@@ -31,7 +31,7 @@ from partnerships.prince_models import (
     PrinceAudit, PrinceClinicalHandoff, PrinceClinicalWithdrawal, PrinceCustomer,
     PrinceCustomerAuthorization, PrinceEntryReview,
     PrinceEstimate, PrinceInvoice, PrinceJob, PrinceJobAssignment,
-    PrinceJobEntry, PrinceJobTransition, PrinceMembership, PrincePayment,
+    PrinceJobEntry, PrinceJobTransition, PrinceLiveClinicalPreparation, PrinceMembership, PrincePayment,
     PrincePaymentReversal, PrinceReceipt, PrinceTenant, PrinceVehicle,
 )
 
@@ -682,7 +682,7 @@ def job_intelligence(slug, job_id):
     if not current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN", False):
         abort(404)
     tenant, actor = _scope(slug)
-    job, _, vehicle = _find_authorized_job(tenant, actor, job_id)
+    job, customer, vehicle = _find_authorized_job(tenant, actor, job_id)
     from partnerships.prince_intelligence import summarize_job_intelligence
     records = (db.session.query(PrinceJobEntry, PrinceEntryReview)
         .outerjoin(PrinceEntryReview,
@@ -693,9 +693,170 @@ def job_intelligence(slug, job_id):
         .order_by(PrinceJobEntry.id.desc()).limit(201).all())
     result = summarize_job_intelligence(records[:200], vehicle.brand,
         reported_concern=bool(job.reported_concern), limit_reached=len(records) > 200)
+    preparation = (_live_preparation_status(tenant, job, customer, vehicle, records)
+                   if actor.role == PrinceRole.PRINCIPAL else None)
     return render_template("partnerships/prince_intelligence.html", slug=slug,
         workshop_name=tenant.display_name, job_id=job.id, brand=vehicle.brand,
-        model=vehicle.model, year=vehicle.year, vehicle_id=vehicle.id, result=result, principal=actor.role == PrinceRole.PRINCIPAL)
+        model=vehicle.model, year=vehicle.year, vehicle_id=vehicle.id, result=result, principal=actor.role == PrinceRole.PRINCIPAL,
+        preparation=preparation, preparation_notice=LIVE_PREPARATION_NOTICE)
+
+
+LIVE_PREPARATION_NOTICE = "prince-central-preparation-v1"
+
+
+def _prep_token(parts):
+    secret = current_app.secret_key
+    if isinstance(secret, str):
+        secret = secret.encode()
+    return hmac.new(secret, json.dumps(parts, separators=(",", ":")).encode(), hashlib.sha256).hexdigest()
+
+
+def _live_preparation_tokens(tenant, job, customer, vehicle, records):
+    """Bind local attestation to exact current identity and reviewed evidence, not a VIN match alone."""
+    if (job.status != "closed" or job.customer_id != customer.id or vehicle.customer_id != customer.id
+            or not customer.participation_confirmed or not _vehicle_details_ready(tenant)
+            or vehicle.details_notice_version != VEHICLE_DETAILS_NOTICE
+            or not re.fullmatch(r"[A-HJ-NPR-Z0-9]{17}", vehicle.vin or "")
+            or len(records) > 200 or not records or any(review is None for _, review in records)):
+        return None
+    closure = PrinceJobTransition.query.filter_by(tenant_id=tenant.id, job_id=job.id, new_status="closed").one_or_none()
+    if not closure or not any(e.category == "reported_work" and r.decision == "work_confirmed" and
+            r.basis in {"direct_inspection", "documented_evidence", "technician_demonstration"} for e, r in records):
+        return None
+    identity = _prep_token([tenant.id, customer.id, customer.full_name, vehicle.id, vehicle.vin,
+                            vehicle.brand, vehicle.model, vehicle.year])
+    evidence = _prep_token([job.id, closure.id, closure.closure_disposition,
+        [[e.id, e.category, e.body, r.id, r.decision, r.basis] for e, r in sorted(records, key=lambda pair: pair[0].id)]])
+    return identity, evidence
+
+
+def _live_preparation_status(tenant, job, customer, vehicle, records):
+    tokens = _live_preparation_tokens(tenant, job, customer, vehicle, records)
+    record = PrinceLiveClinicalPreparation.query.filter_by(tenant_id=tenant.id, job_id=job.id).one_or_none()
+    state = "eligible" if tokens else "not_ready"
+    if record:
+        state = ("withdrawn" if record.withdrawn_at else "prepared" if tokens and
+                 (record.identity_token, record.evidence_token) == tokens and
+                 record.notice_version == LIVE_PREPARATION_NOTICE else "stale")
+    return {"state": state, "recorded_at": record.recorded_at if record else None,
+            "form_token": _prep_token(list(tokens)) if tokens else None}
+
+
+@prince_pilot_bp.post("/<slug>/jobs/<int:job_id>/clinical-preparation")
+@limiter.limit("10 per minute; 60 per hour")
+def record_live_clinical_preparation(slug, job_id):
+    if not current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN", False):
+        abort(404)
+    tenant, actor = _scope(slug)
+    _allow(actor, tenant, PrinceAction.SERVICE_CONFIRM)
+    job, customer, vehicle = _find_authorized_job(tenant, actor, job_id, lock=True)
+    if request.content_length and request.content_length > 2048:
+        abort(413)
+    form = request.form
+    if set(form) != {"csrf_token", "identity_checked", "consent_confirmed", "notice_version",
+                     "consent_channel", "evidence_reference", "expected_token"}:
+        abort(400)
+    if (form["identity_checked"] != "yes" or form["consent_confirmed"] != "yes"
+            or form["notice_version"] != LIVE_PREPARATION_NOTICE
+            or form["consent_channel"] not in {"written_message", "signed_document"}):
+        abort(400)
+    ref = form["evidence_reference"].strip()
+    # An opaque workshop evidence reference, never a pasted name, phone or document.
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{3,59}", ref) or PRIVATE_CONTACT_PATTERN.search(ref) or re.fullmatch(r"[A-HJ-NPR-Z0-9]{17}", ref.upper()):
+        abort(400)
+    records = (db.session.query(PrinceJobEntry, PrinceEntryReview)
+        .outerjoin(PrinceEntryReview, (PrinceEntryReview.entry_id == PrinceJobEntry.id)
+                   & (PrinceEntryReview.tenant_id == PrinceJobEntry.tenant_id)
+                   & (PrinceEntryReview.job_id == PrinceJobEntry.job_id))
+        .filter(PrinceJobEntry.tenant_id == tenant.id, PrinceJobEntry.job_id == job.id)
+        .order_by(PrinceJobEntry.id.desc()).limit(201).all())
+    tokens = _live_preparation_tokens(tenant, job, customer, vehicle, records)
+    if not tokens or not hmac.compare_digest(form["expected_token"], _prep_token(list(tokens))):
+        abort(409, description="Identity or evidence changed. Reopen the job before preparing.")
+    if PrinceLiveClinicalPreparation.query.filter_by(tenant_id=tenant.id, job_id=job.id).first():
+        abort(409)
+    try:
+        record = PrinceLiveClinicalPreparation(tenant_id=tenant.id, job_id=job.id,
+            identity_token=tokens[0], evidence_token=tokens[1], notice_version=LIVE_PREPARATION_NOTICE,
+            consent_channel=form["consent_channel"], evidence_reference=ref, recorded_by_user_id=actor.user_id)
+        db.session.add(record)
+        db.session.flush()
+        _audit(tenant.id, actor.user_id, "clinical_preparation_recorded", "clinical_preparation", record.id)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        abort(409, description="Preparation could not be saved.")
+    return redirect(url_for("prince_pilot.job_intelligence", slug=slug, job_id=job.id), code=303)
+
+
+@prince_pilot_bp.post("/<slug>/jobs/<int:job_id>/clinical-preparation/withdraw")
+@limiter.limit("10 per minute; 60 per hour")
+def withdraw_live_clinical_preparation(slug, job_id):
+    if not current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN", False):
+        abort(404)
+    tenant, actor = _scope(slug)
+    _allow(actor, tenant, PrinceAction.SERVICE_CONFIRM)
+    job, _, _ = _find_authorized_job(tenant, actor, job_id, lock=True)
+    if set(request.form) != {"csrf_token", "withdraw_confirmed"} or request.form["withdraw_confirmed"] != "yes":
+        abort(400)
+    record = PrinceLiveClinicalPreparation.query.filter_by(tenant_id=tenant.id, job_id=job.id).with_for_update().one_or_none()
+    if not record or record.withdrawn_at:
+        abort(409)
+    try:
+        record.withdrawn_at = datetime.utcnow()
+        record.withdrawn_by_user_id = actor.user_id
+        _audit(tenant.id, actor.user_id, "clinical_preparation_withdrawn", "clinical_preparation", record.id)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        abort(503)
+    return redirect(url_for("prince_pilot.job_intelligence", slug=slug, job_id=job.id), code=303)
+
+
+@prince_pilot_bp.post("/<slug>/vin/decode")
+@limiter.limit("10 per minute; 60 per hour")
+def decode_workshop_vin(slug):
+    """On explicit request, forward only a valid VIN to Aura's existing provider."""
+    if not current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN", False):
+        abort(404)
+    tenant, actor = _scope(slug)
+    if not _vehicle_details_ready(tenant):
+        abort(404)
+    if actor.role == PrinceRole.PRINCIPAL:
+        _allow(actor, tenant, PrinceAction.MANAGEMENT_VIEW)
+    elif actor.role == PrinceRole.OPERATOR and tenant.intake_enabled:
+        _allow(actor, tenant, PrinceAction.INTAKE_CREATE)
+    else:
+        abort(404)
+    if request.content_length and request.content_length > 512:
+        abort(413)
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or set(payload) != {"vin", "lookup_authorized"} or payload["lookup_authorized"] is not True:
+        abort(400)
+    vin = _text(payload, "vin", 17, required=True).upper()
+    if not re.fullmatch(r"[A-HJ-NPR-Z0-9]{17}", vin):
+        abort(400)
+    from intelligence.vin_decoder import VINDecoderService
+    result = VINDecoderService().decode(vin)
+    if not result.success or result.source != "nhtsa" or not isinstance(result.data, dict):
+        return jsonify({"error": "No reliable VIN result available. Enter verified details manually."}), 422
+    # Never echo VIN, provider errors, raw response, private contacts or store global records.
+    fields = {}
+    for source, field, limit in (("make", "brand", 100), ("model", "model", 100),
+            ("trim", "trim", 100), ("engine", "engine_type", 60),
+            ("fuel_type", "fuel_type", 30), ("body_style", "body_type", 40)):
+        value = result.data.get(source)
+        if isinstance(value, str):
+            value = value.strip()
+            if value and len(value) <= limit and not PRIVATE_CONTACT_PATTERN.search(value) and not any(ord(c) < 32 for c in value):
+                fields[field] = value
+    year = str(result.data.get("year") or "")
+    if re.fullmatch(r"[0-9]{4}", year) and 1886 <= int(year) <= 2100:
+        fields["year"] = int(year)
+    if not fields.get("brand") or not fields.get("model"):
+        return jsonify({"error": "VIN result incomplete. Enter verified details manually."}), 422
+    return jsonify({"source": "NHTSA vPIC", "fields": fields,
+                    "notice": "Compare with the physical vehicle; this does not verify identity or ownership."})
 
 
 @prince_pilot_bp.get("/<slug>/vehicles/<int:vehicle_id>/intelligence")

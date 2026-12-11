@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  {% if config.get("PRINCE_LIVE_PILOT_LOCKDOWN") %}<script defer src="{{ url_for('static', filename='js/prince_vin_decoder.js') }}"></script>{% endif %}
   <title>Customer records · {{ workshop_name }}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/prince_pilot.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/prince_management.css') }}">
@@ -69,6 +71,7 @@
             <div class="field"><label for="v{{ vehicle.id }}-{{ key }}">{{ {'colour':'Colour','engine_number':'Engine number','registration_number':'Registration / plate number','trim':'Trim','engine_type':'Engine type','fuel_type':'Fuel type','transmission':'Transmission','body_type':'Body type'}[key] }}</label><input id="v{{ vehicle.id }}-{{ key }}" name="{{ key }}" value="{{ vehicle|attr(key) or '' }}" maxlength="{{ limit }}"></div>
             {% endfor %}
             <div class="field"><label for="v{{ vehicle.id }}-odometer">Odometer (km)</label><input id="v{{ vehicle.id }}-odometer" type="number" name="odometer_km" value="{{ vehicle.odometer_km if vehicle.odometer_km is not none else '' }}" min="0" max="9999999"></div>
+            {% if config.get("PRINCE_LIVE_PILOT_LOCKDOWN") %}{% include "partnerships/prince_vin_decoder.html" %}{% endif %}
             <label class="consent-row"><input type="checkbox" name="vehicle_details_confirmed" value="yes" required><span>I confirm the approved vehicle details notice was provided to the customer.</span></label>
           {% else %}
             <p><a href="{{ url_for('prince_live.release_setup') }}">Approve the vehicle details addendum</a> to edit VIN, plate, colour and other specifications.</p>

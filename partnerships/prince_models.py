@@ -510,3 +510,30 @@ class PrinceAudit(db.Model):
     target_kind = db.Column(db.String(48), nullable=False)
     target_id = db.Column(db.Integer, nullable=False)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class PrinceLiveClinicalPreparation(db.Model):
+    """One consent-bound local preparation per job; no clinical transfer or central record."""
+    __tablename__ = "prince_live_clinical_preparations"
+    __table_args__ = (
+        db.ForeignKeyConstraint(["job_id", "tenant_id"], ["prince_jobs.id", "prince_jobs.tenant_id"],
+                                name="fk_prince_live_prep_job_tenant", ondelete="RESTRICT"),
+        db.UniqueConstraint("job_id", name="uq_prince_live_prep_job"),
+        db.CheckConstraint("consent_channel IN ('written_message', 'signed_document')",
+                           name="ck_prince_live_prep_channel"),
+        db.CheckConstraint("(withdrawn_at IS NULL AND withdrawn_by_user_id IS NULL) OR "
+                           "(withdrawn_at IS NOT NULL AND withdrawn_by_user_id IS NOT NULL)",
+                           name="ck_prince_live_prep_withdrawal"),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    tenant_id = db.Column(db.Integer, db.ForeignKey("prince_tenants.id", ondelete="RESTRICT"), nullable=False, index=True)
+    job_id = db.Column(db.Integer, nullable=False)
+    identity_token = db.Column(db.String(64), nullable=False)
+    evidence_token = db.Column(db.String(64), nullable=False)
+    notice_version = db.Column(db.String(48), nullable=False)
+    consent_channel = db.Column(db.String(24), nullable=False)
+    evidence_reference = db.Column(db.String(80), nullable=False)
+    recorded_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    recorded_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    withdrawn_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="RESTRICT"))
+    withdrawn_at = db.Column(db.DateTime)

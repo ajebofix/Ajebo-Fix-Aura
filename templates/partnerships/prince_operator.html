@@ -8,6 +8,7 @@
   <title>{{ workshop_name }} · Private Pilot</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/prince_pilot.css') }}">
   <script defer src="{{ url_for('static', filename='js/prince_pilot_operator.js') }}"></script>
+  {% if config.get("PRINCE_LIVE_PILOT_LOCKDOWN") %}<script defer src="{{ url_for('static', filename='js/prince_vin_decoder.js') }}"></script>{% endif %}
 </head>
 <body>
   <a class="pilot-skip" href="#main">Skip to content</a>
@@ -127,6 +128,7 @@
           <div class="field"><label for="vehicle-transmission">Transmission</label><input id="vehicle-transmission" name="transmission" maxlength="30" autocomplete="off"></div>
           <div class="field"><label for="vehicle-body_type">Body type</label><input id="vehicle-body_type" name="body_type" maxlength="40" autocomplete="off"></div>
           <div class="field"><label for="vehicle-odometer">Odometer (km)</label><input id="vehicle-odometer" name="odometer_km" type="number" min="0" max="9999999" step="1"></div></div>
+          {% if config.get("PRINCE_LIVE_PILOT_LOCKDOWN") %}{% include "partnerships/prince_vin_decoder.html" %}{% endif %}
           <label class="consent-row"><input type="checkbox" name="vehicle_details_confirmed"><span>I have provided the approved vehicle-details addendum and verified participation before recording any additional vehicle information.</span></label>
           {% endif %}
           <div class="field">

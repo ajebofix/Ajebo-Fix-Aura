@@ -1083,3 +1083,116 @@ def test_live_vehicle_history_scoped_and_evidence_bounded(live, app, client, mon
     member.role = "operator"
     db.session.commit()
     assert client.get(path).status_code == 404
+
+
+def test_vin_decode_is_opt_in_scoped_and_read_only(live, app, client, monkeypatch):
+    from intelligence.providers.base import IntelligenceResult
+    from intelligence.vin_decoder import VINDecoderService
+    from partnerships.prince_models import PrinceCustomer, PrinceVehicle, PrinceJob
+    from models import Car, VehicleProfile
+    calls = []
+    def decode(self, vin):
+        calls.append(vin)
+        return IntelligenceResult(success=True, source="nhtsa", data={
+            "vin":vin, "make":"Mercedes-Benz", "model":"C-Class", "year":"2018",
+            "trim":"C300", "engine":"M274", "fuel_type":"Gasoline", "body_style":"Sedan",
+            "customer":"Private", "email":"private@example.test"})
+    monkeypatch.setattr(VINDecoderService, "decode", decode)
+    app.config["PRINCE_LIVE_WORKSHOP_APPROVED"] = True
+    monkeypatch.setenv("PRINCE_LIVE_PRIVACY_NOTICE_VERSION", "prince-notice-v1")
+    tenant = PrinceTenant.query.filter_by(slug="prince").one()
+    tenant.approved_privacy_notice_version = "prince-notice-v1"
+    tenant.intake_enabled = True
+    tenant.vehicle_details_notice_version = "prince-vehicle-details-v1"
+    db.session.commit()
+    url = "/pilot/workshops/prince/vin/decode"
+    assert _sign_in(client).status_code == 303
+    assert b"Aura VIN Decoder" in client.get("/pilot/workshops/prince/operator").data
+    with client.session_transaction() as sess:
+        csrf = sess["_csrf_token"]
+    headers = {"X-CSRF-Token":csrf}
+    vin = "WDDGF8AB1EA123456"
+    assert client.post(url, json={"vin":vin, "lookup_authorized":True}).status_code == 400
+    for payload in [{"vin":vin,"lookup_authorized":False}, {"vin":"INVALID","lookup_authorized":True},
+                    {"vin":vin,"lookup_authorized":True,"name":"Private"}]:
+        assert client.post(url, json=payload, headers=headers).status_code == 400
+    assert calls == []
+    response = client.post(url, json={"vin":vin.lower(),"lookup_authorized":True}, headers=headers)
+    assert response.status_code == 200
+    assert response.json["fields"] == {"brand":"Mercedes-Benz","model":"C-Class","year":2018,"trim":"C300",
+        "engine_type":"M274","fuel_type":"Gasoline","body_type":"Sedan"}
+    assert vin.encode() not in response.data and b"Private" not in response.data
+    assert calls == [vin]
+    assert "no-store" in response.headers["Cache-Control"]
+    assert PrinceCustomer.query.count() == PrinceVehicle.query.count() == PrinceJob.query.count() == Car.query.count() == VehicleProfile.query.count() == 0
+    assert client.post(url.replace("/prince/", "/other/"), json={"vin":vin,"lookup_authorized":True}, headers=headers).status_code == 404
+    member = db.session.get(PrinceMembership, live)
+    member.role = "operator"
+    db.session.commit()
+    assert client.post(url, json={"vin":vin,"lookup_authorized":True}, headers=headers).status_code == 200
+    tenant.intake_enabled = False
+    db.session.commit()
+    assert client.post(url, json={"vin":vin,"lookup_authorized":True}, headers=headers).status_code == 404
+    tenant.intake_enabled = True
+    tenant.vehicle_details_notice_version = None
+    db.session.commit()
+    assert client.post(url, json={"vin":vin,"lookup_authorized":True}, headers=headers).status_code == 404
+
+
+def test_live_clinical_preparation_is_local_bound_and_withdrawable(live, app, client, monkeypatch):
+    from partnerships.prince_models import (PrinceCustomer, PrinceVehicle, PrinceJob,
+        PrinceJobEntry, PrinceEntryReview, PrinceJobTransition, PrinceLiveClinicalPreparation, PrinceClinicalHandoff)
+    from models import Car, VehicleEvent
+    app.config["PRINCE_LIVE_WORKSHOP_APPROVED"] = True
+    monkeypatch.setenv("PRINCE_LIVE_PRIVACY_NOTICE_VERSION", "prince-notice-v1")
+    tenant = PrinceTenant.query.filter_by(slug="prince").one()
+    tenant.approved_privacy_notice_version = "prince-notice-v1"
+    tenant.vehicle_details_notice_version = "prince-vehicle-details-v1"
+    user_id = db.session.get(PrinceMembership, live).user_id
+    customer = PrinceCustomer(tenant_id=tenant.id, full_name="Synthetic customer", intake_by_user_id=user_id,
+        privacy_notice_version="prince-notice-v1", participation_confirmed=True)
+    db.session.add(customer)
+    db.session.flush()
+    vehicle = PrinceVehicle(tenant_id=tenant.id, customer_id=customer.id, brand="Toyota", model="Camry",
+        vin="1HGCM82633A004352", details_notice_version="prince-vehicle-details-v1")
+    db.session.add(vehicle); db.session.flush()
+    job = PrinceJob(tenant_id=tenant.id, customer_id=customer.id, vehicle_id=vehicle.id, assigned_user_id=user_id, status="closed")
+    db.session.add(job); db.session.flush()
+    entry = PrinceJobEntry(tenant_id=tenant.id, job_id=job.id, category="reported_work", body="Synthetic work", recorded_by_user_id=user_id)
+    db.session.add(entry); db.session.flush()
+    db.session.add(PrinceEntryReview(tenant_id=tenant.id, job_id=job.id, entry_id=entry.id,
+        decision="work_confirmed", basis="direct_inspection", review_note="Synthetic review", reviewed_by_user_id=user_id))
+    db.session.add(PrinceJobTransition(tenant_id=tenant.id, job_id=job.id, previous_status="in_progress",
+        new_status="closed", reason="Synthetic closure", closure_disposition="no_follow_up_identified", changed_by_user_id=user_id))
+    db.session.commit()
+    assert _sign_in(client).status_code == 303
+    base = f"/pilot/workshops/prince/jobs/{job.id}"
+    page = client.get(base + "/intelligence")
+    assert b"Record local preparation" in page.data
+    with client.session_transaction() as sess:
+        csrf = sess["_csrf_token"]
+    import re
+    token = re.search(rb'name="expected_token" value="([a-f0-9]{64})"', page.data).group(1).decode()
+    payload = {"csrf_token":csrf, "identity_checked":"yes", "consent_confirmed":"yes",
+        "notice_version":"prince-central-preparation-v1", "consent_channel":"signed_document",
+        "evidence_reference":"AUTH-0042", "expected_token":token}
+    url = base + "/clinical-preparation"
+    assert client.post(url, data={**payload, "consent_confirmed":"no"}).status_code == 400
+    assert client.post(url, data={**payload, "expected_token":"0"*64}).status_code == 409
+    assert client.post(url, data=payload).status_code == 303
+    assert client.post(url, data=payload).status_code == 409
+    assert b"Local preparation recorded" in client.get(base + "/intelligence").data
+    record = PrinceLiveClinicalPreparation.query.one()
+    assert record.withdrawn_at is None and record.identity_token != vehicle.vin
+    assert Car.query.count() == VehicleEvent.query.count() == PrinceClinicalHandoff.query.count() == 0
+    vehicle.vin = "1HGCM82633A004353"
+    db.session.commit()
+    assert b"Preparation stale" in client.get(base + "/intelligence").data
+    member = db.session.get(PrinceMembership, live); member.role = "operator"; db.session.commit()
+    assert b"Clinical handoff preparation" not in client.get(base + "/intelligence").data
+    assert client.post(url + "/withdraw", data={"csrf_token":csrf, "withdraw_confirmed":"yes"}).status_code == 404
+    member.role = "principal"; db.session.commit()
+    assert client.post(url + "/withdraw", data={"csrf_token":csrf, "withdraw_confirmed":"yes"}).status_code == 303
+    assert b"Authorization withdrawn" in client.get(base + "/intelligence").data
+    assert client.post(url + "/withdraw", data={"csrf_token":csrf, "withdraw_confirmed":"yes"}).status_code == 409
+    assert client.get(base + "/clinical").status_code == 404

@@ -7,6 +7,7 @@ NHTSA VIN Provider
 
 from __future__ import annotations
 
+import re
 import requests
 
 from .base import (
@@ -32,7 +33,7 @@ class NHTSAVINProvider(VINProvider):
 
         vin = vin.strip().upper()
 
-        if len(vin) != 17:
+        if not re.fullmatch(r"[A-HJ-NPR-Z0-9]{17}", vin):
             return IntelligenceResult(
                 success=False,
                 errors=["VIN must contain exactly 17 characters."],
@@ -50,17 +51,17 @@ class NHTSAVINProvider(VINProvider):
 
             payload = response.json()
 
-        except requests.RequestException as exc:
+        except (requests.RequestException, ValueError):
 
             return IntelligenceResult(
                 success=False,
-                errors=[str(exc)],
+                errors=["VIN provider is temporarily unavailable."],
                 source="nhtsa",
             )
 
-        results = payload.get("Results", [])
+        results = payload.get("Results", []) if isinstance(payload, dict) else []
 
-        if not results:
+        if not isinstance(results, list) or not results or not isinstance(results[0], dict):
 
             return IntelligenceResult(
                 success=False,
@@ -69,7 +70,6 @@ class NHTSAVINProvider(VINProvider):
             )
 
         vehicle = results[0]
-        print(vehicle)
 
         error_code = str(vehicle.get("ErrorCode", "")).strip()
         error_text = (vehicle.get("ErrorText") or "").strip()

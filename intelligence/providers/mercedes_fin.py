@@ -41,6 +41,21 @@ _MODELS = {
     "166864": ("GL-Class 166", "GL 450 4Matic", "M276.821"),
     "238366": ("E-Class 238", "E 400 4Matic", None),
 }
+# Exact chassis/body and gearbox references for known variants. S 350/S 350 L
+# W221: Mercedes-Benz S-Class technical specifications, 2007 (7G-TRONIC).
+_BODY_TYPES = {
+    **{code: "Saloon" for code in ("204041", "204047", "204048", "204054",
+        "204055", "204056", "204057", "204080", "204081", "211041", "211054",
+        "211056", "211061", "211065", "221056", "221071", "221073")},
+    **{code: "Saloon (long wheelbase)" for code in ("221156", "221171")},
+    **{code: "SUV" for code in ("204987", "204988", "164186", "166057",
+        "166056", "166872", "166864")},
+    "238366": "Coupe",
+}
+_TRANSMISSIONS = {
+    code: "Automatic (7G-Tronic)" for code in ("221056", "221156", "221071", "221171")
+}
+
 # Unambiguous model families only; shared 204/164/166 platforms require exact codes.
 _FAMILIES = {
     "202": "C-Class 202", "203": "C-Class / CLC 203",
@@ -65,6 +80,10 @@ def decode_mercedes_fin(vin):
     data = {"make": "Mercedes-Benz", "quality": "catalog", "designation": code[:3] + "." + code[3:]}
     if match:
         data.update(model=match[0], trim=match[1])
+        if code in _BODY_TYPES:
+            data["body_style"] = _BODY_TYPES[code]
+        if code in _TRANSMISSIONS:
+            data["transmission"] = _TRANSMISSIONS[code]
         if match[2]:
             data["engine"] = match[2]
         # Original engine reference only, not a claim about the currently installed engine.

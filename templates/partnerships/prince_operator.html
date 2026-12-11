@@ -8,7 +8,7 @@
   <title>{{ workshop_name }} · Private Pilot</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/prince_pilot.css') }}">
   <script defer src="{{ url_for('static', filename='js/prince_pilot_operator.js') }}"></script>
-  {% if config.get("PRINCE_LIVE_PILOT_LOCKDOWN") %}<script defer src="{{ url_for('static', filename='js/prince_vin_decoder.js') }}"></script>{% endif %}
+  {% if config.get("PRINCE_LIVE_PILOT_LOCKDOWN") %}<script defer src="{{ url_for('static', filename='js/prince_vin_decoder.js', v='2') }}"></script>{% endif %}
 </head>
 <body>
   <a class="pilot-skip" href="#main">Skip to content</a>

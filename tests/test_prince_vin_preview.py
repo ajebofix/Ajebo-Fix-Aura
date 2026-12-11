@@ -65,3 +65,26 @@ def test_provider_unavailable_and_invalid_input_separate():
         result = p.decode_preview("5UXWX7C50BA003928")
         assert not result.success and result.errors == ["provider_unavailable"]
         assert "private" not in str(result.errors)
+
+
+def test_w221_s350_long_wheelbase_original_specs():
+    with patch("intelligence.providers.nhtsa.requests.get") as get:
+        result = NHTSAVINProvider().decode_preview("WDD2211561A123456")
+        assert result.success and result.source == "mercedes_fin_catalog"
+        assert result.data == {
+            "make": "Mercedes-Benz", "quality": "catalog", "designation": "221.156",
+            "model": "S-Class 221", "trim": "S 350", "engine": "M272.965",
+            "fuel_type": "Petrol", "body_style": "Saloon (long wheelbase)",
+            "transmission": "Automatic (7G-Tronic)",
+        }
+        assert not get.called
+
+
+def test_pattern_transmission_is_provider_supplied_only():
+    p = NHTSAVINProvider()
+    row = {"ErrorCode": "6", "Make": "BMW", "Model": "X3", "TransmissionStyle": "Automatic"}
+    with patch("intelligence.providers.nhtsa.requests.get", return_value=response(row)):
+        assert p.decode_preview("5UXWX7C50BA123456").data["transmission"] == "Automatic"
+    row["ErrorCode"] = "6,8"
+    with patch("intelligence.providers.nhtsa.requests.get", return_value=response(row)):
+        assert "transmission" not in p.decode_preview("5UXWX7C50BA123456").data

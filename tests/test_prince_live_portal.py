@@ -1220,6 +1220,14 @@ def test_vin_preview_imported_fin_and_provider_make_only(live, app, client, monk
     assert result.status_code == 200 and result.json["quality"] == "catalog"
     assert result.json["fields"]["model"] == "C-Class 204"
     assert "year" not in result.json["fields"] and not provider.called
+    result = client.post(url, json={"vin":"WDD2211561A123456"}, headers=headers)
+    assert result.status_code == 200 and result.json["fields"] == {
+        "brand":"Mercedes-Benz", "model":"S-Class 221", "trim":"S 350",
+        "engine_type":"M272.965", "fuel_type":"Petrol", "body_type":"Saloon (long wheelbase)",
+        "transmission":"Automatic (7G-Tronic)",
+    }
+    assert not provider.called
+    assert b"WDD2211561A123456" not in result.data
     provider.return_value.json.return_value = {"Results":[{"Make":"TOYOTA","Model":"","ModelYear":"2002","ErrorCode":"6,8"}]}
     result = client.post(url, json={"vin":"JTDBR32E720123456"}, headers=headers)
     assert result.status_code == 200 and result.json["fields"] == {"brand":"TOYOTA"}

@@ -848,7 +848,8 @@ def decode_workshop_vin(slug):
     fields = {}
     for source, field, limit in (("make", "brand", 100), ("model", "model", 100),
             ("trim", "trim", 100), ("engine", "engine_type", 60),
-            ("fuel_type", "fuel_type", 30), ("body_style", "body_type", 40)):
+            ("fuel_type", "fuel_type", 30), ("body_style", "body_type", 40),
+            ("transmission", "transmission", 30)):
         value = result.data.get(source)
         if isinstance(value, str):
             value = value.strip()

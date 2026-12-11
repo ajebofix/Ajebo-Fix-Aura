@@ -107,6 +107,7 @@ class NHTSAVINProvider(VINProvider):
                 "drive_type": vehicle.get("DriveType"),
                 "plant_country": vehicle.get("PlantCountry"),
                 "engine": vehicle.get("EngineModel"),
+                "transmission": vehicle.get("TransmissionStyle"),
             },
         )
 
@@ -144,7 +145,8 @@ class NHTSAVINProvider(VINProvider):
             data["make"] = make
         if exact_pattern and data.get("make"):
             for source, key in (("Model", "model"), ("ModelYear", "year"), ("Trim", "trim"),
-                    ("BodyClass", "body_style"), ("FuelTypePrimary", "fuel_type"), ("EngineModel", "engine")):
+                    ("BodyClass", "body_style"), ("FuelTypePrimary", "fuel_type"), ("EngineModel", "engine"),
+                    ("TransmissionStyle", "transmission")):
                 value = row.get(source)
                 if isinstance(value, str) and value.strip():
                     data[key] = value

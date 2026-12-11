@@ -4,7 +4,7 @@ The six-digit model designation is not a unique vehicle identifier. Do not
 interpret the steering-side character as a model year, or infer build dates,
 options, ownership or replacement engines from this catalog.
 References: Mercedes-Benz Club ACT Technical Model Chassis Engine Guide
-(1946–2018), pp. 6, 41–42, 51, 61, 63–64:
+(1946–2018), pp. 6, 41–44, 51, 61, 63–64:
 https://act.mercedes-benz-clubs.com/wp-content/uploads/sites/105/2019/06/Technical-Model-Chassis-Engine-Guide-1946-2018.pdf
 """
 import re
@@ -41,6 +41,65 @@ _MODELS = {
     "166864": ("GL-Class 166", "GL 450 4Matic", "M276.821"),
     "238366": ("E-Class 238", "E 400 4Matic", None),
 }
+# C209/A209 international model designations. Cross-checked the club guide
+# (p. 44) against the transmission/application table and OEM historical chart:
+# https://www.mobilverzeichnis.de/autokatalog/mercedes-benz/mercedes-benz-clk/mercedes-benz-clk-klasse-209-baumuster
+# https://www.mbwholesaleparts.com/content/dam/microsites/marketing-portal/parts/MODELDESIGNATIONHISTORICALDOCUMENT.pdf
+# Some engine codes differ across references; conflicting possibilities are
+# presented as reference options, NOT as installed engine values.
+_CLK_MODELS = {
+    "308": ("CLK 220 CDI", "OM646.966"),
+    "316": ("CLK 270 CDI", None),
+    "320": ("CLK 320 CDI", "OM642.910"),
+    "420": ("CLK 320 CDI", "OM642.910"),
+    "341": ("CLK 200 Kompressor", "M271.955"),
+    "441": ("CLK 200 Kompressor", "M271.955"),
+    "342": ("CLK 200 Kompressor", "M271.940"),
+    "442": ("CLK 200 Kompressor", "M271.940"),
+    "343": ("CLK 200 CGI", "M271.942"),
+    "354": ("CLK 280", "M272.940"),
+    "454": ("CLK 280", "M272.940"),
+    "356": ("CLK 350", "M272.960"),
+    "456": ("CLK 350", "M272.960"),
+    "361": ("CLK 240", "M112.912"),
+    "461": ("CLK 240", "M112.912"),
+    "365": ("CLK 320", "M112.955"),
+    "465": ("CLK 320", "M112.955"),
+    "372": ("CLK 500 / CLK 550", None),
+    "472": ("CLK 500 / CLK 550", None),
+    "375": ("CLK 500", "M113.968"),
+    "475": ("CLK 500", "M113.968"),
+    "376": ("CLK 55 AMG", None),
+    "476": ("CLK 55 AMG", None),
+    "377": ("CLK 63 AMG / Black Series", "M156.982"),
+    "477": ("CLK 63 AMG", "M156.982"),
+}
+_MODELS.update({"209" + suffix: ("CLK-Class 209", trim, engine)
+                for suffix, (trim, engine) in _CLK_MODELS.items()})
+_CLK_ENGINE_OPTIONS = {
+    "316": ["OM612.962", "OM612.967"],
+    "372": ["M273.965", "M273.967"],
+    "472": ["M273.965", "M273.967"],
+    "376": ["M113.987", "M113.988"],
+    "476": ["M113.987", "M113.988"],
+}
+# Both manual and automatic gearboxes exist for these designations.
+# A chassis designation is not sufficient to distinguish the installed box.
+_CLK_TRANSMISSION_OPTIONS = {
+    **{suffix: ["6-speed manual", "5-speed automatic"] for suffix in
+       ("308", "316", "341", "441", "342", "442", "343", "361", "461")},
+    **{suffix: ["6-speed manual", "7-speed automatic"] for suffix in
+       ("320", "420", "354", "454", "356", "456")},
+}
+_CLK_AUTOMATIC = {
+    **{suffix: "Automatic (5-speed)" for suffix in ("365", "465", "376", "476")},
+    **{suffix: "Automatic (7G-Tronic)" for suffix in ("372", "472", "377", "477")},
+    "375": "Automatic",
+    "475": "Automatic",
+}
+# Approximate designation production period, never a decoded model year.
+_CLK_PERIODS = {"361": "2002–2005", "461": "2003–2005"}
+
 # Exact chassis/body and gearbox references for known variants. S 350/S 350 L
 # W221: Mercedes-Benz S-Class technical specifications, 2007 (7G-TRONIC).
 _BODY_TYPES = {
@@ -91,4 +150,20 @@ def decode_mercedes_fin(vin):
             data["fuel_type"] = "Petrol"
     elif family:
         data["model"] = family
+        data["quality"] = "catalog_family"
+    if code.startswith("209"):
+        suffix = code[3:]
+        # Body code convention in the club guide: 3 = coupe, 4 = cabriolet.
+        if suffix[0] in ("3", "4"):
+            data["body_style"] = "Coupe" if suffix[0] == "3" else "Cabriolet"
+        if suffix in _CLK_MODELS:
+            data["fuel_type"] = "Diesel" if suffix in ("308", "316", "320", "420") else "Petrol"
+            if suffix in _CLK_AUTOMATIC:
+                data["transmission"] = _CLK_AUTOMATIC[suffix]
+            if suffix in _CLK_TRANSMISSION_OPTIONS:
+                data["transmission_options"] = _CLK_TRANSMISSION_OPTIONS[suffix]
+            if suffix in _CLK_ENGINE_OPTIONS:
+                data["engine_options"] = _CLK_ENGINE_OPTIONS[suffix]
+            if suffix in _CLK_PERIODS:
+                data["production_period"] = _CLK_PERIODS[suffix]
     return IntelligenceResult(success=True, source="mercedes_fin_catalog", data=data)

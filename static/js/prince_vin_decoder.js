@@ -58,6 +58,12 @@
     form.addEventListener("reset", () => { clear(); card.value = ""; message.textContent = ""; });
     function showPreview(data, submitted) {
       decoded = data.fields; requested = submitted;
+      const reference = data.reference || {};
+      const reviewNotes = {
+        year: reference.production_period ? "Model production period: " + reference.production_period + ". Verify this vehicle’s exact model year." : missing.year,
+        transmission: reference.transmission_options?.length ? "Factory options: " + reference.transmission_options.join(" or ") + ". Confirm the installed gearbox." : undefined,
+        engine_type: reference.engine_options?.length ? "Engine references: " + reference.engine_options.join(" or ") + ". Confirm the exact engine code." : undefined,
+      };
       for (const key of Object.keys(labels)) {
         if (!field(key)) continue;
         const dt = document.createElement("dt"), dd = document.createElement("dd");
@@ -65,14 +71,14 @@
         const existing = field(key).value.trim();
         if (decoded[key] == null) {
           dd.textContent = (existing ? "Keep existing: " + existing + ". " : "Not supplied. ") +
-            (missing[key] || "Verify manually if required.");
+            (reviewNotes[key] || missing[key] || "Verify manually if required.");
         } else {
           const suggested = String(decoded[key]);
           const conflict = !!existing && existing.toLowerCase() !== suggested.toLowerCase();
           const choice = document.createElement("input"), label = document.createElement("label");
           choice.type = "checkbox"; choice.dataset.vinField = key;
           choice.checked = !conflict && data.quality !== "factory_card" &&
-            (data.quality !== "catalog" || ["brand","model","transmission","body_type"].includes(key));
+            (data.quality !== "catalog" || !suggested.includes("/"));
           label.append(choice, document.createTextNode(" " + suggested + (conflict ? " (currently: " + existing + ")" : "") +
             (data.quality === "factory_card" ? " (factory record — verify before applying)" : "")));
           dd.append(label);
@@ -81,7 +87,8 @@
       }
       preview.hidden = false;
       const description = data.quality === "make_only" ? "Make only — model and year unavailable."
-        : data.quality === "catalog" ? "Chassis reference — verify original specifications. Exact year requires vehicle-specific records."
+        : data.quality === "catalog_family" ? "Model family identified; exact variant is not in Aura’s catalog yet."
+        : data.quality === "catalog" ? "Chassis " + (reference.designation || "reference") + " — verify original specifications. Exact year requires vehicle-specific records."
         : data.quality === "factory_card" ? "Locally supplied factory card; confirm the original details still apply."
         : "VIN pattern result — verify specifications against the physical vehicle.";
       message.textContent = data.source + ": " + description;

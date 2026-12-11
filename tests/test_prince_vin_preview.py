@@ -88,3 +88,47 @@ def test_pattern_transmission_is_provider_supplied_only():
     row["ErrorCode"] = "6,8"
     with patch("intelligence.providers.nhtsa.requests.get", return_value=response(row)):
         assert "transmission" not in p.decode_preview("5UXWX7C50BA123456").data
+
+
+def test_clk240_international_chassis_specifications_without_guessing_gearbox():
+    p = NHTSAVINProvider()
+    with patch("intelligence.providers.nhtsa.requests.get") as get:
+        result = p.decode_preview("WDB2093611F123456")
+        assert result.success and result.source == "mercedes_fin_catalog"
+        assert result.data == {
+            "make":"Mercedes-Benz", "quality":"catalog", "designation":"209.361",
+            "model":"CLK-Class 209", "trim":"CLK 240", "engine":"M112.912",
+            "fuel_type":"Petrol", "body_style":"Coupe",
+            "transmission_options":["6-speed manual", "5-speed automatic"],
+            "production_period":"2002–2005",
+        }
+        assert not get.called
+
+
+def test_clk_coverage_preserves_ambiguity_and_unknown_designations():
+    p = NHTSAVINProvider()
+    with patch("intelligence.providers.nhtsa.requests.get") as get:
+        examples = {
+            "209341": ("CLK 200 Kompressor", "M271.955", "Petrol", "Coupe"),
+            "209442": ("CLK 200 Kompressor", "M271.940", "Petrol", "Cabriolet"),
+            "209343": ("CLK 200 CGI", "M271.942", "Petrol", "Coupe"),
+            "209354": ("CLK 280", "M272.940", "Petrol", "Coupe"),
+            "209456": ("CLK 350", "M272.960", "Petrol", "Cabriolet"),
+            "209365": ("CLK 320", "M112.955", "Petrol", "Coupe"),
+            "209308": ("CLK 220 CDI", "OM646.966", "Diesel", "Coupe"),
+            "209420": ("CLK 320 CDI", "OM642.910", "Diesel", "Cabriolet"),
+            "209477": ("CLK 63 AMG", "M156.982", "Petrol", "Cabriolet"),
+        }
+        for code, expected in examples.items():
+            fields = p.decode_preview("WDB" + code + "1F123456").data
+            assert tuple(fields[k] for k in ("trim", "engine", "fuel_type", "body_style")) == expected
+            assert "year" not in fields and "vin" not in fields
+        assert p.decode_preview("WDB2093651F123456").data["transmission"] == "Automatic (5-speed)"
+        assert p.decode_preview("WDB2094771F123456").data["transmission"] == "Automatic (7G-Tronic)"
+        assert "transmission" not in p.decode_preview("WDB2093561F123456").data
+        ambiguous = p.decode_preview("WDB2093161F123456").data
+        assert "engine" not in ambiguous and ambiguous["engine_options"] == ["OM612.962","OM612.967"]
+        unknown = p.decode_preview("WDB2093991F123456").data
+        assert unknown["quality"] == "catalog_family" and unknown["model"] == "CLK-Class 209"
+        assert not any(k in unknown for k in ("year", "trim", "engine", "transmission"))
+        assert not get.called

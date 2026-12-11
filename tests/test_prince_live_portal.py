@@ -1291,3 +1291,24 @@ def test_intake_session_recovery_and_vehicle_notice_validation(live, app, client
     db.session.commit()
     assert client.get(session_url).status_code == 401
     assert client.post(root + "/intake", json=payload, headers={"X-CSRF-Token":new_token}).status_code == 404
+
+
+def test_clk240_preview_reference_options_not_saveable_fields(live, app, client, monkeypatch):
+    app.config["PRINCE_LIVE_WORKSHOP_APPROVED"] = True
+    monkeypatch.setenv("PRINCE_LIVE_PRIVACY_NOTICE_VERSION", "prince-notice-v1")
+    tenant = PrinceTenant.query.filter_by(slug="prince").one()
+    tenant.approved_privacy_notice_version = "prince-notice-v1"
+    tenant.vehicle_details_notice_version = "prince-vehicle-details-v1"
+    tenant.intake_enabled = True
+    db.session.commit()
+    assert _sign_in(client).status_code == 303
+    root = "/pilot/workshops/prince"
+    token = client.get(root + "/session").json["csrf_token"]
+    response = client.post(root + "/vin/decode", json={"vin":"WDB2093611F123456"}, headers={"X-CSRF-Token":token})
+    assert response.status_code == 200
+    assert response.json["fields"] == {"brand":"Mercedes-Benz", "model":"CLK-Class 209", "trim":"CLK 240",
+        "engine_type":"M112.912", "fuel_type":"Petrol", "body_type":"Coupe"}
+    assert response.json["reference"] == {"designation":"209.361", "production_period":"2002–2005",
+        "transmission_options":["6-speed manual","5-speed automatic"]}
+    assert b"WDB2093611F123456" not in response.data
+    assert client.post(root + "/vin/decode", json={"vin":"WDB2093611F12345"}, headers={"X-CSRF-Token":token}).status_code == 400

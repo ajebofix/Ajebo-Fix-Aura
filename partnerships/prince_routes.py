@@ -886,12 +886,27 @@ def decode_workshop_vin(slug):
         quality = "make_only"
         fields = {"brand": fields["brand"]}
     elif result.source == "mercedes_fin_catalog":
-        quality = "catalog"
+        quality = "catalog_family" if result.data.get("quality") == "catalog_family" else "catalog"
     else:
         quality = "pattern"
     source = "Mercedes-Benz chassis reference (local)" if result.source == "mercedes_fin_catalog" else "NHTSA vPIC (serial-free pattern)"
+    # Reference-only catalog metadata; never copy raw provider data or identifiers.
+    reference = {}
+    if result.source == "mercedes_fin_catalog":
+        designation = result.data.get("designation")
+        if isinstance(designation, str) and re.fullmatch(r"[0-9]{3}\.[0-9]{3}", designation):
+            reference["designation"] = designation
+        period = result.data.get("production_period")
+        if isinstance(period, str) and re.fullmatch(r"[0-9]{4}–[0-9]{4}", period):
+            reference["production_period"] = period
+        for key, pattern in (("transmission_options", r"[0-9]-speed (?:manual|automatic)"),
+                             ("engine_options", r"(?:OM|M)[0-9]{3}\.[0-9]{3}")):
+            options = result.data.get(key)
+            if isinstance(options, list) and 1 < len(options) <= 4 and all(
+                    isinstance(v, str) and re.fullmatch(pattern, v) for v in options):
+                reference[key] = options
     current_app.logger.info("Prince VIN preview: %s", quality)
-    return jsonify({"source": source, "quality": quality, "fields": fields,
+    return jsonify({"source": source, "quality": quality, "fields": fields, "reference": reference,
                     "notice": "Compare with the physical vehicle; this does not verify identity or ownership."})
 
 

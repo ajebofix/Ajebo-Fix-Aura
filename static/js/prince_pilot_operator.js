@@ -6,11 +6,17 @@
   const submit = document.getElementById("submit-intake");
   const feedback = document.getElementById("intake-message");
   const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content");
+  const signIn = form.querySelector("[data-intake-sign-in]");
   let submitting = false;
+  function showSignIn() {
+    feedback.textContent = "Your staff session ended. Sign in again in a new tab, then return here and retry. Your entries have not been cleared.";
+    if (signIn) signIn.hidden = false;
+  }
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     if (submitting || !form.reportValidity()) return;
+    if (signIn) signIn.hidden = true;
     if (!csrf || !form.dataset.intakeUrl) {
       feedback.textContent = "The secure form is unavailable. Refresh and try again.";
       return;
@@ -25,6 +31,20 @@
       const value = String(data.get(field) || "").trim();
       if (value) payload[field] = value;
     }
+    const additionalFields = ["vin", "registration_number", "colour", "engine_number", "trim", "engine_type", "fuel_type", "transmission", "body_type", "odometer_km"];
+    for (const field of additionalFields.filter(key => key !== "odometer_km")) {
+      const value = String(data.get(field) || "").trim();
+      if (value) payload[field] = value;
+    }
+    const odometer = String(data.get("odometer_km") || "").trim();
+    if (odometer) payload.odometer_km = Number(odometer);
+    const hasAdditionalDetails = additionalFields.some(key => Object.hasOwn(payload, key));
+    if (hasAdditionalDetails && data.get("vehicle_details_confirmed") !== "on") {
+      feedback.textContent = "Please confirm the vehicle-details notice below the VIN decoder, or clear the additional vehicle details you cannot verify.";
+      form.elements.namedItem("vehicle_details_confirmed")?.focus();
+      return;
+    }
+    if (hasAdditionalDetails) payload.vehicle_details_confirmed = true;
     const yearValue = String(data.get("vehicle_year") || "").trim();
     if (yearValue) {
       if (!/^\d{4}$/.test(yearValue)) {
@@ -33,19 +53,56 @@
       }
       payload.vehicle_year = Number(yearValue);
     }
+    if (Boolean(payload.vehicle_brand) !== Boolean(payload.vehicle_model) ||
+        (!payload.vehicle_brand && (hasAdditionalDetails || payload.vehicle_year || payload.reported_concern))) {
+      feedback.textContent = "Enter both the vehicle make and model, or leave all vehicle details blank to register only the customer.";
+      form.elements.namedItem("vehicle_brand")?.focus();
+      return;
+    }
     submitting = true;
     submit.disabled = true;
     feedback.textContent = "Saving securely…";
+    let sent = false;
     try {
+      let token = csrf;
+      if (form.dataset.sessionUrl) {
+        const status = await fetch(form.dataset.sessionUrl, {credentials:"same-origin", cache:"no-store", redirect:"error"});
+        if (status.status === 401) { showSignIn(); return; }
+        if (!status.ok) { feedback.textContent = "Workshop access is unavailable. Ask a principal to check that intake is enabled."; return; }
+        token = (await status.json()).csrf_token;
+        if (!token) throw new Error("session-check");
+      }
+      sent = true;
       const response = await fetch(form.dataset.intakeUrl, {
         method: "POST",
         credentials: "same-origin",
         cache: "no-store",
         redirect: "error",
-        headers: {"Content-Type": "application/json", "X-CSRF-Token": csrf},
+        headers: {"Content-Type": "application/json", "X-CSRF-Token": token},
         body: JSON.stringify(payload),
       });
-      if (!response.ok) throw new Error("save-failed");
+      if (response.status === 409) {
+        feedback.textContent = "Vehicle may already be registered. Ask a principal to review the existing record before trying again.";
+        submit.disabled = false;
+        submitting = false;
+        return;
+      }
+      if (!response.ok) {
+        if (response.status === 401 || response.status === 404) {
+          showSignIn();
+        } else if (response.status === 403) {
+          feedback.textContent = "Customer intake is not enabled. Ask a principal to review workshop access.";
+        } else if (response.status === 400) {
+          const error = await response.json().catch(() => ({}));
+          feedback.textContent = error.code === "vehicle_details_confirmation_required"
+            ? "Confirm the vehicle-details notice before saving additional vehicle information."
+            : error.code === "make_model_required" ? "Enter both the vehicle make and model."
+            : "Check the name, model year, VIN, plate number and odometer. Do not include contact information in the concern. If your session just changed, retry.";
+        } else {
+          feedback.textContent = "Registration was not confirmed. Check customer records before retrying.";
+        }
+        return;
+      }
       // Clear sensitive form fields before navigating; do not put PII in URLs.
       form.reset();
       for (const field of form.querySelectorAll("input:not([type=hidden]), textarea")) {
@@ -56,7 +113,10 @@
       url.hash = "assigned-jobs";
       window.location.replace(url.toString());
     } catch {
-      feedback.textContent = "Could not save. Check the form or ask the pilot administrator. No receipt or job approval was issued.";
+      feedback.textContent = sent
+        ? "Registration could not be confirmed. Check the customer records before retrying to avoid duplicates."
+        : "Unable to check your staff session. Check your connection and try again. No registration was sent.";
+    } finally {
       submit.disabled = false;
       submitting = false;
     }
@@ -253,4 +313,100 @@
       }
     });
   }
+})();
+
+
+/* Returning vehicle recognition: exact lookup, never put identifiers in a URL or browser storage. */
+(() => {
+  "use strict";
+  const lookup = document.getElementById("returning-lookup");
+  if (!lookup) return;
+  const jobForm = document.getElementById("return-job");
+  const result = document.getElementById("return-result");
+  const feedback = document.getElementById("return-feedback");
+  const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content");
+  let selection = null;
+  let busy = false;
+  const clear = () => {
+    selection = null;
+    result.hidden = true;
+    jobForm.hidden = true;
+    jobForm.reset();
+    document.getElementById("return-history").replaceChildren();
+    document.getElementById("return-customer").textContent = "";
+    document.getElementById("return-vehicle-heading").textContent = "";
+  };
+  lookup.addEventListener("input", () => { clear(); feedback.textContent = ""; });
+  const post = (url, payload) => fetch(url, {
+    method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error",
+    headers: {"Content-Type": "application/json", "X-CSRF-Token": csrf},
+    body: JSON.stringify(payload),
+  });
+  lookup.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (busy || !csrf || !lookup.reportValidity()) return;
+    clear();
+    const data = new FormData(lookup);
+    const query = {identifier_type: data.get("identifier_type"), identifier: String(data.get("identifier") || "").trim()};
+    busy = true;
+    const button = lookup.querySelector('button[type="submit"]');
+    button.disabled = true;
+    feedback.textContent = "Finding vehicle…";
+    try {
+      const response = await post(lookup.dataset.url, query);
+      if (!response.ok) throw new Error("lookup");
+      const record = await response.json();
+      if (lookup.elements.identifier.value.trim() !== query.identifier ||
+          lookup.elements.identifier_type.value !== query.identifier_type) return;
+      selection = {...query, vehicle_id: record.vehicle_id};
+      document.getElementById("return-vehicle-heading").textContent =
+        [record.brand, record.model, record.year].filter(Boolean).join(" ") + " · Vehicle #" + record.vehicle_id;
+      document.getElementById("return-customer").textContent = "Registered customer: " + record.customer_name;
+      const history = document.getElementById("return-history");
+      for (const visit of record.history) {
+        const li = document.createElement("li");
+        li.textContent = "Job #" + visit.job_id + " · " + visit.date + " · " +
+          visit.status.replaceAll("_", " ") + (visit.odometer_km == null ? "" : " · " + visit.odometer_km + " km") +
+          (visit.reported_concern ? " · " + visit.reported_concern : "");
+        history.append(li);
+      }
+      result.hidden = false;
+      jobForm.hidden = record.active_job_exists;
+      feedback.textContent = record.active_job_exists
+        ? "An active job already exists. Continue the existing job or ask a principal to review."
+        : "Vehicle found. Confirm the current customer before opening a new job.";
+    } catch {
+      clear();
+      feedback.textContent = "No unique accessible vehicle found. Check the identifier or ask a principal. Do not register a duplicate.";
+    } finally { busy = false; button.disabled = false; }
+  });
+  jobForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (busy || !selection || !jobForm.reportValidity()) return;
+    const data = new FormData(jobForm);
+    const payload = {...selection, reported_concern: String(data.get("reported_concern") || "").trim(),
+      privacy_notice_version: data.get("privacy_notice_version"),
+      ownership_confirmed: data.get("ownership_confirmed") === "on",
+      participation_confirmed: data.get("participation_confirmed") === "on"};
+    const km = String(data.get("odometer_km") || "").trim();
+    if (km) payload.odometer_km = Number(km);
+    busy = true;
+    const button = jobForm.querySelector('button[type="submit"]');
+    button.disabled = true;
+    try {
+      const response = await post(jobForm.dataset.url, payload);
+      if (!response.ok) throw new Error("save");
+      const saved = await response.json();
+      clear();
+      lookup.reset();
+      const url = new URL(window.location.href);
+      url.search = "";
+      url.hash = "job-record-" + saved.job_id;
+      window.history.replaceState(null, "", url.toString());
+      window.location.reload();
+    } catch {
+      feedback.textContent = "New job not confirmed. Search again before retrying; an active job may already exist.";
+      clear();
+    } finally { busy = false; button.disabled = false; }
+  });
 })();

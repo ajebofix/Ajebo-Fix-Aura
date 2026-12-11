@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="csrf-token" content="{{ csrf_token() }}">
+  {% if config.get("PRINCE_LIVE_PILOT_LOCKDOWN") %}<script defer src="{{ url_for('static', filename='js/prince_vin_decoder.js', v='4') }}"></script>{% endif %}
+  <title>Customer records · {{ workshop_name }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/prince_pilot.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/prince_management.css') }}">
+</head>
+<body>
+<a class="pilot-skip" href="#main">Skip to content</a>
+<main class="pilot-shell management-shell" id="main">
+  <header class="pilot-header">
+    <img class="brand-logo" src="{{ url_for('static', filename='img/prince-workshop-logo-pilot.jpg') }}" alt="Prince Automobile Clinic logo" width="52" height="52">
+    <div class="brand-copy"><div class="eyebrow">PRINCIPAL ACCESS · PRIVATE</div><h1>{{ workshop_name }}</h1><p>Customer records</p></div>
+  </header>
+  <nav class="management-tabs" aria-label="Customer navigation">
+    <a href="{{ url_for('prince_pilot.principal_management', slug=slug) }}">← Management console</a>
+    {% if customer %}<a href="{{ url_for('prince_pilot.principal_customers', slug=slug) }}">All customers</a>{% endif %}
+  </nav>
+  <section class="panel management-panel">
+    {% if customer %}
+      <h2>Edit customer details</h2>
+      <p class="muted">Customer #{{ customer.id }} · Correct the name of the same registered customer. Linked vehicles, job history and financial amounts remain unchanged. Future document copies use the corrected name; previously downloaded documents are not altered.</p>
+      {% if saved %}<p class="success-state" role="status">Customer details saved.</p>{% endif %}
+      <form method="post" action="{{ url_for('prince_pilot.principal_edit_customer', slug=slug, customer_id=customer.id) }}" autocomplete="off">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="expected_name" value="{{ customer.full_name }}">
+        <div class="field"><label for="full-name">Customer full name</label><input id="full-name" name="full_name" value="{{ customer.full_name }}" maxlength="120" minlength="2" required></div>
+        <label class="consent-row"><input type="checkbox" name="same_customer" value="yes" required><span>I confirm this is a name correction for the same customer, not a change of vehicle ownership.</span></label>
+        <button class="primary-btn" type="submit">Save customer details</button>
+      </form>
+      <hr>
+      <h2>Private contact details</h2>
+      {% if contacts_saved %}<p class="success-state" role="status">Contact details saved.</p>{% endif %}
+      {% if contact_ready %}
+      <p class="muted">Optional details, visible only to principals. Leave unavailable fields blank; clearing an existing field removes it.</p>
+      <form method="post" action="{{ url_for('prince_pilot.principal_edit_contacts', slug=slug, customer_id=customer.id) }}" autocomplete="off">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="expected_token" value="{{ contact_token }}">
+        {% for key, label, type, limit in [('phone_number','Primary phone number','tel',30),('alternate_phone','Alternate phone number','tel',30),('email','Email address','email',200),('home_address','Home address','text',400),('delivery_address','Delivery address','text',400)] %}
+        <div class="field"><label for="contact-{{ key }}">{{ label }}</label><input id="contact-{{ key }}" type="{{ type }}" name="{{ key }}" maxlength="{{ limit }}" value="{{ contacts.get(key) or '' }}"></div>
+        {% endfor %}
+        <label class="consent-row"><input type="checkbox" name="contact_confirmed" value="yes" required><span>I confirm the customer received the approved contact notice and provided or confirmed these details for workshop communication or delivery.</span></label>
+        <button type="submit" class="primary-btn">Save contact details</button>
+      </form>
+      {% else %}
+        <p>Contact details are locked until a principal approves the contact privacy addendum. <a href="{{ url_for('prince_live.release_setup') }}">Review contact release</a>.</p>
+      {% endif %}
+      <hr>
+      <h2>Linked vehicles</h2>
+      <p class="muted">Correct the existing vehicle record without changing its ownership, linked jobs or historical service visit mileage.</p>
+      {% for vehicle in vehicles %}
+      <section class="management-job">
+        <h3>{{ vehicle.brand }} {{ vehicle.model }} · Vehicle #{{ vehicle.id }}</h3>
+        {% if config.get("PRINCE_LIVE_PILOT_LOCKDOWN") %}<p><a href="{{ url_for('prince_pilot.vehicle_intelligence', slug=slug, vehicle_id=vehicle.id) }}">Aura · Vehicle health history</a></p>{% endif %}
+        {% if vehicle_saved == vehicle.id %}<p class="success-state" role="status">Vehicle details saved.</p>{% endif %}
+        <form method="post" action="{{ url_for('prince_pilot.principal_edit_vehicle', slug=slug, customer_id=customer.id, vehicle_id=vehicle.id) }}" autocomplete="off">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="expected_token" value="{{ vehicle_tokens[vehicle.id] }}">
+          {% for key, label in [('brand','Make / brand'),('model','Model')] %}
+          <div class="field"><label for="v{{ vehicle.id }}-{{ key }}">{{ label }}</label><input id="v{{ vehicle.id }}-{{ key }}" name="{{ key }}" value="{{ vehicle|attr(key) }}" maxlength="100" required></div>
+          {% endfor %}
+          <div class="field"><label for="v{{ vehicle.id }}-year">Model year</label><input id="v{{ vehicle.id }}-year" type="number" name="year" value="{{ vehicle.year or '' }}" min="1886" max="2100"></div>
+          {% if vehicle_ready %}
+            <div class="field"><label for="v{{ vehicle.id }}-vin">VIN / chassis number</label><input id="v{{ vehicle.id }}-vin" name="vin" value="{{ vehicle.vin or '' }}" maxlength="17"></div>
+            {% for key, limit in vehicle_text_fields.items() %}
+            <div class="field"><label for="v{{ vehicle.id }}-{{ key }}">{{ {'colour':'Colour','engine_number':'Engine number','registration_number':'Registration / plate number','trim':'Trim','engine_type':'Engine type','fuel_type':'Fuel type','transmission':'Transmission','body_type':'Body type'}[key] }}</label><input id="v{{ vehicle.id }}-{{ key }}" name="{{ key }}" value="{{ vehicle|attr(key) or '' }}" maxlength="{{ limit }}"></div>
+            {% endfor %}
+            <div class="field"><label for="v{{ vehicle.id }}-odometer">Odometer (km)</label><input id="v{{ vehicle.id }}-odometer" type="number" name="odometer_km" value="{{ vehicle.odometer_km if vehicle.odometer_km is not none else '' }}" min="0" max="9999999"></div>
+            {% if config.get("PRINCE_LIVE_PILOT_LOCKDOWN") %}{% include "partnerships/prince_vin_decoder.html" %}{% endif %}
+            <label class="consent-row"><input type="checkbox" name="vehicle_details_confirmed" value="yes" required><span>I confirm the approved vehicle details notice was provided to the customer.</span></label>
+          {% else %}
+            <p><a href="{{ url_for('prince_live.release_setup') }}">Approve the vehicle details addendum</a> to edit VIN, plate, colour and other specifications.</p>
+          {% endif %}
+          <label class="consent-row"><input type="checkbox" name="same_vehicle" value="yes" required><span>I confirm this is the same vehicle, not a transfer of ownership.</span></label>
+          <button type="submit" class="primary-btn">Save vehicle details</button>
+        </form>
+      </section>
+      {% else %}<p>No vehicles linked to this customer.</p>{% endfor %}
+    {% else %}
+      <h2>Customer records</h2>
+      <p class="muted">Select an existing customer to correct their registered name. Only workshop principals may make changes.</p>
+      <div class="management-job-list">
+        {% for customer_id, full_name in rows %}
+        <article class="management-job"><div class="management-job-heading"><div><strong>{{ full_name }}</strong><div class="vehicle-label">Customer #{{ customer_id }}</div></div><a href="{{ url_for('prince_pilot.principal_edit_customer', slug=slug, customer_id=customer_id) }}">Edit customer details</a></div></article>
+        {% else %}<p>No customer records on this page.</p>{% endfor %}
+      </div>
+      <nav class="management-tabs" aria-label="Customer pages">
+        {% if page > 1 %}<a href="{{ url_for('prince_pilot.principal_customers', slug=slug, page=page-1) }}">Previous</a>{% endif %}
+        <span>Page {{ page }}</span>
+        {% if has_next %}<a href="{{ url_for('prince_pilot.principal_customers', slug=slug, page=page+1) }}">Next</a>{% endif %}
+      </nav>
+    {% endif %}
+  </section>
+</main>
+</body>
+</html>

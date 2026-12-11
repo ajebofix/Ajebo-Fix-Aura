@@ -4,13 +4,15 @@
 (() => {
   "use strict";
   const csrf = document.querySelector('meta[name="csrf-token"]')?.getAttribute("content");
-  for (const form of document.querySelectorAll(".assignment-form")) {
+  for (const form of document.querySelectorAll("form.assignment-form[data-assignment-url]")) {
     const select = form.querySelector('select[name="assignee_user_id"]');
     const expected = form.querySelector('input[name="expected_assignee_user_id"]');
     const reason = form.querySelector('textarea[name="reason"]');
     const feedback = form.querySelector(".assignment-feedback");
     const button = form.querySelector('button[type="submit"]');
     const display = form.closest(".management-job")?.querySelector(".assignee-label");
+    // Other workflow forms share the visual styles, not this handler.
+    if (!select || !expected || !reason || !feedback || !button || !display) continue;
     let saving = false;
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -189,6 +191,7 @@
           quantity, unit_kobo: kobo(row.querySelector('[name="unit_price"]').value),
         };
       });
+      if (items.some(item => !item.category)) throw Error("Choose Parts, Labour or Other for every line.");
       const discount_kobo = kobo(form.elements.discount.value);
       const subtotal = items.reduce((sum, item) => sum + item.quantity * item.unit_kobo, 0);
       if (subtotal > max || discount_kobo > subtotal) throw Error("Check subtotal and discount.");
@@ -231,6 +234,12 @@
       } catch (error) { feedback.textContent = error.message; }
     });
     refresh();
+  }
+  for (const correction of document.querySelectorAll(".estimate-category-form")) {
+    correction.addEventListener("submit", event => {
+      event.preventDefault();
+      submit(correction, {categories: [...correction.querySelectorAll('select[name="category"]')].map(field => field.value), correction_attested: correction.elements.correction_attested.checked});
+    });
   }
   for (const approval of document.querySelectorAll(".estimate-approve-form")) {
     approval.addEventListener("submit", event => {
@@ -290,7 +299,7 @@
       event.preventDefault();
       if (!csrf || button.disabled || !form.reportValidity()) return;
       button.disabled = true;
-      feedback.textContent = "Recording training invoice…";
+      feedback.textContent = "Recording invoice…";
       try {
         const response = await fetch(form.dataset.url, {
           method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error",
@@ -345,7 +354,7 @@
           review_attested: form.elements.review_attested.checked,
         };
         button.disabled = true;
-        feedback.textContent = "Saving fictional payment record…";
+        feedback.textContent = "Saving payment record…";
         const response = await fetch(form.dataset.url, {
           method: "POST", credentials: "same-origin", cache: "no-store", redirect: "error",
           headers: {"Content-Type": "application/json", "X-CSRF-Token": csrf},

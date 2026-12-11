@@ -139,8 +139,9 @@ class DTCDecoderService:
     # DEFINITION LOOKUP
     # =====================================================
 
+    @classmethod
     def find_definition(
-        self,
+        cls,
         *,
         code: str,
         manufacturer: str | None = None,
@@ -152,8 +153,8 @@ class DTCDecoderService:
         2. Generic definition
         """
 
-        normalized_code = self.normalize_code(code)
-        normalized_manufacturer = self.normalize_manufacturer(manufacturer)
+        normalized_code = cls.normalize_code(code)
+        normalized_manufacturer = cls.normalize_manufacturer(manufacturer)
 
         if normalized_manufacturer != "GENERIC":
             manufacturer_match = (

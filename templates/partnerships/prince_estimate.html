@@ -6,7 +6,7 @@
   <title>Prince · Estimate workspace</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/prince_pilot.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/prince_management.css') }}">
-  <script defer src="{{ url_for('static', filename='js/prince_management.js') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/prince_management.js', v='20261201-quotation-fix') }}"></script>
 </head>
 <body><main class="pilot-shell management-shell">
   <header class="pilot-header"><img class="brand-logo" src="{{ url_for('static', filename='img/prince-workshop-logo-pilot.jpg') }}" alt="Prince logo" width="52" height="52">
@@ -21,22 +21,40 @@
     {% for item in latest['items'] %}<tr><td>{{ categories[item.category] }} · {{ item.description }}</td><td>{{ item.quantity }}</td><td>{{ money(item.unit_kobo) }}</td><td>{{ money(item.line_kobo) }}</td></tr>{% endfor %}
     </tbody></table></div>
     <div class="estimate-totals"><p>Subtotal <strong>{{ money(latest.subtotal_kobo) }}</strong></p><p>Discount <strong>{{ money(latest.discount_kobo) }}</strong></p><p>Total <strong>{{ money(latest.total_kobo) }}</strong></p></div>
-    {% if principal and latest.internally_approved and config.get("PRINCE_STAGING_LOCKDOWN") %}<p><a class="hero-link" href="{{ url_for('prince_pilot.print_estimate', slug=slug, job_id=job.job_id, version=latest.version) }}">Preview / print quotation</a></p>{% endif %}
-    {% if principal and latest.internally_approved %}<p>Approved by principal account #{{ latest.approved_by_user_id }} · {{ latest.approved_at }}</p><p>{{ latest.approval_note }}</p>{% endif %}
+    {% if principal and latest.internally_approved and (config.get("PRINCE_STAGING_LOCKDOWN") or (config.get("PRINCE_LIVE_PILOT_LOCKDOWN") and config.get("PRINCE_LIVE_AUTHORIZATION_APPROVED") and config.get("PRINCE_LIVE_FINANCE_APPROVED"))) %}<p><a class="hero-link" href="{{ url_for('prince_pilot.print_estimate', slug=slug, job_id=job.job_id, version=latest.version) }}">Preview / print internal estimate</a></p>{% endif %}
+    {% if principal and customer_copy_available and (job.job_status != "closed" or customer_copy_issued) %}
+    <form class="customer-estimate-form" method="post" action="{{ url_for('prince_pilot.customer_estimate_copy', slug=slug, job_id=job.job_id, version=latest.version) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <h3>Customer quotation</h3>
+      <p class="tiny">Use the approved estimate without changing its prices. Before issue, verify the item descriptions, quantities, scope, applicable taxes and final payable estimate. If anything needs correction, do not issue this version.</p>
+      <label><input type="checkbox" name="issue_attested" value="yes" required> I have reviewed the exact scope, prices and applicable taxes and confirm the displayed total includes all applicable charges for this estimate. I authorize a customer-facing copy.</label>
+      <div class="assign-controls"><button type="submit">{{ "Generate customer copy again" if customer_copy_issued else "Issue customer estimate / print PDF" }}</button></div>
+      <p class="tiny">The printable customer estimate opens after confirmation. Select Print / Save as PDF on that page. This logs document generation, not actual delivery or customer acceptance.</p>
+    </form>{% endif %}
+    {% if principal %}<p>Prepared by {{ staff_names.get(latest.created_by_user_id, "Account #" ~ latest.created_by_user_id) }} · {{ latest.created_at }} (UTC)</p>{% endif %}
+    {% if can_correct_categories %}
+    <details class="lifecycle-panel" id="category-correction"><summary>Correct item categories (no price changes)</summary>
+    <p class="tiny">Review suggested categories. This creates an unapproved new version, preserves the original and requires fresh principal approval. Do not use if the estimate has already been communicated to the customer outside Aura; contact a principal to reconcile it.</p>
+    <form class="assignment-form estimate-category-form" data-url="{{ url_for('prince_pilot.correct_estimate_categories', slug=slug, job_id=job.job_id, version=latest.version) }}">
+    {% for item in latest['items'] %}{% set suggested = category_suggestions[loop.index0] %}<label>{{ item.description }} · {{ money(item.line_kobo) }} (was {{ categories[item.category] }})<select name="category" required>{% for key, label in categories.items() %}<option value="{{ key }}"{% if key == suggested %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>{% endfor %}
+    <label><input type="checkbox" name="correction_attested" required> I confirm this is a category-only correction, the original has not been issued or accepted outside Aura, and the new version must be reviewed and approved before use.</label>
+    <div class="assign-controls"><button type="submit">Save corrected draft version</button><span class="estimate-feedback" role="status"></span></div>
+    </form></details>{% endif %}
+    {% if principal and latest.internally_approved %}<p>Approved by {{ staff_names.get(latest.approved_by_user_id, "Account #" ~ latest.approved_by_user_id) }} · {{ latest.approved_at }} (UTC)</p><p>{{ latest.approval_note }}</p>{% endif %}
     {% if principal and not latest.internally_approved and job.job_status != "closed" %}
     <form class="assignment-form estimate-approve-form" data-url="{{ url_for('prince_pilot.approve_estimate', slug=slug, job_id=job.job_id, version=latest.version) }}">
       <label>Internal approval reason<textarea name="approval_note" minlength="20" maxlength="700" rows="3" required></textarea></label>
-      <p class="tiny">Approval locks this version. A correction or supersession requires a separate future workflow. No customer authorization is implied.</p>
+      <p class="tiny">Approval locks this version. Category-only corrections may create a new draft before issue or acceptance; other changes require a separate workflow. No customer authorization is implied.</p>
       <div class="assign-controls"><button type="submit">Approve estimate internally</button><span class="estimate-feedback" role="status"></span></div>
     </form>{% endif %}
   </section>{% endif %}
   {% if job.job_status != "closed" and (not latest or not latest.internally_approved) %}
-  <section class="panel management-panel"><h2>{{ "Revise draft" if latest else "Create estimate" }}</h2><p class="muted">Amounts are in naira. Each save creates a new version. Taxes are not calculated in this pilot.</p>
+  <section class="panel management-panel"><h2>{{ "Revise draft" if latest else "Create estimate" }}</h2><p class="muted">Amounts are in naira. Choose a category for every line: Parts for components, Labour for workmanship/technician fees, Other for miscellaneous charges. Each save creates a new version. Taxes are not calculated in this pilot.</p>
     <form class="estimate-draft-form assignment-form" data-url="{{ url_for('prince_pilot.create_estimate_version', slug=slug, job_id=job.job_id) }}" data-version="{{ latest.version if latest else 0 }}">
       <div class="estimate-lines">
       {% for item in (latest['items'] if latest else [none]) %}
       <div class="estimate-line">
-        <label>Category<select name="category" required>{% for key, label in categories.items() %}<option value="{{ key }}" {% if item and item.category == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+        <label>Category<select name="category" required><option value="" disabled{% if not item %} selected{% endif %}>Choose Parts, Labour or Other</option>{% for key, label in categories.items() %}<option value="{{ key }}" {% if item and item.category == key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
         <label>Description<input name="description" required maxlength="180" value="{{ item.description if item else '' }}" placeholder="{{ 'Demo: fictional part or labour' if config.get('PRINCE_STAGING_LOCKDOWN') else 'Part or labour' }}"></label>
         <label>Quantity<input name="quantity" inputmode="numeric" pattern="[0-9]+" required value="{{ item.quantity if item else 1 }}"></label>
         <label>Unit price (₦)<input name="unit_price" inputmode="decimal" required value="{{ '%d.%02d'|format(item.unit_kobo // 100, item.unit_kobo % 100) if item else '' }}" placeholder="0.00"></label>
@@ -48,8 +66,8 @@
       <div class="estimate-totals"><p>Preview total <strong class="estimate-preview">₦0.00</strong></p></div>
       <div class="assign-controls"><button type="submit">Save new draft version</button><span class="estimate-feedback" role="status"></span></div>
     </form>
-  </section>{% else %}<p class="management-test-banner">This estimate workspace is locked for changes.</p>{% endif %}
-  {% if principal and config.get("PRINCE_STAGING_LOCKDOWN") %}
+  </section>{% else %}<p class="tiny">{% if job.job_status == "closed" %}This job is closed. Existing approved estimates remain preserved in the record.{% else %}<strong>Approved estimate preserved.</strong> Line items and prices are locked to protect the audit history. Printing the approved estimate remains available to principals.{% endif %}</p>{% endif %}
+  {% if principal and (config.get("PRINCE_STAGING_LOCKDOWN") or (config.get("PRINCE_LIVE_PILOT_LOCKDOWN") and config.get("PRINCE_LIVE_AUTHORIZATION_APPROVED") and config.get("PRINCE_LIVE_FINANCE_APPROVED"))) %}
   <section class="panel management-panel"><h2>Billing</h2><p><a class="hero-link" href="{{ url_for('prince_pilot.invoice_workspace', slug=slug, job_id=job.job_id) }}">Open invoice workspace</a></p></section>
   {% endif %}
   {% if principal and latest and latest.internally_approved %}
@@ -57,26 +75,30 @@
     <h2>Customer authorization</h2>
     <p class="muted">Separate from workshop approval. Principal-recorded declaration only; Aura has not independently authenticated the customer or evidence. Recorded acceptance is required before a job can move to In progress. A withdrawal places further chargeable work on hold.</p>
     <p><strong>{{ authorization[0].decision | replace("_", " ") | title if authorization else "Not recorded" }}</strong> · Version {{ latest.version }} · {{ money(latest.total_kobo) }}</p>
-    {% if config.get("PRINCE_STAGING_LOCKDOWN") %}
+    {% if config.get("PRINCE_STAGING_LOCKDOWN") or (config.get("PRINCE_LIVE_PILOT_LOCKDOWN") and config.get("PRINCE_LIVE_AUTHORIZATION_APPROVED")) %}
     <form class="assignment-form authorization-form" data-url="{{ url_for('prince_pilot.record_customer_authorization', slug=slug, job_id=job.job_id, version=latest.version) }}" data-sequence="{{ authorization[0].sequence if authorization else 0 }}">
       <label>Customer decision<select name="decision" required><option value="">Select decision</option>
         {% for option in authorization_options %}{% if job.job_status != "closed" or option == "withdrawn" %}<option value="{{ option }}">{{ option | title }}</option>{% endif %}{% endfor %}
       </select></label>
-      <label>Evidence channel<select name="channel" required><option value="">Select channel</option>{% for key, label in authorization_channels.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
-      <label>Evidence reference and decision context<textarea name="evidence_reference" minlength="20" maxlength="900" rows="3" required placeholder="Demo: fictional written message confirms the exact scope and amount."></textarea></label>
+      <label>Evidence channel<select name="channel" required><option value="">Select channel</option>{% for key, label in authorization_channels.items() %}{% if config.get("PRINCE_STAGING_LOCKDOWN") or key in ["written_message", "signed_document"] %}<option value="{{ key }}">{{ label }}</option>{% endif %}{% endfor %}</select></label>
+      <label>Evidence reference and decision context<textarea name="evidence_reference" minlength="20" maxlength="900" rows="3" required placeholder="{{ 'Demo: fictional written message confirms the exact scope and amount.' if config.get('PRINCE_STAGING_LOCKDOWN') else 'Reference the separately retained written approval and exact scope/amount; do not paste personal details.' }}"></textarea></label>
       <p class="tiny">Do not paste private contact details or real messages. Partial or conditional acceptance is not supported; do not record it as accepted.</p>
-      <label><input type="checkbox" name="customer_decision_attested" required> I attest that the fictional customer explicitly communicated this decision for this exact estimate version and amount.</label>
+      <label><input type="checkbox" name="customer_decision_attested" required> I attest that the {{ "fictional " if config.get("PRINCE_STAGING_LOCKDOWN") else "" }}customer explicitly communicated this decision for this exact estimate version and amount.</label>
       <div class="assign-controls"><button type="submit">Record customer decision</button><span class="authorization-feedback" role="status" aria-live="polite"></span></div>
     </form>
     {% endif %}
     <h3>Decision history</h3>
     {% for event in authorization %}
-    <div class="lifecycle-event"><strong>{{ event.decision | title }} · {{ authorization_channels[event.channel] }}</strong><p>{{ event.evidence_reference }}</p><small>Version {{ event.estimate_version }} · {{ money(event.total_kobo) }} · Principal account #{{ event.recorded_by_user_id }} · Recorded {{ event.recorded_at }}</small></div>
+    <div class="lifecycle-event"><strong>{{ event.decision | title }} · {{ authorization_channels[event.channel] }}</strong><p>{{ event.evidence_reference }}</p><small>Version {{ event.estimate_version }} · {{ money(event.total_kobo) }} · {{ staff_names.get(event.recorded_by_user_id, "Account #" ~ event.recorded_by_user_id) }} · Recorded {{ event.recorded_at }}</small></div>
     {% else %}<p class="tiny">No customer decision recorded. Internal approval alone is not customer acceptance.</p>{% endfor %}
   </section>
   {% endif %}
   <section class="panel management-panel"><h2>Version history</h2>
-  {% for version in versions %}<details class="lifecycle-panel"><summary>Version {{ version.version }} · {{ money(version.total_kobo) }} · {{ "Approved" if version.internally_approved else "Draft" }}</summary><p class="tiny">{{ version.created_at }}</p>
+  {% for version in versions %}<details class="lifecycle-panel"><summary>Version {{ version.version }} · {{ money(version.total_kobo) }} · {{ "Approved" if version.internally_approved else "Draft" }}</summary><p class="tiny">{{ version.created_at }} (UTC){% if principal %} · Created by {{ staff_names.get(version.created_by_user_id, "Account #" ~ version.created_by_user_id) }}{% if version.internally_approved %} · Approved by {{ staff_names.get(version.approved_by_user_id, "Account #" ~ version.approved_by_user_id) }}{% endif %}{% endif %}</p>
   {% for item in version['items'] %}<p>{{ item.description }} · {{ item.quantity }} × {{ money(item.unit_kobo) }}</p>{% endfor %}<p>Discount: {{ money(version.discount_kobo) }}</p>{% if principal and version.approval_note %}<p>{{ version.approval_note }}</p>{% endif %}</details>{% else %}<p>No saved estimates.</p>{% endfor %}
-  </section><footer class="pilot-footer">Prince Automobile Clinic · Powered by Aura · Internal pilot only</footer>
+  </section>
+  {% if principal %}<section class="panel management-panel"><h2>Estimate activity</h2><p class="tiny">Latest 100 recorded estimate events. Staff names resolve from current account records; account IDs remain stable.</p>
+  {% for event in estimate_activity %}<div class="lifecycle-event"><strong>{{ event.action | replace("_", " ") | title }}</strong><p>Version {{ event.version }} · {{ event.actor }} (account #{{ event.actor_id }})</p><small>{{ event.date }}</small></div>{% else %}<p>No estimate activity recorded.</p>{% endfor %}
+  {% if config.get("PRINCE_LIVE_PILOT_LOCKDOWN") and config.get("PRINCE_LIVE_STAFF_ADMIN_APPROVED") %}<p><a href="{{ url_for('prince_live.workshop_audit') }}">Open full workshop audit register</a></p>{% endif %}</section>{% endif %}
+  <footer class="pilot-footer">Prince Automobile Clinic · Powered by Aura · Internal pilot only</footer>
 </main></body></html>

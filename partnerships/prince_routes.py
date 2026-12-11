@@ -7,15 +7,19 @@ not caller-supplied role, tenant IDs or assignments.
 from __future__ import annotations
 
 import re
-from datetime import datetime
+import hashlib
+import hmac
+import json
+from datetime import datetime, timedelta
 
-from flask import Blueprint, abort, current_app, jsonify, render_template, request
+from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user
 from sqlalchemy import case, func
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from extensions import db
 from models import User
+from security.rate_limits import limiter
 from security.field_encryption import (
     ProfileEncryptionError, decrypt_profile_value, encrypt_profile_value,
 )
@@ -27,7 +31,7 @@ from partnerships.prince_models import (
     PrinceAudit, PrinceClinicalHandoff, PrinceClinicalWithdrawal, PrinceCustomer,
     PrinceCustomerAuthorization, PrinceEntryReview,
     PrinceEstimate, PrinceInvoice, PrinceJob, PrinceJobAssignment,
-    PrinceJobEntry, PrinceJobTransition, PrinceMembership, PrincePayment,
+    PrinceJobEntry, PrinceJobTransition, PrinceLiveClinicalPreparation, PrinceMembership, PrincePayment,
     PrincePaymentReversal, PrinceReceipt, PrinceTenant, PrinceVehicle,
 )
 
@@ -61,9 +65,104 @@ INTAKE_FIELDS = frozenset({
 })
 
 
+VEHICLE_DETAILS_NOTICE = "prince-vehicle-details-v1"
+CONTACT_DETAILS_NOTICE = "prince-contact-details-v1"
+CONTACT_FIELDS = {
+    "phone_number": ("phone_ciphertext", 30),
+    "alternate_phone": ("alternate_phone_ciphertext", 30),
+    "email": ("email_ciphertext", 200),
+    "home_address": ("address_ciphertext", 400),
+    "delivery_address": ("delivery_address_ciphertext", 400),
+}
+
+
+def _contact_details_ready(tenant):
+    return bool(current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN", False)
+                and tenant.contact_details_notice_version == CONTACT_DETAILS_NOTICE)
+
+
+def _record_token(record, fields):
+    # Opaque optimistic concurrency marker; never put raw contacts or ciphertext in HTML.
+    payload = json.dumps([record.tenant_id, record.id, [getattr(record, f) for f in fields]],
+                         separators=(",", ":")).encode()
+    secret = current_app.secret_key
+    if isinstance(secret, str):
+        secret = secret.encode()
+    return hmac.new(secret, payload, hashlib.sha256).hexdigest()
+
+
+def _vehicle_edit_fields(tenant):
+    return ("brand", "model", "year") + (tuple(VEHICLE_TEXT_FIELDS) + ("vin", "odometer_km", "details_notice_version")
+                                         if _vehicle_details_ready(tenant) else ())
+
+VEHICLE_TEXT_FIELDS = {
+    "colour": 60, "engine_number": 80, "registration_number": 30,
+    "trim": 100, "engine_type": 60, "fuel_type": 30, "transmission": 30,
+    "body_type": 40,
+}
+VEHICLE_EXTRA_FIELDS = frozenset(VEHICLE_TEXT_FIELDS) | {
+    "vin", "odometer_km", "vehicle_details_confirmed",
+}
+
+
+def _vehicle_details_ready(tenant):
+    return bool(current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN", False)
+                and tenant.vehicle_details_notice_version == VEHICLE_DETAILS_NOTICE)
+
+
+def _visit_odometer(value):
+    if value is not None and (isinstance(value, bool) or not isinstance(value, int)
+                              or not 0 <= value <= 9999999):
+        abort(400)
+    return value
+
+
+def _plate_key(value):
+    return re.sub(r"[ -]", "", value.upper())
+
+
+def _plate_expression():
+    return func.replace(func.replace(func.upper(PrinceVehicle.registration_number), " ", ""), "-", "")
+
+
+def _vehicle_details(data, tenant):
+    if not (set(data) & VEHICLE_EXTRA_FIELDS):
+        return {}
+    if not _vehicle_details_ready(tenant) or data.get("vehicle_details_confirmed") is not True:
+        abort(400, description="Expanded vehicle details require approved notice and participation.")
+    values = {}
+    for field, limit in VEHICLE_TEXT_FIELDS.items():
+        value = _text(data, field, limit)
+        if value and (any(ord(ch) < 32 for ch in value) or
+                      (field not in {"engine_number", "registration_number"} and PRIVATE_CONTACT_PATTERN.search(value))):
+            abort(400)
+        values[field] = value
+    vin = _text(data, "vin", 17)
+    if vin:
+        vin = vin.upper()
+        if not re.fullmatch(r"[A-HJ-NPR-Z0-9]{17}", vin):
+            abort(400, description="VIN must have 17 valid characters; leave unknown VIN blank.")
+    values["vin"] = vin
+    for field in ("engine_number", "registration_number"):
+        if values[field]:
+            values[field] = values[field].upper()
+            if not re.fullmatch(r"[A-Z0-9 /._-]+", values[field]):
+                abort(400)
+    if values["registration_number"] and (not re.fullmatch(r"[A-Z0-9 -]+", values["registration_number"])
+                                            or len(_plate_key(values["registration_number"])) < 3):
+        abort(400, description="Enter a valid registration number.")
+    values["odometer_km"] = _visit_odometer(data.get("odometer_km"))
+    values["details_notice_version"] = VEHICLE_DETAILS_NOTICE
+    return values
+
+
 @prince_pilot_bp.before_request
 def pilot_access_gate():
-    if not current_app.config.get("AURA_PRINCE_PILOT_API_ENABLED", False):
+    if current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN", False):
+        from partnerships.prince_live_portal import live_workshop_request_allowed
+        if not live_workshop_request_allowed():
+            abort(404)
+    elif not current_app.config.get("AURA_PRINCE_PILOT_API_ENABLED", False):
         abort(404)
     if not current_user.is_authenticated or not current_user.is_active:
         abort(401)
@@ -161,10 +260,13 @@ def intake(slug):
     if (not tenant.intake_enabled or not tenant.approved_privacy_notice_version):
         abort(403)  # Requires explicit separate provisioning and approved notice.
     data = request.get_json(silent=True)
-    if not isinstance(data, dict) or set(data) - INTAKE_FIELDS:
+    if not isinstance(data, dict) or set(data) - (INTAKE_FIELDS | VEHICLE_EXTRA_FIELDS):
         abort(400)
     full_name = _text(data, "full_name", 120, required=True)
     if len(full_name) < 2:
+        abort(400)
+    if (current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN", False)
+            and PRIVATE_CONTACT_PATTERN.search(full_name)):
         abort(400)
     version = _text(data, "privacy_notice_version", 48, required=True)
     if version != tenant.approved_privacy_notice_version:
@@ -179,9 +281,12 @@ def intake(slug):
         abort(400)
     year = data.get("vehicle_year")
     if (brand is None) != (model is None):
-        abort(400)
-    if not brand and (year is not None or concern is not None):
-        abort(400)
+        return jsonify({"code": "make_model_required"}), 400
+    if set(data) & VEHICLE_EXTRA_FIELDS and data.get("vehicle_details_confirmed") is not True:
+        return jsonify({"code": "vehicle_details_confirmation_required"}), 400
+    details = _vehicle_details(data, tenant)
+    if not brand and (year is not None or concern is not None or details):
+        return jsonify({"code": "make_model_required"}), 400
     if year is not None and (isinstance(year, bool) or not isinstance(year, int) or
                              not 1886 <= year <= 2100):
         abort(400)
@@ -192,6 +297,20 @@ def intake(slug):
     if current_app.config.get("PRINCE_STAGING_LOCKDOWN", False):
         if not full_name.lower().startswith(("demo ", "synthetic ")):
             abort(400)
+
+    # Serialize intake and repeat visits within this small workshop. The VIN
+    # constraint is an additional defense against conflicting writes.
+    tenant = PrinceTenant.query.populate_existing().filter_by(id=tenant.id, active=True).with_for_update().one()
+    if not tenant.intake_enabled or tenant.approved_privacy_notice_version != version:
+        abort(403)
+    if details and not _vehicle_details_ready(tenant):
+        abort(403)
+    if details.get("registration_number") and PrinceVehicle.query.filter(
+            PrinceVehicle.tenant_id == tenant.id,
+            _plate_expression() == _plate_key(details["registration_number"])).first():
+        return jsonify({"error": "Vehicle registration already exists. Ask a principal to review."}), 409
+    if details.get("vin") and PrinceVehicle.query.filter_by(tenant_id=tenant.id, vin=details["vin"]).first():
+        return jsonify({"error": "Vehicle already registered. Ask a principal to review the existing record."}), 409
 
     customer = PrinceCustomer(
         tenant_id=tenant.id, full_name=full_name,
@@ -206,14 +325,17 @@ def intake(slug):
         if brand and model:
             vehicle = PrinceVehicle(
                 tenant_id=tenant.id, customer_id=customer.id,
-                brand=brand, model=model, year=year, vin=None,
+                brand=brand, model=model, year=year, **details,
             )
             db.session.add(vehicle)
             db.session.flush()
+            _audit(tenant.id, actor.user_id, "vehicle_registered", "vehicle", vehicle.id)
             job = PrinceJob(
                 tenant_id=tenant.id, customer_id=customer.id,
                 vehicle_id=vehicle.id, assigned_user_id=actor.user_id,
                 reported_concern=concern, status="draft",
+                visit_odometer_km=details.get("odometer_km"),
+                visit_notice_version=version,
             )
             db.session.add(job)
             db.session.flush()
@@ -225,10 +347,140 @@ def intake(slug):
             "job_id": job_id,
         })
         db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return jsonify({"error": "Conflicting record. Ask a principal to review existing vehicles."}), 409
     except SQLAlchemyError:
         db.session.rollback()
         return jsonify({"error": "Intake could not be saved"}), 503
     return jsonify(response), 201
+
+
+
+def _returning_scope(slug):
+    tenant, actor = _scope(slug)
+    if (not current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN", False)
+            or not tenant.intake_enabled
+            or not _vehicle_details_ready(tenant)
+            or actor.role not in (PrinceRole.PRINCIPAL, PrinceRole.OPERATOR)):
+        abort(404)
+    _allow(actor, tenant, PrinceAction.INTAKE_CREATE)
+    return tenant, actor
+
+
+def _returning_vehicle(tenant, actor, data):
+    kind = data.get("identifier_type")
+    value = _text(data, "identifier", 50, required=True)
+    q = PrinceVehicle.query.filter_by(tenant_id=tenant.id)
+    if kind == "vin":
+        value = value.upper()
+        if not re.fullmatch(r"[A-HJ-NPR-Z0-9]{17}", value):
+            abort(400, description="Enter the exact 17-character VIN.")
+        q = q.filter(PrinceVehicle.vin == value,
+                     PrinceVehicle.details_notice_version == VEHICLE_DETAILS_NOTICE)
+    elif kind == "plate":
+        if len(value) > 30 or not re.fullmatch(r"[A-Za-z0-9 -]+", value):
+            abort(400, description="Enter the exact vehicle plate number.")
+        value = _plate_key(value)
+        if len(value) < 3:
+            abort(400)
+        q = q.filter(_plate_expression() == value,
+                     PrinceVehicle.details_notice_version == VEHICLE_DETAILS_NOTICE)
+    elif kind == "record":
+        if not re.fullmatch(r"[1-9][0-9]{0,8}", value):
+            abort(400)
+        q = q.filter(PrinceVehicle.id == int(value))
+    else:
+        abort(400)
+    matches = q.limit(2).all()
+    if len(matches) != 1:
+        # No distinction between missing and ambiguous records for operators.
+        abort(404, description="No unique accessible vehicle. Ask a principal to review.")
+    vehicle = matches[0]
+    if actor.role == PrinceRole.OPERATOR:
+        assigned = PrinceJob.query.filter_by(tenant_id=tenant.id, vehicle_id=vehicle.id,
+                                              assigned_user_id=actor.user_id).first()
+        if assigned is None:
+            abort(404)
+    customer = PrinceCustomer.query.filter_by(tenant_id=tenant.id, id=vehicle.customer_id).one_or_none()
+    if customer is None or not customer.participation_confirmed:
+        abort(404)
+    return vehicle, customer
+
+
+@prince_pilot_bp.post("/<slug>/returning-vehicle/lookup")
+@limiter.limit("15 per minute; 100 per hour")
+def returning_vehicle_lookup(slug):
+    tenant, actor = _returning_scope(slug)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or set(data) != {"identifier_type", "identifier"}:
+        abort(400)
+    vehicle, customer = _returning_vehicle(tenant, actor, data)
+    all_jobs = PrinceJob.query.filter_by(tenant_id=tenant.id, vehicle_id=vehicle.id)
+    jobs = all_jobs
+    if actor.role == PrinceRole.OPERATOR:
+        jobs = jobs.filter_by(assigned_user_id=actor.user_id)
+    history = jobs.order_by(PrinceJob.id.desc()).limit(20).all()
+    active = all_jobs.filter(PrinceJob.status != "closed").first() is not None
+    # Only return history the current role may already read, not other operators' details.
+    _audit(tenant.id, actor.user_id, "returning_vehicle_lookup", "vehicle", vehicle.id)
+    db.session.commit()
+    return jsonify({
+        "vehicle_id": vehicle.id, "brand": vehicle.brand, "model": vehicle.model,
+        "year": vehicle.year, "customer_name": customer.full_name,
+        "active_job_exists": active,
+        "history": [{"job_id": job.id, "status": job.status,
+                     "date": job.created_at.strftime("%Y-%m-%d"),
+                     "odometer_km": job.visit_odometer_km,
+                     "reported_concern": _public_concern(job.reported_concern)}
+                    for job in history],
+    })
+
+
+@prince_pilot_bp.post("/<slug>/returning-vehicle/jobs")
+@limiter.limit("10 per minute; 50 per hour")
+def returning_vehicle_job(slug):
+    tenant, actor = _returning_scope(slug)
+    data = request.get_json(silent=True)
+    allowed = {"identifier_type", "identifier", "vehicle_id", "reported_concern",
+               "odometer_km", "privacy_notice_version", "ownership_confirmed",
+               "participation_confirmed"}
+    if not isinstance(data, dict) or set(data) - allowed:
+        abort(400)
+    if (data.get("ownership_confirmed") is not True
+            or data.get("participation_confirmed") is not True):
+        abort(400, description="Verify vehicle identity, current customer and participation.")
+    version = _text(data, "privacy_notice_version", 48, required=True)
+    concern = _text(data, "reported_concern", 1200, required=True)
+    if PRIVATE_CONTACT_PATTERN.search(concern):
+        abort(400)
+    odometer = _visit_odometer(data.get("odometer_km"))
+    # Serialize with new registrations and other returning visits; re-check release
+    # and record access after acquiring the lock.
+    tenant = PrinceTenant.query.populate_existing().filter_by(id=tenant.id, active=True).with_for_update().one()
+    if not tenant.intake_enabled or version != tenant.approved_privacy_notice_version or not _vehicle_details_ready(tenant):
+        abort(403)
+    tenant, actor = _returning_scope(slug)
+    vehicle, customer = _returning_vehicle(tenant, actor, data)
+    if type(data.get("vehicle_id")) is not int or data["vehicle_id"] != vehicle.id:
+        abort(409, description="Vehicle selection changed. Search again.")
+    if PrinceJob.query.filter(PrinceJob.tenant_id == tenant.id, PrinceJob.vehicle_id == vehicle.id,
+                              PrinceJob.status != "closed").first():
+        return jsonify({"error": "An active job exists. Continue it or ask a principal to review."}), 409
+    job = PrinceJob(tenant_id=tenant.id, customer_id=customer.id,
+                    vehicle_id=vehicle.id, assigned_user_id=actor.user_id,
+                    reported_concern=concern, status="draft",
+                    visit_odometer_km=odometer, visit_notice_version=version)
+    db.session.add(job)
+    try:
+        db.session.flush()
+        _audit(tenant.id, actor.user_id, "returning_vehicle_job_created", "job", job.id)
+        result = {"job_id": job.id, "vehicle_id": vehicle.id}
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        return jsonify({"error": "Unable to confirm new job. Refresh before retrying."}), 503
+    return jsonify(result), 201
 
 
 def _find_authorized_job(tenant, actor, job_id, *, lock=False):
@@ -405,8 +657,12 @@ def operator_workspace(slug):
         tenant.id, [job["job_id"] for job in jobs],
         include_private_review_note=(actor.role == PrinceRole.PRINCIPAL),
     )
-    for job in jobs:
+    for job, (stored_job, _, vehicle) in zip(jobs, records):
         job["entries"] = by_job[job["job_id"]]
+        if _vehicle_details_ready(tenant):
+            job["visit_odometer_km"] = stored_job.visit_odometer_km
+        if _vehicle_details_ready(tenant) and vehicle.details_notice_version == VEHICLE_DETAILS_NOTICE:
+            job["vehicle_details"] = {field: getattr(vehicle, field) for field in (*VEHICLE_TEXT_FIELDS, "vin", "odometer_km")}
     return render_template(
         "partnerships/prince_operator.html",
         workshop_name=tenant.display_name,
@@ -414,11 +670,475 @@ def operator_workspace(slug):
         jobs=jobs,
         entry_categories=ENTRY_CATEGORIES,
         privacy_notice_version=tenant.approved_privacy_notice_version,
+        vehicle_details_ready=_vehicle_details_ready(tenant),
         can_intake=bool(tenant.intake_enabled and
                         tenant.approved_privacy_notice_version),
         can_manage_private=actor.role == PrinceRole.PRINCIPAL,
         can_review=actor.role == PrinceRole.PRINCIPAL,
     )
+
+
+@prince_pilot_bp.get("/<slug>/jobs/<int:job_id>/intelligence")
+@limiter.limit("30 per minute; 300 per hour")
+def job_intelligence(slug, job_id):
+    if not current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN", False):
+        abort(404)
+    tenant, actor = _scope(slug)
+    job, customer, vehicle = _find_authorized_job(tenant, actor, job_id)
+    from partnerships.prince_intelligence import summarize_job_intelligence
+    records = (db.session.query(PrinceJobEntry, PrinceEntryReview)
+        .outerjoin(PrinceEntryReview,
+                   (PrinceEntryReview.entry_id == PrinceJobEntry.id) &
+                   (PrinceEntryReview.tenant_id == PrinceJobEntry.tenant_id) &
+                   (PrinceEntryReview.job_id == PrinceJobEntry.job_id))
+        .filter(PrinceJobEntry.tenant_id == tenant.id, PrinceJobEntry.job_id == job.id)
+        .order_by(PrinceJobEntry.id.desc()).limit(201).all())
+    result = summarize_job_intelligence(records[:200], vehicle.brand,
+        reported_concern=bool(job.reported_concern), limit_reached=len(records) > 200)
+    preparation = (_live_preparation_status(tenant, job, customer, vehicle, records)
+                   if actor.role == PrinceRole.PRINCIPAL else None)
+    return render_template("partnerships/prince_intelligence.html", slug=slug,
+        workshop_name=tenant.display_name, job_id=job.id, brand=vehicle.brand,
+        model=vehicle.model, year=vehicle.year, vehicle_id=vehicle.id, result=result, principal=actor.role == PrinceRole.PRINCIPAL,
+        preparation=preparation, preparation_notice=LIVE_PREPARATION_NOTICE)
+
+
+LIVE_PREPARATION_NOTICE = "prince-central-preparation-v1"
+
+
+def _prep_token(parts):
+    secret = current_app.secret_key
+    if isinstance(secret, str):
+        secret = secret.encode()
+    return hmac.new(secret, json.dumps(parts, separators=(",", ":")).encode(), hashlib.sha256).hexdigest()
+
+
+def _live_preparation_tokens(tenant, job, customer, vehicle, records):
+    """Bind local attestation to exact current identity and reviewed evidence, not a VIN match alone."""
+    if (job.status != "closed" or job.customer_id != customer.id or vehicle.customer_id != customer.id
+            or not customer.participation_confirmed or not _vehicle_details_ready(tenant)
+            or vehicle.details_notice_version != VEHICLE_DETAILS_NOTICE
+            or not re.fullmatch(r"[A-HJ-NPR-Z0-9]{17}", vehicle.vin or "")
+            or len(records) > 200 or not records or any(review is None for _, review in records)):
+        return None
+    closure = PrinceJobTransition.query.filter_by(tenant_id=tenant.id, job_id=job.id, new_status="closed").one_or_none()
+    if not closure or not any(e.category == "reported_work" and r.decision == "work_confirmed" and
+            r.basis in {"direct_inspection", "documented_evidence", "technician_demonstration"} for e, r in records):
+        return None
+    identity = _prep_token([tenant.id, customer.id, customer.full_name, vehicle.id, vehicle.vin,
+                            vehicle.brand, vehicle.model, vehicle.year])
+    evidence = _prep_token([job.id, closure.id, closure.closure_disposition,
+        [[e.id, e.category, e.body, r.id, r.decision, r.basis] for e, r in sorted(records, key=lambda pair: pair[0].id)]])
+    return identity, evidence
+
+
+def _live_preparation_status(tenant, job, customer, vehicle, records):
+    tokens = _live_preparation_tokens(tenant, job, customer, vehicle, records)
+    record = PrinceLiveClinicalPreparation.query.filter_by(tenant_id=tenant.id, job_id=job.id).one_or_none()
+    state = "eligible" if tokens else "not_ready"
+    if record:
+        state = ("withdrawn" if record.withdrawn_at else "prepared" if tokens and
+                 (record.identity_token, record.evidence_token) == tokens and
+                 record.notice_version == LIVE_PREPARATION_NOTICE else "stale")
+    return {"state": state, "recorded_at": record.recorded_at if record else None,
+            "form_token": _prep_token(list(tokens)) if tokens else None}
+
+
+@prince_pilot_bp.post("/<slug>/jobs/<int:job_id>/clinical-preparation")
+@limiter.limit("10 per minute; 60 per hour")
+def record_live_clinical_preparation(slug, job_id):
+    if not current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN", False):
+        abort(404)
+    tenant, actor = _scope(slug)
+    _allow(actor, tenant, PrinceAction.SERVICE_CONFIRM)
+    job, customer, vehicle = _find_authorized_job(tenant, actor, job_id, lock=True)
+    if request.content_length and request.content_length > 2048:
+        abort(413)
+    form = request.form
+    if set(form) != {"csrf_token", "identity_checked", "consent_confirmed", "notice_version",
+                     "consent_channel", "evidence_reference", "expected_token"}:
+        abort(400)
+    if (form["identity_checked"] != "yes" or form["consent_confirmed"] != "yes"
+            or form["notice_version"] != LIVE_PREPARATION_NOTICE
+            or form["consent_channel"] not in {"written_message", "signed_document"}):
+        abort(400)
+    ref = form["evidence_reference"].strip()
+    # An opaque workshop evidence reference, never a pasted name, phone or document.
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{3,59}", ref) or PRIVATE_CONTACT_PATTERN.search(ref) or re.fullmatch(r"[A-HJ-NPR-Z0-9]{17}", ref.upper()):
+        abort(400)
+    records = (db.session.query(PrinceJobEntry, PrinceEntryReview)
+        .outerjoin(PrinceEntryReview, (PrinceEntryReview.entry_id == PrinceJobEntry.id)
+                   & (PrinceEntryReview.tenant_id == PrinceJobEntry.tenant_id)
+                   & (PrinceEntryReview.job_id == PrinceJobEntry.job_id))
+        .filter(PrinceJobEntry.tenant_id == tenant.id, PrinceJobEntry.job_id == job.id)
+        .order_by(PrinceJobEntry.id.desc()).limit(201).all())
+    tokens = _live_preparation_tokens(tenant, job, customer, vehicle, records)
+    if not tokens or not hmac.compare_digest(form["expected_token"], _prep_token(list(tokens))):
+        abort(409, description="Identity or evidence changed. Reopen the job before preparing.")
+    if PrinceLiveClinicalPreparation.query.filter_by(tenant_id=tenant.id, job_id=job.id).first():
+        abort(409)
+    try:
+        record = PrinceLiveClinicalPreparation(tenant_id=tenant.id, job_id=job.id,
+            identity_token=tokens[0], evidence_token=tokens[1], notice_version=LIVE_PREPARATION_NOTICE,
+            consent_channel=form["consent_channel"], evidence_reference=ref, recorded_by_user_id=actor.user_id)
+        db.session.add(record)
+        db.session.flush()
+        _audit(tenant.id, actor.user_id, "clinical_preparation_recorded", "clinical_preparation", record.id)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        abort(409, description="Preparation could not be saved.")
+    return redirect(url_for("prince_pilot.job_intelligence", slug=slug, job_id=job.id), code=303)
+
+
+@prince_pilot_bp.post("/<slug>/jobs/<int:job_id>/clinical-preparation/withdraw")
+@limiter.limit("10 per minute; 60 per hour")
+def withdraw_live_clinical_preparation(slug, job_id):
+    if not current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN", False):
+        abort(404)
+    tenant, actor = _scope(slug)
+    _allow(actor, tenant, PrinceAction.SERVICE_CONFIRM)
+    job, _, _ = _find_authorized_job(tenant, actor, job_id, lock=True)
+    if set(request.form) != {"csrf_token", "withdraw_confirmed"} or request.form["withdraw_confirmed"] != "yes":
+        abort(400)
+    record = PrinceLiveClinicalPreparation.query.filter_by(tenant_id=tenant.id, job_id=job.id).with_for_update().one_or_none()
+    if not record or record.withdrawn_at:
+        abort(409)
+    try:
+        record.withdrawn_at = datetime.utcnow()
+        record.withdrawn_by_user_id = actor.user_id
+        _audit(tenant.id, actor.user_id, "clinical_preparation_withdrawn", "clinical_preparation", record.id)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        abort(503)
+    return redirect(url_for("prince_pilot.job_intelligence", slug=slug, job_id=job.id), code=303)
+
+
+@prince_pilot_bp.get("/<slug>/session")
+@limiter.limit("60 per minute; 600 per hour")
+def workshop_session(slug):
+    """Refresh CSRF for active staff without reading or writing customer data."""
+    if not current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN", False):
+        abort(404)
+    tenant, actor = _scope(slug)
+    if actor.role not in (PrinceRole.PRINCIPAL, PrinceRole.OPERATOR):
+        abort(404)
+    from security.csrf import generate_csrf_token
+    return jsonify({"csrf_token": generate_csrf_token()})
+
+
+@prince_pilot_bp.post("/<slug>/vin/decode")
+@limiter.limit("10 per minute; 60 per hour")
+def decode_workshop_vin(slug):
+    """Read-only local catalog or serial-free manufacturer pattern lookup."""
+    if not current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN", False):
+        abort(404)
+    tenant, actor = _scope(slug)
+    if not _vehicle_details_ready(tenant):
+        abort(404)
+    if actor.role == PrinceRole.PRINCIPAL:
+        _allow(actor, tenant, PrinceAction.MANAGEMENT_VIEW)
+    elif actor.role == PrinceRole.OPERATOR and tenant.intake_enabled:
+        _allow(actor, tenant, PrinceAction.INTAKE_CREATE)
+    else:
+        abort(404)
+    if request.content_length and request.content_length > 512:
+        abort(413)
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or set(payload) not in ({"vin"}, {"vin", "lookup_authorized"}):
+        abort(400)
+    vin = _text(payload, "vin", 17, required=True).upper()
+    if not re.fullmatch(r"[A-HJ-NPR-Z0-9]{17}", vin):
+        abort(400)
+    from intelligence.vin_decoder import VINDecoderService
+    result = VINDecoderService().preview(vin)
+    if not result.success or result.source not in {"nhtsa", "mercedes_fin_catalog"} or not isinstance(result.data, dict):
+        unavailable = "provider_unavailable" in result.errors
+        current_app.logger.info("Prince VIN preview: %s", "provider_unavailable" if unavailable else "no_data")
+        return jsonify({"error": "VIN service temporarily unavailable. Try again or enter details manually."
+                        if unavailable else "No manufacturer data found for this VIN pattern. Verify the VIN and enter missing details manually.",
+                        "code": "provider_unavailable" if unavailable else "no_data"}), 503 if unavailable else 422
+    # Never echo VIN, provider errors, raw response, private contacts or store global records.
+    fields = {}
+    for source, field, limit in (("make", "brand", 100), ("model", "model", 100),
+            ("trim", "trim", 100), ("engine", "engine_type", 60),
+            ("fuel_type", "fuel_type", 30), ("body_style", "body_type", 40),
+            ("transmission", "transmission", 30)):
+        value = result.data.get(source)
+        if isinstance(value, str):
+            value = value.strip()
+            if field == "body_type" and len(value) > limit:
+                if "Sport Utility Vehicle" in value:
+                    value = "SUV"
+                elif "Multipurpose Vehicle" in value:
+                    value = "MPV"
+            if value and len(value) <= limit and not PRIVATE_CONTACT_PATTERN.search(value) and not any(ord(c) < 32 for c in value):
+                fields[field] = value
+    year = str(result.data.get("year") or "")
+    if re.fullmatch(r"[0-9]{4}", year) and 1886 <= int(year) <= 2100:
+        fields["year"] = int(year)
+    if not fields.get("brand"):
+        current_app.logger.info("Prince VIN preview: no usable make")
+        return jsonify({"error": "No reliable make found. Enter the vehicle details manually.", "code": "no_data"}), 422
+    quality = result.data.get("quality")
+    if not fields.get("model"):
+        quality = "make_only"
+        fields = {"brand": fields["brand"]}
+    elif result.source == "mercedes_fin_catalog":
+        quality = "catalog_family" if result.data.get("quality") == "catalog_family" else "catalog"
+    else:
+        quality = "pattern"
+    source = "Mercedes-Benz chassis reference (local)" if result.source == "mercedes_fin_catalog" else "NHTSA vPIC (serial-free pattern)"
+    # Reference-only catalog metadata; never copy raw provider data or identifiers.
+    reference = {}
+    if result.source == "mercedes_fin_catalog":
+        designation = result.data.get("designation")
+        if isinstance(designation, str) and re.fullmatch(r"[0-9]{3}\.[0-9]{3}", designation):
+            reference["designation"] = designation
+        period = result.data.get("production_period")
+        if isinstance(period, str) and re.fullmatch(r"[0-9]{4}–[0-9]{4}", period):
+            reference["production_period"] = period
+        for key, pattern in (("transmission_options", r"[0-9]-speed (?:manual|automatic)"),
+                             ("engine_options", r"(?:OM|M)[0-9]{3}\.[0-9]{3}")):
+            options = result.data.get(key)
+            if isinstance(options, list) and 1 < len(options) <= 4 and all(
+                    isinstance(v, str) and re.fullmatch(pattern, v) for v in options):
+                reference[key] = options
+    current_app.logger.info("Prince VIN preview: %s", quality)
+    return jsonify({"source": source, "quality": quality, "fields": fields, "reference": reference,
+                    "notice": "Compare with the physical vehicle; this does not verify identity or ownership."})
+
+
+@prince_pilot_bp.get("/<slug>/vehicles/<int:vehicle_id>/intelligence")
+@limiter.limit("30 per minute; 300 per hour")
+def vehicle_intelligence(slug, vehicle_id):
+    """Principal-only longitudinal history; no cross-tenant or global Aura lookup."""
+    if not current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN", False):
+        abort(404)
+    tenant, actor = _scope(slug)
+    _allow(actor, tenant, PrinceAction.MANAGEMENT_VIEW)
+    record = (db.session.query(PrinceVehicle, PrinceCustomer)
+        .join(PrinceCustomer, (PrinceCustomer.id == PrinceVehicle.customer_id)
+              & (PrinceCustomer.tenant_id == PrinceVehicle.tenant_id))
+        .filter(PrinceVehicle.tenant_id == tenant.id, PrinceVehicle.id == vehicle_id)
+        .one_or_none())
+    if record is None:
+        abort(404)
+    vehicle, customer = record
+    jobs = (PrinceJob.query.filter_by(tenant_id=tenant.id, vehicle_id=vehicle.id, customer_id=customer.id)
+            .order_by(PrinceJob.created_at.desc(), PrinceJob.id.desc()).limit(101).all())
+    selected = list(reversed(jobs[:100]))
+    entries = []
+    if selected:
+        entries = (db.session.query(PrinceJobEntry, PrinceEntryReview)
+            .outerjoin(PrinceEntryReview, (PrinceEntryReview.entry_id == PrinceJobEntry.id)
+                       & (PrinceEntryReview.tenant_id == PrinceJobEntry.tenant_id)
+                       & (PrinceEntryReview.job_id == PrinceJobEntry.job_id))
+            .filter(PrinceJobEntry.tenant_id == tenant.id, PrinceJobEntry.job_id.in_([j.id for j in selected]))
+            .order_by(PrinceJobEntry.id.desc()).limit(2001).all())
+    from partnerships.prince_intelligence import summarize_vehicle_history, handoff_readiness
+    closure_by_job = dict(db.session.query(PrinceJobTransition.job_id, PrinceJobTransition.closure_disposition)
+        .filter(PrinceJobTransition.tenant_id == tenant.id,
+                PrinceJobTransition.job_id.in_([j.id for j in selected]),
+                PrinceJobTransition.new_status == "closed").all()) if selected else {}
+    history = summarize_vehicle_history(selected, entries[:2000], closure_by_job=closure_by_job,
+        mileage_allowed=_vehicle_details_ready(tenant), history_truncated=len(jobs) > 100, entries_truncated=len(entries) > 2000)
+    readiness = handoff_readiness(vehicle, customer, history, vehicle_details_allowed=_vehicle_details_ready(tenant))
+    return render_template("partnerships/prince_vehicle_intelligence.html", slug=slug,
+        workshop_name=tenant.display_name, vehicle=vehicle, history=history, readiness=readiness)
+
+
+@prince_pilot_bp.get("/<slug>/customers")
+def principal_customers(slug):
+    """Browse the workshop's existing customer records, without private contacts."""
+    tenant, actor = _scope(slug)
+    _allow(actor, tenant, PrinceAction.MANAGEMENT_VIEW)
+    page = request.args.get("page", 1, type=int)
+    if page < 1 or page > 100000:
+        abort(404)
+    rows = (db.session.query(PrinceCustomer.id, PrinceCustomer.full_name)
+            .filter_by(tenant_id=tenant.id)
+            .order_by(PrinceCustomer.id.desc())
+            .offset((page - 1) * 50).limit(51).all())
+    response = current_app.make_response(render_template(
+        "partnerships/prince_customer_edit.html", slug=slug,
+        workshop_name=tenant.display_name, rows=rows[:50], page=page,
+        has_next=len(rows) > 50, customer=None))
+    response.headers["Cache-Control"] = "no-store, private"
+    return response
+
+
+@prince_pilot_bp.route("/<slug>/customers/<int:customer_id>/edit", methods=["GET", "POST"])
+@limiter.limit("20 per minute; 100 per hour", methods=["POST"])
+def principal_edit_customer(slug, customer_id):
+    """Correct the same customer's name; never transfer ownership or reassign jobs."""
+    tenant, actor = _scope(slug)
+    _allow(actor, tenant, PrinceAction.MANAGEMENT_VIEW)
+    query = PrinceCustomer.query.populate_existing().filter_by(
+        id=customer_id, tenant_id=tenant.id)
+    if request.method == "POST":
+        query = query.with_for_update()
+    customer = query.one_or_none()
+    if customer is None:
+        abort(404)
+    if request.method == "POST":
+        if request.content_length and request.content_length > 4096:
+            abort(413)
+        if set(request.form) - {"csrf_token", "full_name", "expected_name", "same_customer"}:
+            abort(400)
+        if request.form.get("same_customer") != "yes":
+            abort(400, description="Confirm this is a correction for the same customer.")
+        full_name = _text(request.form, "full_name", 120, required=True)
+        if (len(full_name) < 2 or any(ord(ch) < 32 for ch in full_name)
+                or PRIVATE_CONTACT_PATTERN.search(full_name)):
+            abort(400, description="Enter a valid customer name, not contact details.")
+        if current_app.config.get("PRINCE_STAGING_LOCKDOWN", False):
+            if not full_name.lower().startswith(("demo ", "synthetic ")):
+                abort(400)
+        if request.form.get("expected_name") != customer.full_name:
+            abort(409, description="This record has changed. Open it again before saving.")
+        if full_name != customer.full_name:
+            customer.full_name = full_name
+            _audit(tenant.id, actor.user_id, "customer_name_corrected", "customer", customer.id)
+            try:
+                db.session.commit()
+            except SQLAlchemyError:
+                db.session.rollback()
+                abort(503, description="Customer name could not be saved.")
+        return redirect(url_for("prince_pilot.principal_edit_customer",
+                                slug=slug, customer_id=customer_id, saved="1"), code=303)
+    vehicles = PrinceVehicle.query.filter_by(tenant_id=tenant.id, customer_id=customer.id).order_by(PrinceVehicle.id).all()
+    contact_ready = _contact_details_ready(tenant)
+    contacts = {}
+    contact_token = None
+    if contact_ready:
+        _allow(actor, tenant, PrinceAction.CONTACT_READ)
+        try:
+            contacts = {key: decrypt_profile_value(getattr(customer, attr)) for key, (attr, _) in CONTACT_FIELDS.items()}
+        except ProfileEncryptionError:
+            abort(503, description="Secure private details unavailable.")
+        contact_token = _record_token(customer, [attr for attr, _ in CONTACT_FIELDS.values()])
+        _audit(tenant.id, actor.user_id, "private_contact_accessed", "customer", customer.id)
+        db.session.commit()
+    response = current_app.make_response(render_template(
+        "partnerships/prince_customer_edit.html", slug=slug,
+        workshop_name=tenant.display_name, customer=customer,
+        vehicles=vehicles, vehicle_ready=_vehicle_details_ready(tenant),
+        vehicle_tokens={v.id: _record_token(v, _vehicle_edit_fields(tenant)) for v in vehicles},
+        vehicle_text_fields=VEHICLE_TEXT_FIELDS, contact_ready=contact_ready,
+        contacts=contacts, contact_token=contact_token,
+        saved=request.args.get("saved") == "1",
+        contacts_saved=request.args.get("contacts_saved") == "1",
+        vehicle_saved=request.args.get("vehicle_saved", type=int)))
+    response.headers["Cache-Control"] = "no-store, private"
+    return response
+
+
+@prince_pilot_bp.post("/<slug>/customers/<int:customer_id>/contacts")
+@limiter.limit("20 per minute; 100 per hour")
+def principal_edit_contacts(slug, customer_id):
+    tenant, actor = _scope(slug)
+    _allow(actor, tenant, PrinceAction.CONTACT_CORRECT)
+    if not _contact_details_ready(tenant):
+        abort(404)
+    if request.content_length and request.content_length > 8192:
+        abort(413)
+    if set(request.form) != set(CONTACT_FIELDS) | {"csrf_token", "expected_token", "contact_confirmed"}:
+        abort(400)
+    if request.form.get("contact_confirmed") != "yes":
+        abort(400, description="Confirm the customer received the contact notice and provided these details.")
+    customer = PrinceCustomer.query.populate_existing().filter_by(tenant_id=tenant.id, id=customer_id).with_for_update().one_or_none()
+    if customer is None or not customer.participation_confirmed:
+        abort(404)
+    attrs = [attr for attr, _ in CONTACT_FIELDS.values()]
+    if not hmac.compare_digest(request.form.get("expected_token", ""), _record_token(customer, attrs)):
+        abort(409, description="Customer details changed. Reopen the form.")
+    values = {key: _text(request.form, key, limit) for key, (_, limit) in CONTACT_FIELDS.items()}
+    for key in ("phone_number", "alternate_phone"):
+        phone = values[key]
+        if phone and (not re.fullmatch(r"\+?[0-9 ()-]+", phone) or not 7 <= len(re.sub(r"\D", "", phone)) <= 15):
+            abort(400, description="Enter a valid phone number.")
+    if values["email"] and not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", values["email"]):
+        abort(400, description="Enter a valid email address.")
+    try:
+        changed = False
+        for key, (attr, _) in CONTACT_FIELDS.items():
+            if values[key] != decrypt_profile_value(getattr(customer, attr)):
+                setattr(customer, attr, encrypt_profile_value(values[key]))
+                changed = True
+        if changed or customer.contact_notice_version != CONTACT_DETAILS_NOTICE:
+            customer.contact_notice_version = CONTACT_DETAILS_NOTICE
+            _audit(tenant.id, actor.user_id, "private_contact_updated", "customer", customer.id)
+            db.session.commit()
+    except (ProfileEncryptionError, SQLAlchemyError):
+        db.session.rollback()
+        abort(503, description="Secure private update unavailable.")
+    return redirect(url_for("prince_pilot.principal_edit_customer", slug=slug, customer_id=customer_id, contacts_saved=1), code=303)
+
+
+@prince_pilot_bp.post("/<slug>/customers/<int:customer_id>/vehicles/<int:vehicle_id>/edit")
+@limiter.limit("20 per minute; 100 per hour")
+def principal_edit_vehicle(slug, customer_id, vehicle_id):
+    tenant, actor = _scope(slug)
+    _allow(actor, tenant, PrinceAction.MANAGEMENT_VIEW)
+    if request.content_length and request.content_length > 8192:
+        abort(413)
+    # Serialize identifier changes with intake and repeat visits.
+    tenant = PrinceTenant.query.populate_existing().filter_by(id=tenant.id, active=True).with_for_update().one()
+    tenant, actor = _scope(slug)
+    _allow(actor, tenant, PrinceAction.MANAGEMENT_VIEW)
+    vehicle = PrinceVehicle.query.populate_existing().filter_by(tenant_id=tenant.id, customer_id=customer_id, id=vehicle_id).with_for_update().one_or_none()
+    if vehicle is None:
+        abort(404)
+    if request.form.get("same_vehicle") != "yes":
+        abort(400, description="Confirm the same vehicle, not a change of ownership.")
+    fields = _vehicle_edit_fields(tenant)
+    if not hmac.compare_digest(request.form.get("expected_token", ""), _record_token(vehicle, fields)):
+        abort(409, description="Vehicle changed. Reopen the form.")
+    allowed = {"csrf_token", "expected_token", "same_vehicle", "brand", "model", "year"}
+    if _vehicle_details_ready(tenant):
+        allowed |= VEHICLE_EXTRA_FIELDS
+    if set(request.form) - allowed or not {"brand", "model", "year"} <= set(request.form):
+        abort(400)
+    values = {key: _text(request.form, key, 100, required=True) for key in ("brand", "model")}
+    if any(PRIVATE_CONTACT_PATTERN.search(v) for v in values.values()):
+        abort(400)
+    year = request.form.get("year", "").strip()
+    if year and (not year.isdecimal() or len(year) != 4 or not 1886 <= int(year) <= 2100):
+        abort(400, description="Enter a valid model year.")
+    values["year"] = int(year) if year else None
+    if set(request.form) & VEHICLE_EXTRA_FIELDS:
+        if request.form.get("vehicle_details_confirmed") != "yes":
+            abort(400, description="Confirm the approved vehicle addendum was provided.")
+        # Full expanded form prevents accidental clearing from partial submissions.
+        if not VEHICLE_EXTRA_FIELDS <= set(request.form):
+            abort(400)
+        data = dict(request.form)
+        odometer = data["odometer_km"].strip()
+        if odometer and (not odometer.isdecimal() or len(odometer) > 7):
+            abort(400)
+        data["odometer_km"] = int(odometer) if odometer else None
+        data["vehicle_details_confirmed"] = True
+        values.update(_vehicle_details(data, tenant))
+        others = PrinceVehicle.query.filter(PrinceVehicle.tenant_id == tenant.id, PrinceVehicle.id != vehicle.id)
+        if values.get("vin") and others.filter(PrinceVehicle.vin == values["vin"]).first():
+            abort(409, description="VIN already belongs to another vehicle record.")
+        if values.get("registration_number") and others.filter(_plate_expression() == _plate_key(values["registration_number"])).first():
+            abort(409, description="Registration already belongs to another vehicle record.")
+    if any(getattr(vehicle, key) != value for key, value in values.items()):
+        for key, value in values.items():
+            setattr(vehicle, key, value)
+        _audit(tenant.id, actor.user_id, "vehicle_details_corrected", "vehicle", vehicle.id)
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
+            abort(409, description="Conflicting vehicle record.")
+        except SQLAlchemyError:
+            db.session.rollback()
+            abort(503, description="Vehicle details could not be saved.")
+    return redirect(url_for("prince_pilot.principal_edit_customer", slug=slug, customer_id=customer_id, vehicle_saved=vehicle_id), code=303)
 
 
 @prince_pilot_bp.get("/<slug>/customers/<int:customer_id>/private")
@@ -564,6 +1284,9 @@ def _eligible_operators(tenant_id):
         }
         rows = [(member, user) for member, user in rows
                 if (user.email or "").lower() in allowed]
+    if current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN", False):
+        from partnerships.prince_live_portal import _staff_member
+        rows = [(member, user) for member, user in rows if _staff_member(user) is not None]
     return [{"id": user.id, "name": user.name} for _, user in rows]
 
 
@@ -990,6 +1713,35 @@ def estimate_workspace(slug, job_id):
     _allow(actor, tenant, PrinceAction.ESTIMATE_DRAFT, job.assigned_user_id)
     versions = _estimate_history(tenant, actor, job)
     authorization = []
+    estimate_activity = []
+    staff_names = {}
+    customer_copy_available = False
+    customer_copy_issued = False
+    can_correct_categories = False
+    category_suggestions = []
+    if actor.role == PrinceRole.PRINCIPAL:
+        staff_names = _prince_staff_names(tenant.id)
+        estimate_ids = {record.id: record.version for record in PrinceEstimate.query.filter_by(
+            tenant_id=tenant.id, job_id=job.id).all()}
+        if estimate_ids:
+            events = PrinceAudit.query.filter(
+                PrinceAudit.tenant_id == tenant.id, PrinceAudit.target_kind == "estimate",
+                PrinceAudit.target_id.in_(estimate_ids),
+            ).order_by(PrinceAudit.id.desc()).limit(100).all()
+            estimate_activity = [{"action": event.action, "version": estimate_ids[event.target_id],
+                                  "actor": staff_names.get(event.actor_user_id, f"Account #{event.actor_user_id}"),
+                                  "actor_id": event.actor_user_id, "date": _lagos_time(event.created_at)}
+                                 for event in events]
+        customer_copy_available = bool(current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN")
+                                       and _finance_available() and versions and versions[0]["internally_approved"])
+        if customer_copy_available:
+            record = _estimate_latest(tenant.id, job.id)
+            customer_copy_issued = _first_customer_copy(tenant.id, record.id) is not None
+        if versions and versions[0]["internally_approved"]:
+            record = _estimate_latest(tenant.id, job.id)
+            can_correct_categories = _category_correction_allowed(tenant, job, record)
+            if can_correct_categories:
+                category_suggestions = [_suggest_estimate_category(item) for item in record.items]
     if actor.role == PrinceRole.PRINCIPAL and versions and versions[0]["internally_approved"]:
         authorization = [
             _customer_authorization_response(event) for event in
@@ -1002,7 +1754,9 @@ def estimate_workspace(slug, job_id):
         latest=versions[0] if versions else None,
         principal=actor.role == PrinceRole.PRINCIPAL,
         categories=ESTIMATE_CATEGORIES,
-        authorization=authorization,
+        authorization=authorization, staff_names=staff_names, estimate_activity=estimate_activity,
+        customer_copy_available=customer_copy_available, customer_copy_issued=customer_copy_issued,
+        can_correct_categories=can_correct_categories, category_suggestions=category_suggestions,
         authorization_options=CUSTOMER_DECISIONS[authorization[0]["decision"] if authorization else "not_recorded"],
         authorization_channels=AUTHORIZATION_CHANNELS,
     )
@@ -1117,13 +1871,97 @@ def approve_estimate(slug, job_id, version):
     return jsonify({"job_id": job.id, "estimate": response})
 
 
+def _suggest_estimate_category(item):
+    """Conservative suggestions only: a principal must review before saving."""
+    if item["category"] == "parts" and re.search(
+        r"\b(?:workmanship|technician|electrician|labou?r)\b", item["description"], re.I
+    ):
+        return "labour"
+    return item["category"]
+
+
+def _category_correction_allowed(tenant, job, record):
+    # Reclassification may change the tax treatment. Never silently carry forward
+    # customer acceptance, issued quotations, invoices or work already authorized.
+    return bool(current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN")
+                and record and record.approved_at is not None
+                and job.status in {"draft", "awaiting_approval"}
+                and _first_customer_copy(tenant.id, record.id) is None
+                and PrinceCustomerAuthorization.query.filter_by(tenant_id=tenant.id, job_id=job.id).first() is None
+                and _invoice_for_job(job) is None)
+
+
+@prince_pilot_bp.post("/<slug>/jobs/<int:job_id>/estimates/<int:version>/correct-categories")
+@limiter.limit("10 per minute; 50 per hour")
+def correct_estimate_categories(slug, job_id, version):
+    tenant, actor = _scope(slug)
+    _allow(actor, tenant, PrinceAction.ESTIMATE_APPROVE)
+    job, _, _ = _find_authorized_job(tenant, actor, job_id, lock=True)
+    record = _estimate_latest(tenant.id, job.id)
+    if record is None or record.version != version or not _category_correction_allowed(tenant, job, record):
+        return jsonify({"error": "Correction unavailable: estimate changed or a customer decision, issue, invoice or advanced job already exists."}), 409
+    if request.content_length and request.content_length > 4000:
+        abort(413)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or set(data) != {"categories", "correction_attested"}:
+        abort(400)
+    categories = data["categories"]
+    if (data["correction_attested"] is not True or not isinstance(categories, list)
+            or len(categories) != len(record.items)
+            or any(not isinstance(value, str) or value not in ESTIMATE_CATEGORIES for value in categories)):
+        abort(400)
+    if all(item["category"] == category for item, category in zip(record.items, categories)):
+        return jsonify({"error": "No category changes selected."}), 400
+    # Copy the prior version exactly except category; original remains immutable.
+    corrected = PrinceEstimate(
+        tenant_id=tenant.id, job_id=job.id, version=version + 1,
+        items=[{**item, "category": category} for item, category in zip(record.items, categories)],
+        subtotal_kobo=record.subtotal_kobo, discount_kobo=record.discount_kobo,
+        total_kobo=record.total_kobo, created_by_user_id=actor.user_id,
+    )
+    try:
+        db.session.add(corrected)
+        db.session.flush()
+        _audit(tenant.id, actor.user_id, "estimate_category_correction_created", "estimate", corrected.id)
+        _audit(tenant.id, actor.user_id, "estimate_superseded_for_category_correction", "estimate", record.id)
+        result = _estimate_response(corrected, principal=True)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        return jsonify({"error": "Correction not confirmed. Reload before retrying."}), 503
+    return jsonify({"job_id": job.id, "estimate": result}), 201
+
+
+def _finance_available():
+    from partnerships.prince_live_portal import live_finance_ready
+    return bool(current_app.config.get("PRINCE_STAGING_LOCKDOWN", False)
+                or live_finance_ready())
+
+
+def _finance_training():
+    return current_app.config.get("PRINCE_STAGING_LOCKDOWN", False)
+
+
+def _finance_ref(value):
+    return f"DEMO-{value}" if _finance_training() else value
+
+
+def _finance_note_valid(value):
+    training_note = value.lower().startswith(("demo:", "synthetic:"))
+    return training_note if _finance_training() else not training_note
+
+
+def _finance_audit(action):
+    return ("training_" if _finance_training() else "live_") + action
+
+
 @prince_pilot_bp.get("/<slug>/jobs/<int:job_id>/estimates/<int:version>/print")
 def print_estimate(slug, job_id, version):
     """Principal-only, approved-version quotation preview for synthetic training."""
     tenant, actor = _scope(slug)
     _allow(actor, tenant, PrinceAction.ESTIMATE_APPROVE)
-    if not current_app.config.get("PRINCE_STAGING_LOCKDOWN", False):
-        abort(404)  # Real customer document issuance requires separate approval.
+    if not _finance_available():
+        abort(404)
     job, customer, vehicle = _find_authorized_job(tenant, actor, job_id)
     record = _estimate_latest(tenant.id, job.id)
     if record is None or record.version != version or record.approved_at is None:
@@ -1131,6 +1969,9 @@ def print_estimate(slug, job_id, version):
     # Explicit projection: never include contact details, review notes,
     # account identifiers, banking credentials, tax IDs or technician notes.
     quotation = _estimate_response(record)
+    if current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN"):
+        _audit(tenant.id, actor.user_id, "internal_estimate_preview_opened", "estimate", record.id)
+        db.session.commit()
     response = current_app.make_response(render_template(
         "partnerships/prince_quotation_print.html",
         slug=slug, workshop_name=tenant.display_name,
@@ -1138,10 +1979,79 @@ def print_estimate(slug, job_id, version):
              "brand": _public_concern(vehicle.brand),
              "model": _public_concern(vehicle.model), "year": vehicle.year},
         quotation=quotation,
-        quotation_ref=f"DEMO-PAC-{job.id:06d}-V{record.version:02d}",
+        quotation_ref=_finance_ref(f"PAC-{job.id:06d}-V{record.version:02d}"),
         approved_date=record.approved_at.strftime("%d %B %Y"),
         categories=ESTIMATE_CATEGORIES,
     ))
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+
+def _prince_staff_names(tenant_id):
+    # Include inactive members for historical attribution, not emails or global users.
+    return dict(db.session.query(User.id, User.name).join(
+        PrinceMembership, PrinceMembership.user_id == User.id).filter(
+        PrinceMembership.tenant_id == tenant_id).all())
+
+
+def _lagos_time(value):
+    # All stored naive timestamps represent UTC. Nigeria uses WAT (UTC+1).
+    return (value + timedelta(hours=1)).strftime("%d %b %Y, %I:%M %p WAT")
+
+
+def _first_customer_copy(tenant_id, estimate_id):
+    return PrinceAudit.query.filter_by(
+        tenant_id=tenant_id, target_kind="estimate", target_id=estimate_id,
+        action="customer_estimate_issued",
+    ).order_by(PrinceAudit.id.asc()).first()
+
+
+@prince_pilot_bp.post("/<slug>/jobs/<int:job_id>/estimates/<int:version>/customer-copy")
+@limiter.limit("15 per minute; 100 per hour")
+def customer_estimate_copy(slug, job_id, version):
+    """Generate a customer quotation from an immutable, approved estimate.
+
+    The audit records generation, not proof of printing, delivery or acceptance.
+    No payment/tax invoice is issued and no customer authorization is inferred.
+    """
+    tenant, actor = _scope(slug)
+    _allow(actor, tenant, PrinceAction.ESTIMATE_APPROVE)
+    if not current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN") or not _finance_available():
+        abort(404)
+    if request.content_length and request.content_length > 4096:
+        abort(413)
+    if request.form.get("issue_attested") != "yes":
+        abort(400, description="Confirm that the exact scope, total and applicable tax treatment are reviewed.")
+    job, customer, vehicle = _find_authorized_job(tenant, actor, job_id, lock=True)
+    record = _estimate_latest(tenant.id, job.id)
+    if record is None or record.version != version or record.approved_at is None:
+        abort(404)
+    first = _first_customer_copy(tenant.id, record.id)
+    if not first and job.status == "closed":
+        abort(409, description="A new quotation cannot be issued for a closed job.")
+    action = "customer_estimate_copy_generated" if first else "customer_estimate_issued"
+    _audit(tenant.id, actor.user_id, action, "estimate", record.id)
+    try:
+        db.session.flush()
+        first = _first_customer_copy(tenant.id, record.id)
+        response = current_app.make_response(render_template(
+            "partnerships/prince_quotation_print.html",
+            slug=slug, workshop_name=tenant.display_name, customer_copy=True,
+            job={"job_id": job.id, "customer": _public_concern(customer.full_name),
+                 "brand": _public_concern(vehicle.brand), "model": _public_concern(vehicle.model),
+                 "year": vehicle.year},
+            quotation=_estimate_response(record),
+            quotation_ref=_finance_ref(f"PAC-{job.id:06d}-V{record.version:02d}"),
+            issued_date=(first.created_at + timedelta(hours=1)).strftime("%d %B %Y"),
+            categories=ESTIMATE_CATEGORIES,
+        ))
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        abort(503, description="Customer quotation could not be generated.")
     response.headers["Cache-Control"] = "no-store, private"
     response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -1194,7 +2104,9 @@ def record_customer_authorization(slug, job_id, version):
     tenant, actor = _scope(slug)
     _allow(actor, tenant, PrinceAction.CUSTOMER_AUTHORIZATION)
     job, _, _ = _find_authorized_job(tenant, actor, job_id, lock=True)
-    if not current_app.config.get("PRINCE_STAGING_LOCKDOWN", False):
+    from partnerships.prince_live_portal import live_authorization_ready
+    training = current_app.config.get("PRINCE_STAGING_LOCKDOWN", False)
+    if not training and not live_authorization_ready():
         abort(404)
     estimate = _estimate_latest(tenant.id, job.id)
     if estimate is None or estimate.version != version or estimate.approved_at is None:
@@ -1215,7 +2127,10 @@ def record_customer_authorization(slug, job_id, version):
     if (decision not in {"accepted", "declined", "withdrawn"}
             or channel not in AUTHORIZATION_CHANNELS or len(evidence) < 20
             or PRIVATE_CONTACT_PATTERN.search(evidence)
-            or not evidence.lower().startswith(("demo:", "synthetic:"))):
+            or (training and not evidence.lower().startswith(("demo:", "synthetic:")))):
+        abort(400)
+    if not training and (channel not in {"written_message", "signed_document"}
+                         or evidence.lower().startswith(("demo:", "synthetic:"))):
         abort(400)
     events = _customer_authorization_events(tenant.id, job.id, version)
     previous = events[0] if events else None
@@ -1276,7 +2191,7 @@ def _invoice_response(record, job):
         and current.total_kobo == record.total_kobo
     )
     return {
-        "reference": f"DEMO-INV-PAC-{record.job_id:06d}",
+        "reference": _finance_ref(f"INV-PAC-{record.job_id:06d}"),
         "estimate_version": record.estimate_version,
         "authorization_sequence": record.authorization_sequence,
         "authorization_current": authorization_current,
@@ -1296,7 +2211,7 @@ def _invoice_response(record, job):
 def _invoice_scope(slug, job_id, *, lock=False):
     tenant, actor = _scope(slug)
     _allow(actor, tenant, PrinceAction.INVOICE_ISSUE)
-    if not current_app.config.get("PRINCE_STAGING_LOCKDOWN", False):
+    if not _finance_available():
         abort(404)
     job, customer, vehicle = _find_authorized_job(tenant, actor, job_id, lock=lock)
     return tenant, actor, job, customer, vehicle
@@ -1347,10 +2262,10 @@ def issue_invoice(slug, job_id):
     expected_sequence = _estimate_amount(data["expected_authorization_sequence"], maximum=1_000_000)
     reason = _text(data, "issue_reason", 900, required=True)
     if (len(reason) < 20 or PRIVATE_CONTACT_PATTERN.search(reason)
-            or not reason.lower().startswith(("demo:", "synthetic:"))):
+            or not _finance_note_valid(reason)):
         abort(400)
     if _invoice_for_job(job) is not None:
-        return jsonify({"error": "A training invoice already exists for this job."}), 409
+        return jsonify({"error": "An invoice already exists for this job."}), 409
     if job.status not in {"approved", "in_progress", "closed"}:
         return jsonify({"error": "Internal job approval is required before invoicing."}), 409
     estimate = _estimate_latest(tenant.id, job.id)
@@ -1370,12 +2285,12 @@ def issue_invoice(slug, job_id):
         )
         db.session.add(record)
         db.session.flush()
-        _audit(tenant.id, actor.user_id, "training_invoice_created", "invoice", record.id)
+        _audit(tenant.id, actor.user_id, _finance_audit("invoice_created"), "invoice", record.id)
         result = _invoice_response(record, job)
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
-        return jsonify({"error": "Training invoice could not be created."}), 503
+        return jsonify({"error": "Invoice could not be created."}), 503
     return jsonify({"invoice": result}), 201
 
 
@@ -1405,7 +2320,7 @@ def _payment_summary(job, invoice):
             "reversal_reason": _public_concern(reversals[p.id].reason) if p.id in reversals else None,
             "reversed_at": reversals[p.id].reversed_at.isoformat(timespec="seconds") + "Z" if p.id in reversals else None,
             "reversed_by_user_id": reversals[p.id].reversed_by_user_id if p.id in reversals else None,
-            "receipt_reference": f"DEMO-RCT-PAC-{receipts[p.id].id:06d}" if p.id in receipts else None,
+            "receipt_reference": _finance_ref(f"RCT-PAC-{receipts[p.id].id:06d}") if p.id in receipts else None,
             "reported_by_user_id": p.reported_by_user_id,
             "reported_at": p.reported_at.isoformat(timespec="seconds") + "Z",
             "reviewed_by_user_id": p.reviewed_by_user_id,
@@ -1439,7 +2354,9 @@ def report_payment(slug, job_id):
     if not isinstance(data, dict) or set(data) != {"reference", "method", "amount_kobo"}:
         abort(400)
     reference = _text(data, "reference", 64, required=True).upper()
-    if not re.fullmatch(r"DEMO-[A-Z][A-Z0-9-]{2,47}", reference):
+    pattern = (r"DEMO-[A-Z][A-Z0-9-]{2,47}" if _finance_training()
+               else r"PAC-PAY-[A-Z][A-Z0-9-]{2,39}")
+    if not re.fullmatch(pattern, reference):
         abort(400)
     method = _text(data, "method", 12, required=True)
     amount = _estimate_amount(data["amount_kobo"])
@@ -1448,7 +2365,7 @@ def report_payment(slug, job_id):
     if amount > invoice.total_kobo:
         return jsonify({"error": "Overpayments require a separate reconciliation workflow."}), 409
     if PrincePayment.query.filter_by(tenant_id=tenant.id, reference=reference).first():
-        return jsonify({"error": "This fictional payment reference has already been recorded."}), 409
+        return jsonify({"error": "This payment reference has already been recorded."}), 409
     try:
         payment = PrincePayment(
             tenant_id=tenant.id, job_id=job.id, reference=reference,
@@ -1456,7 +2373,7 @@ def report_payment(slug, job_id):
         )
         db.session.add(payment)
         db.session.flush()
-        _audit(tenant.id, actor.user_id, "training_payment_reported", "payment", payment.id)
+        _audit(tenant.id, actor.user_id, _finance_audit("payment_reported"), "payment", payment.id)
         result = _payment_summary(job, invoice)
         db.session.commit()
     except SQLAlchemyError:
@@ -1477,7 +2394,7 @@ def review_payment(slug, job_id, payment_id):
     note = _text(data, "review_note", 900, required=True)
     if (decision not in {"verified", "rejected"} or data["review_attested"] is not True
             or len(note) < 20 or PRIVATE_CONTACT_PATTERN.search(note)
-            or not note.lower().startswith(("demo:", "synthetic:"))):
+            or not _finance_note_valid(note)):
         abort(400)
     payment = PrincePayment.query.populate_existing().filter_by(
         id=payment_id, tenant_id=tenant.id, job_id=job.id,
@@ -1495,7 +2412,7 @@ def review_payment(slug, job_id, payment_id):
         payment.reviewed_by_user_id = actor.user_id
         payment.reviewed_at = datetime.utcnow()
         db.session.flush()
-        _audit(tenant.id, actor.user_id, "training_payment_" + decision, "payment", payment.id)
+        _audit(tenant.id, actor.user_id, _finance_audit("payment_" + decision), "payment", payment.id)
         result = _payment_summary(job, invoice)
         db.session.commit()
     except SQLAlchemyError:
@@ -1528,8 +2445,8 @@ def issue_receipt(slug, job_id, payment_id):
         receipt = PrinceReceipt(payment_id=payment.id, issued_by_user_id=actor.user_id)
         db.session.add(receipt)
         db.session.flush()
-        _audit(tenant.id, actor.user_id, "training_receipt_issued", "receipt", receipt.id)
-        result = {"reference": f"DEMO-RCT-PAC-{receipt.id:06d}", "payment_id": payment.id}
+        _audit(tenant.id, actor.user_id, _finance_audit("receipt_issued"), "receipt", receipt.id)
+        result = {"reference": _finance_ref(f"RCT-PAC-{receipt.id:06d}"), "payment_id": payment.id}
         db.session.commit()
     except SQLAlchemyError:
         db.session.rollback()
@@ -1548,7 +2465,7 @@ def reverse_payment_allocation(slug, job_id, payment_id):
     reason = _text(data, "reason", 900, required=True)
     if (data["reversal_attested"] is not True or len(reason) < 20
             or PRIVATE_CONTACT_PATTERN.search(reason)
-            or not reason.lower().startswith(("demo:", "synthetic:"))):
+            or not _finance_note_valid(reason)):
         abort(400)
     if payment.decision != "verified" or PrincePaymentReversal.query.filter_by(payment_id=payment.id).first():
         abort(409)
@@ -1558,7 +2475,7 @@ def reverse_payment_allocation(slug, job_id, payment_id):
         )
         db.session.add(reversal)
         db.session.flush()
-        _audit(tenant.id, actor.user_id, "training_payment_allocation_reversed", "payment", payment.id)
+        _audit(tenant.id, actor.user_id, _finance_audit("payment_allocation_reversed"), "payment", payment.id)
         result = _payment_summary(job, invoice)
         db.session.commit()
     except SQLAlchemyError:
@@ -1580,8 +2497,8 @@ def print_receipt(slug, job_id, payment_id):
         "partnerships/prince_receipt_print.html", slug=slug, workshop_name=tenant.display_name,
         job_id=job.id, customer=_public_concern(customer.full_name),
         vehicle=f"{_public_concern(vehicle.brand)} {_public_concern(vehicle.model)}",
-        reference=f"DEMO-RCT-PAC-{receipt.id:06d}",
-        invoice_reference=f"DEMO-INV-PAC-{invoice.job_id:06d}",
+        reference=_finance_ref(f"RCT-PAC-{receipt.id:06d}"),
+        invoice_reference=_finance_ref(f"INV-PAC-{invoice.job_id:06d}"),
         amount_kobo=payment.amount_kobo, method=payment.method,
         issued_date=receipt.issued_at.strftime("%d %B %Y"), reversed=bool(reversal),
     ))
@@ -1665,7 +2582,7 @@ def _financial_overview(tenant_id):
             totals["hold_count"] += 1
             totals["hold_outstanding"] += outstanding
         details.append({
-            "job_id": row.job_id, "reference": f"DEMO-INV-PAC-{row.job_id:06d}",
+            "job_id": row.job_id, "reference": _finance_ref(f"INV-PAC-{row.job_id:06d}"),
             "customer": _public_concern(row.full_name),
             "vehicle": f"{_public_concern(row.brand)} {_public_concern(row.model)}",
             "job_status": row.status, "invoiced": int(row.total_kobo),
@@ -1679,7 +2596,7 @@ def _financial_overview(tenant_id):
 def principal_finance(slug):
     tenant, actor = _scope(slug)
     _allow(actor, tenant, PrinceAction.PAYMENT_VERIFY)
-    if not current_app.config.get("PRINCE_STAGING_LOCKDOWN", False):
+    if not _finance_available():
         abort(404)
     response = current_app.make_response(render_template(
         "partnerships/prince_finance.html", slug=slug, workshop_name=tenant.display_name,
@@ -1693,7 +2610,7 @@ def principal_finance(slug):
 def principal_finance_data(slug):
     tenant, actor = _scope(slug)
     _allow(actor, tenant, PrinceAction.PAYMENT_VERIFY)
-    if not current_app.config.get("PRINCE_STAGING_LOCKDOWN", False):
+    if not _finance_available():
         abort(404)
     response = jsonify(_financial_overview(tenant.id))
     response.headers["Cache-Control"] = "no-store, private"

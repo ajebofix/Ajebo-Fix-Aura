@@ -816,7 +816,7 @@ def withdraw_live_clinical_preparation(slug, job_id):
 @prince_pilot_bp.post("/<slug>/vin/decode")
 @limiter.limit("10 per minute; 60 per hour")
 def decode_workshop_vin(slug):
-    """On explicit request, forward only a valid VIN to Aura's existing provider."""
+    """Read-only local catalog or serial-free manufacturer pattern lookup."""
     if not current_app.config.get("PRINCE_LIVE_PILOT_LOCKDOWN", False):
         abort(404)
     tenant, actor = _scope(slug)
@@ -831,15 +831,19 @@ def decode_workshop_vin(slug):
     if request.content_length and request.content_length > 512:
         abort(413)
     payload = request.get_json(silent=True)
-    if not isinstance(payload, dict) or set(payload) != {"vin", "lookup_authorized"} or payload["lookup_authorized"] is not True:
+    if not isinstance(payload, dict) or set(payload) not in ({"vin"}, {"vin", "lookup_authorized"}):
         abort(400)
     vin = _text(payload, "vin", 17, required=True).upper()
     if not re.fullmatch(r"[A-HJ-NPR-Z0-9]{17}", vin):
         abort(400)
     from intelligence.vin_decoder import VINDecoderService
-    result = VINDecoderService().decode(vin)
-    if not result.success or result.source != "nhtsa" or not isinstance(result.data, dict):
-        return jsonify({"error": "No reliable VIN result available. Enter verified details manually."}), 422
+    result = VINDecoderService().preview(vin)
+    if not result.success or result.source not in {"nhtsa", "mercedes_fin_catalog"} or not isinstance(result.data, dict):
+        unavailable = "provider_unavailable" in result.errors
+        current_app.logger.info("Prince VIN preview: %s", "provider_unavailable" if unavailable else "no_data")
+        return jsonify({"error": "VIN service temporarily unavailable. Try again or enter details manually."
+                        if unavailable else "No manufacturer data found for this VIN pattern. Verify the VIN and enter missing details manually.",
+                        "code": "provider_unavailable" if unavailable else "no_data"}), 503 if unavailable else 422
     # Never echo VIN, provider errors, raw response, private contacts or store global records.
     fields = {}
     for source, field, limit in (("make", "brand", 100), ("model", "model", 100),
@@ -848,14 +852,30 @@ def decode_workshop_vin(slug):
         value = result.data.get(source)
         if isinstance(value, str):
             value = value.strip()
+            if field == "body_type" and len(value) > limit:
+                if "Sport Utility Vehicle" in value:
+                    value = "SUV"
+                elif "Multipurpose Vehicle" in value:
+                    value = "MPV"
             if value and len(value) <= limit and not PRIVATE_CONTACT_PATTERN.search(value) and not any(ord(c) < 32 for c in value):
                 fields[field] = value
     year = str(result.data.get("year") or "")
     if re.fullmatch(r"[0-9]{4}", year) and 1886 <= int(year) <= 2100:
         fields["year"] = int(year)
-    if not fields.get("brand") or not fields.get("model"):
-        return jsonify({"error": "VIN result incomplete. Enter verified details manually."}), 422
-    return jsonify({"source": "NHTSA vPIC", "fields": fields,
+    if not fields.get("brand"):
+        current_app.logger.info("Prince VIN preview: no usable make")
+        return jsonify({"error": "No reliable make found. Enter the vehicle details manually.", "code": "no_data"}), 422
+    quality = result.data.get("quality")
+    if not fields.get("model"):
+        quality = "make_only"
+        fields = {"brand": fields["brand"]}
+    elif result.source == "mercedes_fin_catalog":
+        quality = "catalog"
+    else:
+        quality = "pattern"
+    source = "Mercedes-Benz chassis reference (local)" if result.source == "mercedes_fin_catalog" else "NHTSA vPIC (serial-free pattern)"
+    current_app.logger.info("Prince VIN preview: %s", quality)
+    return jsonify({"source": source, "quality": quality, "fields": fields,
                     "notice": "Compare with the physical vehicle; this does not verify identity or ownership."})
 
 

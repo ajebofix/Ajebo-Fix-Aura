@@ -1,11 +1,10 @@
 <section class="management-job" data-vin-decoder="{{ url_for('prince_pilot.decode_workshop_vin', slug=slug) }}">
   <h3>Aura VIN Decoder</h3>
-  <p class="tiny">Look up specifications using NHTSA vPIC. Only the 17-character VIN is sent to this external provider; no name, contacts or workshop history. Some non-US-market vehicles may return limited results.</p>
-  <label class="consent-row"><input type="checkbox" data-vin-authorized><span>The customer has authorized this VIN lookup.</span></label>
+  <p class="tiny">Look up vehicle specifications using Aura’s local Mercedes-Benz chassis reference or NHTSA vPIC. For external lookup, only a partial VIN pattern is sent; the unique serial number, customer details and workshop history stay private. Some imported vehicles may return only the make or model family.</p>
   <button class="primary-btn" type="button" data-vin-lookup>Decode VIN</button>
   <p data-vin-message role="status" aria-live="polite"></p>
   <div data-vin-preview hidden><dl data-vin-fields></dl>
-    <button type="button" class="primary-btn" data-vin-apply>Apply decoded specifications</button>
-    <p class="tiny">Applying replaces only fields returned by the decoder, not the VIN, plate, engine number or mileage. Review differences and save the form separately. Decoding does not verify ownership.</p>
+    <button type="button" class="primary-btn" data-vin-apply>Apply selected specifications</button>
+    <p class="tiny">Select the suggestions you have verified. Existing conflicting values are not selected automatically. The lookup does not confirm actual model year, installed engine, identity or ownership. Save the form separately.</p>
   </div>
 </section>

@@ -1085,7 +1085,7 @@ def test_live_vehicle_history_scoped_and_evidence_bounded(live, app, client, mon
     assert client.get(path).status_code == 404
 
 
-def test_vin_decode_is_opt_in_scoped_and_read_only(live, app, client, monkeypatch):
+def test_vin_decode_is_scoped_read_only_without_separate_approval(live, app, client, monkeypatch):
     from intelligence.providers.base import IntelligenceResult
     from intelligence.vin_decoder import VINDecoderService
     from partnerships.prince_models import PrinceCustomer, PrinceVehicle, PrinceJob
@@ -1097,7 +1097,7 @@ def test_vin_decode_is_opt_in_scoped_and_read_only(live, app, client, monkeypatc
             "vin":vin, "make":"Mercedes-Benz", "model":"C-Class", "year":"2018",
             "trim":"C300", "engine":"M274", "fuel_type":"Gasoline", "body_style":"Sedan",
             "customer":"Private", "email":"private@example.test"})
-    monkeypatch.setattr(VINDecoderService, "decode", decode)
+    monkeypatch.setattr(VINDecoderService, "preview", decode)
     app.config["PRINCE_LIVE_WORKSHOP_APPROVED"] = True
     monkeypatch.setenv("PRINCE_LIVE_PRIVACY_NOTICE_VERSION", "prince-notice-v1")
     tenant = PrinceTenant.query.filter_by(slug="prince").one()
@@ -1107,17 +1107,18 @@ def test_vin_decode_is_opt_in_scoped_and_read_only(live, app, client, monkeypatc
     db.session.commit()
     url = "/pilot/workshops/prince/vin/decode"
     assert _sign_in(client).status_code == 303
-    assert b"Aura VIN Decoder" in client.get("/pilot/workshops/prince/operator").data
+    page = client.get("/pilot/workshops/prince/operator").data
+    assert b"Aura VIN Decoder" in page and b"data-vin-authorized" not in page
     with client.session_transaction() as sess:
         csrf = sess["_csrf_token"]
     headers = {"X-CSRF-Token":csrf}
     vin = "WDDGF8AB1EA123456"
     assert client.post(url, json={"vin":vin, "lookup_authorized":True}).status_code == 400
-    for payload in [{"vin":vin,"lookup_authorized":False}, {"vin":"INVALID","lookup_authorized":True},
+    for payload in [{"vin":"INVALID"},
                     {"vin":vin,"lookup_authorized":True,"name":"Private"}]:
         assert client.post(url, json=payload, headers=headers).status_code == 400
     assert calls == []
-    response = client.post(url, json={"vin":vin.lower(),"lookup_authorized":True}, headers=headers)
+    response = client.post(url, json={"vin":vin.lower()}, headers=headers)
     assert response.status_code == 200
     assert response.json["fields"] == {"brand":"Mercedes-Benz","model":"C-Class","year":2018,"trim":"C300",
         "engine_type":"M274","fuel_type":"Gasoline","body_type":"Sedan"}
@@ -1196,3 +1197,36 @@ def test_live_clinical_preparation_is_local_bound_and_withdrawable(live, app, cl
     assert b"Authorization withdrawn" in client.get(base + "/intelligence").data
     assert client.post(url + "/withdraw", data={"csrf_token":csrf, "withdraw_confirmed":"yes"}).status_code == 409
     assert client.get(base + "/clinical").status_code == 404
+
+
+def test_vin_preview_imported_fin_and_provider_make_only(live, app, client, monkeypatch):
+    from unittest.mock import Mock
+    app.config["PRINCE_LIVE_WORKSHOP_APPROVED"] = True
+    monkeypatch.setenv("PRINCE_LIVE_PRIVACY_NOTICE_VERSION", "prince-notice-v1")
+    tenant = PrinceTenant.query.filter_by(slug="prince").one()
+    tenant.approved_privacy_notice_version = "prince-notice-v1"
+    tenant.vehicle_details_notice_version = "prince-vehicle-details-v1"
+    tenant.intake_enabled = True
+    db.session.commit()
+    assert _sign_in(client).status_code == 303
+    assert client.get("/pilot/workshops/prince/operator").status_code == 200
+    with client.session_transaction() as sess:
+        csrf = sess["_csrf_token"]
+    headers = {"X-CSRF-Token":csrf}
+    url = "/pilot/workshops/prince/vin/decode"
+    provider = Mock()
+    monkeypatch.setattr("intelligence.providers.nhtsa.requests.get", provider)
+    result = client.post(url, json={"vin":"WDD2040482A123456"}, headers=headers)
+    assert result.status_code == 200 and result.json["quality"] == "catalog"
+    assert result.json["fields"]["model"] == "C-Class 204"
+    assert "year" not in result.json["fields"] and not provider.called
+    provider.return_value.json.return_value = {"Results":[{"Make":"TOYOTA","Model":"","ModelYear":"2002","ErrorCode":"6,8"}]}
+    result = client.post(url, json={"vin":"JTDBR32E720123456"}, headers=headers)
+    assert result.status_code == 200 and result.json["fields"] == {"brand":"TOYOTA"}
+    assert result.json["quality"] == "make_only"
+    assert provider.call_args.args[0].endswith("JTDBR32E*20?format=json")
+    from requests import Timeout
+    provider.side_effect = Timeout("private url")
+    result = client.post(url, json={"vin":"5UXWX7C50BA003928"}, headers=headers)
+    assert result.status_code == 503 and result.json["code"] == "provider_unavailable"
+    assert b"private url" not in result.data

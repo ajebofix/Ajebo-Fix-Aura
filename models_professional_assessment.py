@@ -63,3 +63,13 @@ class AssessmentEstimateReference(db.Model):
     linked_by = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='RESTRICT'), nullable=False)
     linked_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     __table_args__ = (db.UniqueConstraint('finding_id', 'estimate_id', 'option_code', 'category', name='uq_assessment_estimate_reference'),)
+
+
+class AssessmentReportVersion(db.Model):
+    """Immutable PDF bytes generated during finalization or client addendum."""
+    __tablename__ = 'assessment_report_versions'
+    assessment_id = db.Column(db.Integer, db.ForeignKey('vehicle_assessments.id', ondelete='RESTRICT'), primary_key=True)
+    version = db.Column(db.String(80), primary_key=True)
+    pdf = db.Column(db.LargeBinary, nullable=False)
+    sha256 = db.Column(db.String(64), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)

@@ -260,6 +260,12 @@ It is intended to support informed decision-making and long-term vehicle care.
 </p>
 </section>
 
+{% if archived_versions %}
+<section class="card"><h2>Archived report versions</h2>
+{% for version in archived_versions %}
+<p><a href="{{ url_for('assessment_reports.assessment_report_pdf', assessment_id=report.meta.assessment_id, version=version.version) }}">{{ version.version }} · {{ version.created_at.strftime('%Y-%m-%d %H:%M') }} UTC</a></p>
+{% endfor %}</section>
+{% endif %}
 {% if frozen_report and current_user.role != "admin" %}
 <section class="card"><h2>Acknowledge receipt</h2>
 <p>This records receipt of the report version only. It does not authorize repairs or confirm payment.</p>

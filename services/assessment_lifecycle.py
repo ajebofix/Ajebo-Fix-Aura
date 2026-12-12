@@ -558,4 +558,7 @@ class AssessmentLifecycleService:
             },
             mileage=assessment.mileage_at_assessment,
         )
+        if clean_visibility == "client":
+            from services.assessment_report_builder import archive_current_report
+            archive_current_report(assessment)
         return addendum

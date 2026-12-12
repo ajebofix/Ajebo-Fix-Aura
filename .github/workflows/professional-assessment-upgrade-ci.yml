@@ -37,7 +37,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python scripts/generate_ci_profile_encryption_key.py
+      - run: python3 scripts/generate_ci_profile_encryption_key.py
       - run: pip install -r requirements-dev.txt
       - name: Synthetic application regression tests
         run: pytest -q tests/test_professional_assessment_upgrade.py tests/test_assessment_lifecycle.py tests/test_assessment_draft_persistence.py tests/test_assessment_download_authorization.py tests/test_assessment_corrections.py tests/test_billing_client_bridge.py tests/test_consultation_lifecycle.py tests/test_vehicle_sharing_routes.py tests/test_treatment_plan_lifecycle.py
@@ -51,3 +51,17 @@ jobs:
           flask db downgrade f13d2a8c4e65
           flask db upgrade
           python scripts/verify_alembic_head.py
+      - name: Install Chromium for synthetic mobile validation
+        run: |
+          pip install playwright
+          python -m playwright install chromium --with-deps
+      - name: Validate mobile assessment workspace
+        env:
+          AURA_ASSESSMENT_SCREENSHOTS: professional-assessment-screenshots
+        run: pytest -q tests/test_professional_assessment_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: professional-assessment-mobile
+          path: professional-assessment-screenshots/*.png
+          if-no-files-found: ignore

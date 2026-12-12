@@ -64,20 +64,49 @@ def upgrade():
         sa.UniqueConstraint('finding_id', 'estimate_id', 'option_code', 'category', name='uq_assessment_estimate_reference'))
     op.create_index('ix_assessment_estimate_references_assessment_id', 'assessment_estimate_references', ['assessment_id'])
 
+    op.create_table('assessment_report_versions',
+        sa.Column('assessment_id', sa.Integer(), sa.ForeignKey('vehicle_assessments.id', ondelete='RESTRICT'), primary_key=True),
+        sa.Column('version', sa.String(80), primary_key=True),
+        sa.Column('pdf', sa.LargeBinary(), nullable=False),
+        sa.Column('sha256', sa.String(64), nullable=False),
+        sa.Column('created_at', sa.DateTime(), nullable=False))
+
+    if op.get_bind().dialect.name == "postgresql":
+        op.execute("""
+            CREATE FUNCTION aura_protect_assessment_archive() RETURNS trigger
+            LANGUAGE plpgsql AS $$
+            BEGIN
+                RAISE EXCEPTION 'Finalized assessment archives cannot be rewritten';
+            END;
+            $$;
+        """)
+        op.execute("""
+            CREATE TRIGGER protect_assessment_snapshot
+            BEFORE UPDATE OR DELETE ON assessment_report_snapshots
+            FOR EACH ROW EXECUTE FUNCTION aura_protect_assessment_archive()
+        """)
+        op.execute("""
+            CREATE TRIGGER protect_assessment_version
+            BEFORE UPDATE OR DELETE ON assessment_report_versions
+            FOR EACH ROW EXECUTE FUNCTION aura_protect_assessment_archive()
+        """)
+
 
 def downgrade():
     connection = op.get_bind()
-    for table in ('assessment_estimate_references', 'consultation_billing_references', 'assessment_report_access', 'assessment_report_snapshots', 'assessment_findings'):
+    for table in ('assessment_report_versions', 'assessment_estimate_references', 'consultation_billing_references', 'assessment_report_access', 'assessment_report_snapshots', 'assessment_findings'):
         if connection.execute(sa.text(f'SELECT count(*) FROM {table}')).scalar():
             raise RuntimeError('Professional records exist; use a forward fix or verified backup.')
     predicate = ' OR '.join(f'{field} IS NOT NULL' for field in (*FIELDS, 'assessment_location', 'assessment_scope', 'assessment_limitations'))
     if connection.execute(sa.text(f'SELECT count(*) FROM vehicle_assessments WHERE {predicate}')).scalar():
         raise RuntimeError('Professional inspection data exists; downgrade would lose history.')
+    op.drop_table('assessment_report_versions')
     op.drop_table('assessment_estimate_references')
     op.drop_table('consultation_billing_references')
     op.drop_table('assessment_report_access')
     op.drop_table('assessment_report_snapshots')
     op.drop_table('assessment_findings')
+    if op.get_bind().dialect.name == 'postgresql':
+        op.execute('DROP FUNCTION aura_protect_assessment_archive()')
     for field in reversed((*FIELDS, "assessment_location", "assessment_scope", "assessment_limitations")):
         op.drop_column('vehicle_assessments', field)
-

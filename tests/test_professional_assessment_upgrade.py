@@ -2,7 +2,7 @@ from services.assessment_systems import SYSTEMS
 from services.assessment_risk_engine import calculate_assessment_risk
 from services.assessment_lifecycle import AssessmentLifecycleService
 from services.assessment_report_builder import build_assessment_report
-from models_professional_assessment import AssessmentFinding, AssessmentReportSnapshot
+from models_professional_assessment import AssessmentFinding, AssessmentReportSnapshot, AssessmentReportVersion
 from models import VehicleAssessment
 from extensions import db
 from test_assessment_lifecycle import _create_context
@@ -32,6 +32,9 @@ def test_frozen_report_does_not_include_private_findings_or_mutable_vehicle_data
         db.session.commit()
         assert db.session.get(AssessmentReportSnapshot, assessment.id)
         first = build_assessment_report(assessment=assessment)
+        original = db.session.get(AssessmentReportVersion, (assessment.id, first["version"]))
+        assert original.pdf.startswith(b"%PDF-")
+        original_bytes = original.pdf
         car.current_mileage += 1000
         car.model = "CHANGED MODEL"
         db.session.commit()
@@ -40,6 +43,12 @@ def test_frozen_report_does_not_include_private_findings_or_mutable_vehicle_data
         assert "PRIVATE_MARKER" not in str(second)
         assert "Authorized steering observation" in str(second)
         assert second["risk"]["score"] is None
+        AssessmentLifecycleService.add_correction(assessment_id=assessment.id, actor_user_id=advisor.id, category="clarification", reason="Synthetic clarification", visibility="client", client_text="Additional test note", idempotency_key="synthetic-archive-1")
+        db.session.commit()
+        amended = build_assessment_report(assessment=assessment)
+        assert amended["version"] != first["version"]
+        assert db.session.get(AssessmentReportVersion, (assessment.id, first["version"])).pdf == original_bytes
+        assert db.session.get(AssessmentReportVersion, (assessment.id, amended["version"])).pdf.startswith(b"%PDF-")
 
 
 def test_draft_autosave_and_finding_access(app):

@@ -2,7 +2,7 @@ from datetime import datetime
 import json
 import hashlib
 from extensions import db
-from models_professional_assessment import AssessmentFinding, AssessmentReportSnapshot
+from models_professional_assessment import AssessmentFinding, AssessmentReportSnapshot, AssessmentReportVersion
 from evidence.models import VehicleEvidence
 from services.assessment_systems import SYSTEMS, STATES, FINDING_TYPES, system_states
 from services.assessment_risk_engine import calculate_assessment_risk
@@ -217,3 +217,19 @@ def freeze_assessment_report(assessment):
     report["addenda"] = []
     payload = json.loads(json.dumps(report, default=lambda value: value.isoformat()))
     db.session.add(AssessmentReportSnapshot(assessment_id=assessment.id, payload=payload))
+    db.session.flush()
+    archive_current_report(assessment)
+
+
+def archive_current_report(assessment):
+    """Persist actual PDF bytes for each client-visible version; never overwrite."""
+    if not db.session.get(AssessmentReportSnapshot, assessment.id):
+        return
+    from services.assessment_report_pdf import build_assessment_pdf
+    report = build_assessment_report(assessment=assessment)
+    key = (assessment.id, report["version"])
+    if db.session.get(AssessmentReportVersion, key):
+        return
+    pdf = build_assessment_pdf(report=report)
+    db.session.add(AssessmentReportVersion(assessment_id=assessment.id, version=report["version"],
+                                           pdf=pdf, sha256=hashlib.sha256(pdf).hexdigest()))

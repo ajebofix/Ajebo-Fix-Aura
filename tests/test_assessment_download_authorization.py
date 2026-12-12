@@ -137,8 +137,8 @@ def test_active_owner_can_download_finalized_report_from_shared_profile_route(ap
     html = response.get_data(as_text=True)
     assert "Advisor-approved assessment recommendation." in html
     assert "9G-TRONIC" in html
-    assert "LOW RISK" in html
-    assert "30/100" in html
+    assert "ATTENTION REQUIRED" in html
+    assert "Incomplete — no full risk score" in html
     assert _pdf_report_path(assessment_id) in html
     assert "Download PDF Report" in html
     assert "window.print()" not in html

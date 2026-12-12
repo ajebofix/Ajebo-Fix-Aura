@@ -85,12 +85,19 @@ def collect_health_evidence(car, ownership, assessment):
     def iso(value):
         return value.isoformat() if value is not None else None
 
+    from services.assessment_systems import SYSTEMS, UNKNOWN, system_states
+    from models_professional_assessment import AssessmentReportSnapshot
+    from extensions import db
+    professional = bool(assessment and db.session.get(AssessmentReportSnapshot, assessment.id))
     systems = (
         [getattr(assessment, name) for name in (
             "engine_status", "transmission_status", "suspension_status",
             "electrical_status", "cooling_status",
         )] if assessment else []
     )
+    if professional:
+        systems = list(system_states(assessment).values())
+    incomplete = professional and any(value in UNKNOWN for value in systems)
     risks = sorted((row.id, row.urgency) for row in assessment.risks) if assessment else []
     refs = {
         "assessment": [assessment.id, iso(assessment.finalized_at), systems, risks] if assessment else None,
@@ -104,6 +111,8 @@ def collect_health_evidence(car, ownership, assessment):
         blockers.append("No finalized professional assessment is recorded.")
     elif any(value != "healthy" for value in systems) or any(urgency == "monitoring" for _, urgency in risks):
         blockers.append("The finalized assessment contains findings requiring review.")
+    if incomplete:
+        blockers.append("Professional inspection coverage remains incomplete.")
     if assessment and any(
         row.event_type == "assessment.corrected"
         and utc_naive(row.occurred_at) is not None
@@ -138,6 +147,7 @@ def collect_health_evidence(car, ownership, assessment):
         "token": hashlib.sha256(json.dumps(refs, sort_keys=True).encode()).hexdigest(),
         "refs": refs,
         "blockers": blockers,
+        "incomplete_inspection": incomplete,
         "critical": "critical" in systems or any(urgency == "immediate" for _, urgency in risks),
         "conflicts": conflicts,
         "protocols": protocols,

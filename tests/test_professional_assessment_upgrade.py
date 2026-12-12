@@ -1,0 +1,85 @@
+from services.assessment_systems import SYSTEMS
+from services.assessment_risk_engine import calculate_assessment_risk
+from services.assessment_lifecycle import AssessmentLifecycleService
+from services.assessment_report_builder import build_assessment_report
+from models_professional_assessment import AssessmentFinding, AssessmentReportSnapshot
+from models import VehicleAssessment
+from extensions import db
+from test_assessment_lifecycle import _create_context
+
+
+def test_unassessed_systems_never_imply_low_risk():
+    assessment = VehicleAssessment()
+    assessment.risks = []
+    risk = calculate_assessment_risk(assessment)
+    assert risk["assessed"] == 0 and risk["score"] is None
+    assert risk["level"] == "incomplete"
+    assessment.braking_status = "critical"
+    assert calculate_assessment_risk(assessment)["level"] == "critical"
+    for field in SYSTEMS:
+        setattr(assessment, field, "healthy")
+    assert calculate_assessment_risk(assessment)["level"] == "healthy"
+
+
+def test_frozen_report_does_not_include_private_findings_or_mutable_vehicle_data(app):
+    with app.app_context():
+        owner, advisor, car, ownership, consultation = _create_context(suffix="93")
+        assessment = AssessmentLifecycleService.start_or_resume(consultation_id=consultation.id, actor_user_id=advisor.id)
+        AssessmentLifecycleService.save_draft(assessment_id=assessment.id, actor_user_id=advisor.id, scalar_updates={field:"not_assessed" for field in SYSTEMS})
+        for visibility, statement in (("advisor", "PRIVATE_MARKER"), ("client", "Authorized steering observation")):
+            db.session.add(AssessmentFinding(assessment_id=assessment.id, system="suspension_status", classification="verified", evidence_kind="observation", statement=statement, provider="ajebo_fix", priority="investigation", visibility=visibility, disclosure_confirmed=visibility=="client", created_by=advisor.id))
+        AssessmentLifecycleService.finalize(assessment_id=assessment.id, actor_user_id=advisor.id)
+        db.session.commit()
+        assert db.session.get(AssessmentReportSnapshot, assessment.id)
+        first = build_assessment_report(assessment=assessment)
+        car.current_mileage += 1000
+        car.model = "CHANGED MODEL"
+        db.session.commit()
+        second = build_assessment_report(assessment=assessment)
+        assert first == second
+        assert "PRIVATE_MARKER" not in str(second)
+        assert "Authorized steering observation" in str(second)
+        assert second["risk"]["score"] is None
+
+
+def test_draft_autosave_and_finding_access(app):
+    from test_assessment_draft_persistence import _assessment_fixture, _login, _csrf
+    with app.app_context():
+        email, assessment_id = _assessment_fixture(suffix=94)
+    browser = app.test_client()
+    _login(browser, email)
+    headers = {"X-CSRF-Token": _csrf(browser)}
+    path = f"/admin/assessments/{assessment_id}/system-draft"
+    response = browser.post(path, json={"field": "braking_status", "value": "critical", "previous": "not_assessed"}, headers=headers)
+    assert response.status_code == 200
+    assert response.json["risk"]["level"] == "critical"
+    assert browser.post(path, json={"field": "braking_status", "value": "healthy", "previous": "not_assessed"}, headers=headers).status_code == 409
+    findings = f"/admin/assessments/{assessment_id}/findings"
+    assert browser.get(findings).status_code == 200
+    fields = {"csrf_token": _csrf(browser), "system": "bodywork_status", "body_area": "Bonnet", "classification": "confirmed", "evidence_kind": "dtc", "statement": "Synthetic code"}
+    assert browser.post(findings, data=fields).status_code == 400
+    fields.update(classification="verified", evidence_kind="observation", statement="Synthetic paint finding")
+    assert browser.post(findings, data=fields).status_code == 302
+    with app.app_context():
+        finding = AssessmentFinding.query.filter_by(assessment_id=assessment_id).one()
+        assert finding.visibility == "advisor"
+        owner_email = db.session.get(VehicleAssessment, assessment_id).consultation.client.email
+    outsider = app.test_client()
+    _login(outsider, owner_email)
+    owner_token = _csrf(outsider)
+    assert outsider.post(path, json={"field":"braking_status","value":"healthy","previous":"critical"}, headers={"X-CSRF-Token":owner_token}).status_code in {302, 403}
+    assert outsider.get(findings).status_code in {302, 403}
+    with app.app_context():
+        assert db.session.get(VehicleAssessment, assessment_id).braking_status == "critical"
+
+
+def test_assessment_payment_requires_native_payment_record():
+    from types import SimpleNamespace
+    from services.assessment_billing import derive_assessment_payment
+    ref = SimpleNamespace(invoice_id="invoice-1")
+    invoice = {"id":"invoice-1","kind":"invoice","status":"paid","amount":"50000"}
+    inventory = {"state":"linked","documents":[invoice],"payments":[]}
+    assert derive_assessment_payment(ref, inventory)["state"] == "pending"
+    inventory["payments"] = [{"invoice_id":"invoice-1","amount":"50000","has_receipt":True,"receipt_document_id":"receipt-1"}]
+    assert derive_assessment_payment(ref, inventory)["state"] == "confirmed"
+    assert derive_assessment_payment(ref, {"state":"unavailable"})["state"] == "unverified"

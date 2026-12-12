@@ -1,4 +1,10 @@
 from datetime import datetime
+import json
+import hashlib
+from extensions import db
+from models_professional_assessment import AssessmentFinding, AssessmentReportSnapshot
+from evidence.models import VehicleEvidence
+from services.assessment_systems import SYSTEMS, STATES, FINDING_TYPES, system_states
 from services.assessment_risk_engine import calculate_assessment_risk
 from models import CarOwnership
 from models import User
@@ -28,11 +34,10 @@ def _advisor_display(user):
     return (
         getattr(user, "full_name", None)
         or getattr(user, "name", None)
-        or getattr(user, "email", None)
     )
 
 
-def build_assessment_report(*, assessment):
+def build_assessment_report(*, assessment, use_snapshot=True):
     """Build the owner-safe report for one finalized VehicleAssessment.
 
     Client-visible corrections/addenda are appended after the original report.
@@ -63,20 +68,24 @@ def build_assessment_report(*, assessment):
     title_page = {
         "powered_by": "Ajebo Fix",
         "issued_date": assessment.finalized_at,
-        "vehicle_vin": car.vin,
-        "engine_number": getattr(car, "engine_number", None),
-        "current_mileage": car.current_mileage,
+        "location": assessment.assessment_location,
+        "scope": assessment.assessment_scope,
+        "limitations": assessment.assessment_limitations,
+        "professional": _advisor_display(advisor),
+        "vehicle_vin": assessment.vin,
+        "engine_number": assessment.engine_number,
+        "current_mileage": assessment.mileage_at_assessment,
     }
 
     vehicle_overview = {
         "brand": car.brand,
         "model": car.model,
         "year": car.year,
-        "engine_type": getattr(car, "engine_type", None),
-        "transmission": getattr(car, "transmission_type", None),
+        "engine_type": assessment.engine_type or getattr(car, "engine_type", None),
+        "transmission": assessment.transmission or getattr(car, "transmission_type", None),
         "usage_pattern": assessment.usage_pattern,
         "ownership_duration": (
-            (datetime.utcnow() - ownership.start_date).days
+            ((assessment.finalized_at or assessment.created_at) - ownership.start_date).days
             if ownership and ownership.start_date
             else None
         ),
@@ -162,7 +171,17 @@ def build_assessment_report(*, assessment):
             }
         )
 
-    return {
+    findings = []
+    for row in AssessmentFinding.query.filter_by(assessment_id=assessment.id, visibility="client", disclosure_confirmed=True).order_by(AssessmentFinding.id):
+        evidence = db.session.get(VehicleEvidence, row.evidence_id) if row.evidence_id else None
+        evidence_ref = None
+        if evidence and evidence.car_id == assessment.car_id and evidence.visibility == "client" and evidence.review_status == "accepted" and evidence.storage_state == "available" and not evidence.deleted_at:
+            evidence_ref = f"Evidence #{evidence.id} ({evidence.evidence_type})"
+        findings.append({"system": SYSTEMS[row.system], "classification": FINDING_TYPES[row.classification], "area": row.body_area, "statement": row.statement, "kind": row.evidence_kind, "measurement": row.measurement, "recommendation": row.recommendation, "restoration_options": row.restoration_options, "provider": row.provider, "priority": row.priority, "recorded_at": row.created_at.isoformat(), "evidence": evidence_ref})
+    report = {
+        "reference": f"AF-VHR-{assessment.id:08d}-V1",
+        "systems": {SYSTEMS[key]: STATES[value] for key, value in system_states(assessment).items()},
+        "findings": findings,
         "meta": {
             "assessment_id": assessment.id,
             "consultation_id": consultation.id if consultation else None,
@@ -179,3 +198,22 @@ def build_assessment_report(*, assessment):
         "professional_recommendation": professional_recommendation,
         "addenda": addenda,
     }
+
+    if use_snapshot:
+        snapshot = db.session.get(AssessmentReportSnapshot, assessment.id)
+        if snapshot:
+            report = dict(snapshot.payload)
+            report["title_page"] = dict(report["title_page"])
+            issued = report["title_page"].get("issued_date")
+            report["title_page"]["issued_date"] = datetime.fromisoformat(issued) if issued else None
+            report["addenda"] = addenda
+    report["version"] = report["reference"] + "-A" + hashlib.sha256(",".join(str(item["id"]) for item in addenda).encode()).hexdigest()[:12]
+    return report
+
+
+def freeze_assessment_report(assessment):
+    """Capture original disclosure content in the finalization transaction."""
+    report = build_assessment_report(assessment=assessment, use_snapshot=False)
+    report["addenda"] = []
+    payload = json.loads(json.dumps(report, default=lambda value: value.isoformat()))
+    db.session.add(AssessmentReportSnapshot(assessment_id=assessment.id, payload=payload))

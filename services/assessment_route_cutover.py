@@ -22,6 +22,7 @@ from services.assessment_lifecycle import (
     AssessmentLifecycleService,
 )
 from services.assessment_risk_engine import calculate_assessment_risk
+from services.assessment_systems import SYSTEMS, STATES, system_states
 from services.treatment_plan_lifecycle import TreatmentPlanLifecycleService
 
 
@@ -166,6 +167,7 @@ def _normalise_draft_submission() -> tuple[
         "cost_vs_consequence_analysis": "cost_consequence_analysis",
         "professional_recommendation": "professional_recommendation",
     }
+    form_to_model.update({field: field for field in (*SYSTEMS, "assessment_location", "assessment_scope", "assessment_limitations")})
     scalar_updates = {
         model_name: request.form.get(form_name)
         for form_name, model_name in form_to_model.items()
@@ -242,6 +244,7 @@ def admin_edit_assessment_cutover(assessment_id: int):
         "admin/edit_assessment.html",
         assessment=assessment,
         risk=risk,
+        systems=SYSTEMS, states=STATES, system_values=system_states(assessment),
     )
 
 

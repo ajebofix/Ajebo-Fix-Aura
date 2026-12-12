@@ -1,0 +1,53 @@
+name: Professional assessment upgrade validation
+on:
+  pull_request:
+    paths:
+      - '**assessment*'
+      - 'services/health_evidence.py'
+      - 'services/vehicle_intelligence.py'
+      - 'models.py'
+      - 'app.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  synthetic-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: aura
+          POSTGRES_PASSWORD: aura_synthetic
+          POSTGRES_DB: aura_upgrade
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U aura -d aura_upgrade"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    env:
+      APP_ENV: testing
+      SECRET_KEY: synthetic-ci-only
+      RATE_LIMIT_STORAGE_URI: memory://
+      PROFILE_ENCRYPTION_KEY_VERSION: test-v1
+      SQLALCHEMY_DATABASE_URI: sqlite:///:memory:
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/generate_ci_profile_encryption_key.py
+      - run: pip install -r requirements-dev.txt
+      - name: Synthetic application regression tests
+        run: pytest -q tests/test_professional_assessment_upgrade.py tests/test_assessment_lifecycle.py tests/test_assessment_draft_persistence.py tests/test_assessment_download_authorization.py tests/test_assessment_corrections.py tests/test_billing_client_bridge.py tests/test_consultation_lifecycle.py tests/test_vehicle_sharing_routes.py tests/test_treatment_plan_lifecycle.py
+      - name: Rehearse additive migration from previous head
+        env:
+          SQLALCHEMY_DATABASE_URI: postgresql+psycopg2://aura:aura_synthetic@127.0.0.1:5432/aura_upgrade
+        run: |
+          flask db upgrade f13d2a8c4e65
+          flask db upgrade
+          python scripts/verify_alembic_head.py
+          flask db downgrade f13d2a8c4e65
+          flask db upgrade
+          python scripts/verify_alembic_head.py

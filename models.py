@@ -1377,6 +1377,17 @@ class VehicleAssessment(db.Model):
     cooling_status = db.Column(db.String(30), nullable=True)
     cooling_note = db.Column(db.Text, nullable=True)
 
+    braking_status = db.Column(db.String(30), nullable=True)
+    battery_status = db.Column(db.String(30), nullable=True)
+    ac_status = db.Column(db.String(30), nullable=True)
+    bodywork_status = db.Column(db.String(30), nullable=True)
+    interior_status = db.Column(db.String(30), nullable=True)
+    tyres_status = db.Column(db.String(30), nullable=True)
+    safety_status = db.Column(db.String(30), nullable=True)
+    assessment_location = db.Column(db.String(200), nullable=True)
+    assessment_scope = db.Column(db.Text, nullable=True)
+    assessment_limitations = db.Column(db.Text, nullable=True)
+
     # ----------------------------
     # SECTION 5 — Cost vs consequence framing
     # ----------------------------

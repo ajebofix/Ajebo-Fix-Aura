@@ -245,6 +245,8 @@ def calculate_vehicle_health(
         .first()
     )
     evidence = collect_health_evidence(car, ownership, assessment)
+    if evidence.get("incomplete_inspection"):
+        score = min(score, 79)
     now = datetime.utcnow()
     review = (
         VehicleHealthSnapshot.query.filter_by(

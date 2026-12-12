@@ -183,10 +183,10 @@ def main() -> None:
             actor_user_id=advisor.id,
             scalar_updates={
                 "engine_status": "attention",
-                "transmission_status": "stable",
-                "suspension_status": "stable",
+                "transmission_status": "monitoring",
+                "suspension_status": "monitoring",
                 "electrical_status": "monitoring",
-                "cooling_status": "stable",
+                "cooling_status": "monitoring",
                 "professional_recommendation": "Internal PostgreSQL verifier detail.",
             },
             risks=[

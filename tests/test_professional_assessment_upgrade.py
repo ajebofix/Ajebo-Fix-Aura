@@ -95,15 +95,13 @@ def test_assessment_payment_requires_native_payment_record():
 
 
 def test_billing_proposal_authorization_and_retry(app):
-    from test_assessment_draft_persistence import _login, _csrf
+    from test_assessment_draft_persistence import _login, _csrf, _assessment_fixture
     from models_professional_assessment import BillingTreatmentProposal
     with app.app_context():
-        owner, advisor, car, ownership, consultation = _create_context(suffix="97")
-        from datetime import datetime
-        owner.email_verified_at = advisor.email_verified_at = datetime(2026, 8, 21, 3, 0, 0)
-        db.session.commit()
-        assessment = AssessmentLifecycleService.start_or_resume(
-            consultation_id=consultation.id, actor_user_id=advisor.id)
+        _, assessment_id = _assessment_fixture(suffix=97)
+        assessment = db.session.get(VehicleAssessment, assessment_id)
+        consultation = assessment.consultation
+        owner, advisor = consultation.client, db.session.get(__import__('models').User, assessment.advisor_id)
         AssessmentLifecycleService.save_draft(assessment_id=assessment.id,
             actor_user_id=advisor.id, scalar_updates={field:"not_assessed" for field in SYSTEMS})
         ids = []

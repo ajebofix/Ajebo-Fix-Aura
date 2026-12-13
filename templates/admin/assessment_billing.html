@@ -20,7 +20,19 @@
 <section class="card"><h2>Repair estimate handoff</h2>
 <p class="muted">Create the financial draft in Ajebo Fix Billing. Use these disclosed technical recommendations as scope, then associate a native estimate here. No price or financial record is duplicated in Aura.</p>
 {% for finding in findings if finding.recommendation %}<div class="list-item"><strong>Finding #{{ finding.id }} · {{ finding.priority }}</strong><p>{{ finding.recommendation }}</p></div>{% endfor %}
-{% if findings %}
+{% if proposal %}
+<section aria-label="Recorded technical proposal">
+<h3>Technical proposal #{{ proposal.id }}</h3>
+<p>Recorded in Aura. Not a financial estimate or repair authorization.</p>
+{% for option in proposal.payload.options %}
+<h4>Option {{ option.code }} · {{ option.title }}</h4>
+{% for item in option['items'] %}
+<p>Finding #{{ item.finding_id }} · {{ item.category }} · {{ item.priority }} — {{ item.description }}</p>
+{% endfor %}
+{% endfor %}
+<p>Pricing and commercial review must take place in Billing.</p>
+</section>
+{% elif findings %}
 <form method="post" action="{{ url_for('professional_assessment.submit_billing_proposal', assessment_id=findings[0].assessment_id) }}">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 <h3>Record technical treatment proposal</h3>

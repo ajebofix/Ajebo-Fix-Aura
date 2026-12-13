@@ -14,7 +14,8 @@
         busy = true;
         if (finalize) finalize.disabled = true;
         try {
-            for (const control of pending()) {
+            while (pending().length) {
+                const control = pending()[0];
                 const value = control.value;
                 status.textContent = 'Saving system selection…';
                 const response = await fetch(panel.dataset.saveUrl, {

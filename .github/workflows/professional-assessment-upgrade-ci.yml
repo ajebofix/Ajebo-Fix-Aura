@@ -51,10 +51,10 @@ jobs:
           flask db downgrade f13d2a8c4e65
           flask db upgrade
           python scripts/verify_alembic_head.py
-      - name: Install Chromium for synthetic mobile validation
+      - name: Install Chromium and WebKit for synthetic mobile validation
         run: |
           pip install playwright
-          python -m playwright install chromium --with-deps
+          python -m playwright install chromium webkit --with-deps
       - name: Validate mobile assessment workspace
         env:
           AURA_ASSESSMENT_SCREENSHOTS: professional-assessment-screenshots

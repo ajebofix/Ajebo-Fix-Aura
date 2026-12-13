@@ -1,18 +1,5 @@
-from flask import (
-    Blueprint,
-    Response,
-    flash,
-    redirect,
-    url_for,
-    render_template,
-)
-from flask_login import login_required, current_user
-
-from models import (
-    VehicleAssessment,
-    CarOwnership,
-)
-from services.assessment_report_builder import build_assessment_report
+from flask import Blueprint, redirect, url_for
+from flask_login import login_required
 
 cars_assessments_bp = Blueprint(
     "car_assessments",

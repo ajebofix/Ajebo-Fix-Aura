@@ -26,3 +26,18 @@ do $$ begin
  if has_function_privilege(current_user,'public.aura_receive_treatment_proposal(text,bigint,text,uuid,uuid,jsonb)','EXECUTE') then raise exception 'Unauthorized intake permission'; end if;
 end $$;
 reset role;
+
+create schema auth;
+create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
+\ir proposal_approval.sql
+do $$ begin
+ if has_function_privilege('authenticated','public.aura_proposal_approval_lock(uuid)','EXECUTE') then
+ raise exception 'Internal approval lock exposed'; end if;
+ if has_table_privilege('authenticated','public.aura_treatment_proposal_inbox','UPDATE') then
+ raise exception 'Direct approval update exposed'; end if;
+ begin
+ perform public.aura_proposal_approval_lock((select id from public.aura_treatment_proposal_inbox limit 1));
+ raise exception 'Unauthenticated approval accepted';
+ exception when insufficient_privilege then null;
+ end;
+end $$;

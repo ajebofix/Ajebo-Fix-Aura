@@ -92,3 +92,48 @@ def test_assessment_payment_requires_native_payment_record():
     inventory["payments"] = [{"invoice_id":"invoice-1","amount":"50000","has_receipt":True,"receipt_document_id":"receipt-1"}]
     assert derive_assessment_payment(ref, inventory)["state"] == "confirmed"
     assert derive_assessment_payment(ref, {"state":"unavailable"})["state"] == "unverified"
+
+
+def test_billing_proposal_authorization_and_retry(app):
+    from test_assessment_draft_persistence import _login, _csrf
+    from models_professional_assessment import BillingTreatmentProposal
+    with app.app_context():
+        owner, advisor, car, ownership, consultation = _create_context(suffix="97")
+        assessment = AssessmentLifecycleService.start_or_resume(
+            consultation_id=consultation.id, actor_user_id=advisor.id)
+        AssessmentLifecycleService.save_draft(assessment_id=assessment.id,
+            actor_user_id=advisor.id, scalar_updates={field:"not_assessed" for field in SYSTEMS})
+        ids = []
+        for visibility in ("client", "advisor"):
+            finding = AssessmentFinding(assessment_id=assessment.id, system="suspension_status",
+                classification="verified", evidence_kind="observation", statement="Synthetic observation",
+                recommendation="Inspect steering", provider="ajebo_fix", priority="essential",
+                visibility=visibility, disclosure_confirmed=visibility=="client", created_by=advisor.id)
+            db.session.add(finding)
+            db.session.flush()
+            ids.append(finding.id)
+        AssessmentLifecycleService.finalize(assessment_id=assessment.id, actor_user_id=advisor.id)
+        db.session.commit()
+        aid, advisor_email, owner_email = assessment.id, advisor.email, owner.email
+    path = f"/admin/assessments/{aid}/billing-proposal"
+    payload = {"confirmed": True, "options": [{"code":"A", "title":"Steering",
+        "items":[{"finding_id":ids[0], "category":"labour", "priority":"essential",
+                  "description":"Inspect steering"}]}]}
+    owner_browser = app.test_client()
+    _login(owner_browser, owner_email)
+    assert owner_browser.post(path, json=payload, headers={"X-CSRF-Token":_csrf(owner_browser)}).status_code in {302,403}
+    browser = app.test_client()
+    _login(browser, advisor_email)
+    headers = {"X-CSRF-Token":_csrf(browser)}
+    item = payload["options"][0]["items"][0]
+    item["finding_id"] = ids[1]
+    assert browser.post(path, json=payload, headers=headers).status_code == 400
+    item["finding_id"] = ids[0]
+    first = browser.post(path, json=payload, headers=headers)
+    assert first.status_code == 200
+    assert first.json["financial_document_created"] is False
+    assert browser.post(path, json=payload, headers=headers).json["proposal_id"] == first.json["proposal_id"]
+    item["description"] = "Changed scope"
+    assert browser.post(path, json=payload, headers=headers).status_code == 409
+    with app.app_context():
+        assert BillingTreatmentProposal.query.filter_by(assessment_id=aid).count() == 1

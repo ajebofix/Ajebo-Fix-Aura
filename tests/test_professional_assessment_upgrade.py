@@ -3,7 +3,7 @@ from services.assessment_risk_engine import calculate_assessment_risk
 from services.assessment_lifecycle import AssessmentLifecycleService
 from services.assessment_report_builder import build_assessment_report
 from models_professional_assessment import AssessmentFinding, AssessmentReportSnapshot, AssessmentReportVersion
-from models import VehicleAssessment
+from models import VehicleAssessment, User
 from extensions import db
 from test_assessment_lifecycle import _create_context
 
@@ -101,7 +101,7 @@ def test_billing_proposal_authorization_and_retry(app):
         _, assessment_id = _assessment_fixture(suffix=97)
         assessment = db.session.get(VehicleAssessment, assessment_id)
         consultation = assessment.consultation
-        owner, advisor = consultation.client, db.session.get(__import__('models').User, assessment.advisor_id)
+        owner, advisor = consultation.client, db.session.get(User, assessment.advisor_id)
         AssessmentLifecycleService.save_draft(assessment_id=assessment.id,
             actor_user_id=advisor.id, scalar_updates={field:"not_assessed" for field in SYSTEMS})
         ids = []
@@ -137,6 +137,7 @@ def test_billing_proposal_authorization_and_retry(app):
     item["description"] = "Changed scope"
     assert browser.post(path, json=payload, headers=headers).status_code == 409
     owner_browser = app.test_client()
+    owner_browser.environ_base["REMOTE_ADDR"] = "192.0.2.97"
     _login(owner_browser, owner_email)
     with owner_browser.session_transaction() as session:
         assert session.get("_user_id"), "Owner login did not establish a session"

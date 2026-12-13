@@ -100,8 +100,7 @@ def test_billing_proposal_authorization_and_retry(app):
     with app.app_context():
         _, assessment_id = _assessment_fixture(suffix=97)
         assessment = db.session.get(VehicleAssessment, assessment_id)
-        consultation = assessment.consultation
-        owner, advisor = consultation.client, db.session.get(User, assessment.advisor_id)
+        advisor = db.session.get(User, assessment.advisor_id)
         AssessmentLifecycleService.save_draft(assessment_id=assessment.id,
             actor_user_id=advisor.id, scalar_updates={field:"not_assessed" for field in SYSTEMS})
         ids = []
@@ -115,7 +114,7 @@ def test_billing_proposal_authorization_and_retry(app):
             ids.append(finding.id)
         AssessmentLifecycleService.finalize(assessment_id=assessment.id, actor_user_id=advisor.id)
         db.session.commit()
-        aid, advisor_email, owner_email = assessment.id, advisor.email, owner.email
+        aid, advisor_email = assessment.id, advisor.email
     path = f"/admin/assessments/{aid}/billing-proposal"
     payload = {"confirmed": True, "options": [{"code":"A", "title":"Steering",
         "items":[{"finding_id":ids[0], "category":"labour", "priority":"essential",

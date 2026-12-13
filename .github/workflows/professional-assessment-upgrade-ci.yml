@@ -31,7 +31,7 @@ jobs:
       SECRET_KEY: synthetic-ci-only
       RATE_LIMIT_STORAGE_URI: memory://
       PROFILE_ENCRYPTION_KEY_VERSION: test-v1
-      SQLALCHEMY_DATABASE_URI: sqlite:///:memory:
+      SQLALCHEMY_DATABASE_URI: "sqlite:///:memory:"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

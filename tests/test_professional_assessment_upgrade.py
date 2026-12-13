@@ -99,6 +99,9 @@ def test_billing_proposal_authorization_and_retry(app):
     from models_professional_assessment import BillingTreatmentProposal
     with app.app_context():
         owner, advisor, car, ownership, consultation = _create_context(suffix="97")
+        from datetime import datetime
+        owner.email_verified_at = advisor.email_verified_at = datetime(2026, 8, 21, 3, 0, 0)
+        db.session.commit()
         assessment = AssessmentLifecycleService.start_or_resume(
             consultation_id=consultation.id, actor_user_id=advisor.id)
         AssessmentLifecycleService.save_draft(assessment_id=assessment.id,
@@ -127,7 +130,8 @@ def test_billing_proposal_authorization_and_retry(app):
     headers = {"X-CSRF-Token":_csrf(browser)}
     item = payload["options"][0]["items"][0]
     item["finding_id"] = ids[1]
-    assert browser.post(path, json=payload, headers=headers).status_code == 400
+    rejected = browser.post(path, json=payload, headers=headers)
+    assert rejected.status_code == 400, rejected.headers.get("Location")
     item["finding_id"] = ids[0]
     first = browser.post(path, json=payload, headers=headers)
     assert first.status_code == 200

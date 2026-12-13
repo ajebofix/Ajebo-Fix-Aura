@@ -136,11 +136,25 @@ def test_billing_proposal_authorization_and_retry(app):
     assert browser.post(path, json=payload, headers=headers).json["proposal_id"] == first.json["proposal_id"]
     item["description"] = "Changed scope"
     assert browser.post(path, json=payload, headers=headers).status_code == 409
-    owner_browser = app.test_client()
-    owner_browser.environ_base["REMOTE_ADDR"] = "192.0.2.97"
-    _login(owner_browser, owner_email)
-    with owner_browser.session_transaction() as session:
-        assert session.get("_user_id"), "Owner login did not establish a session"
-    assert owner_browser.post(path, json=payload, headers={"X-CSRF-Token":_csrf(owner_browser)}).status_code == 403
     with app.app_context():
         assert BillingTreatmentProposal.query.filter_by(assessment_id=aid).count() == 1
+
+
+def test_billing_proposal_owner_denied(app):
+    from test_assessment_draft_persistence import _assessment_fixture, _csrf
+    with app.app_context():
+        _, aid = _assessment_fixture(suffix=98)
+        email = db.session.get(VehicleAssessment, aid).consultation.client.email
+    browser = app.test_client()
+    browser.environ_base["REMOTE_ADDR"] = "192.0.2.98"
+    browser.get("/auth/login")
+    response = browser.post("/auth/login", data={"email":email, "password":"Password123",
+        "csrf_token":_csrf(browser)})
+    assert response.status_code in {302,303}, response.status_code
+    with browser.session_transaction() as session:
+        assert session.get("_user_id"), "Owner session absent immediately after login"
+    # Obtain a fresh CSRF token without visiting the owner dashboard.
+    browser.get("/auth/login")
+    response = browser.post(f"/admin/assessments/{aid}/billing-proposal",
+        json={"confirmed":True,"options":[]}, headers={"X-CSRF-Token":_csrf(browser)})
+    assert response.status_code == 403, response.headers.get("Location")

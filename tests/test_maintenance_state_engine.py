@@ -16,6 +16,16 @@ from models import Car, CarOwnership, User, VehicleEvent, VehicleProfile
 from services.mileage_observations import MileageObservationService
 
 
+@pytest.fixture(autouse=True)
+def _fixed_mileage_clock(monkeypatch):
+    # These scenarios use fixed September 2026 observations, not live data.
+    # Keep freshness and observation validation independent of the CI run date.
+    monkeypatch.setattr(
+        "services.mileage_observations._utcnow_naive",
+        lambda: datetime(2026, 9, 12, 14, 0, 0),
+    )
+
+
 def _user(*, suffix: int, role: str = "user") -> User:
     user = User(
         name=f"Maintenance State {role} {suffix}",

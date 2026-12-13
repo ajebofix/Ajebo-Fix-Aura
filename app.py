@@ -319,6 +319,7 @@ def create_app():
     from dashboard.routes import dashboard_bp
     from cars.fault_routes import concerns_bp
     from admin.modules.assessments import assessments_bp
+    from services.professional_assessment_routes import professional_assessment_bp
     from driver.routes import driver_bp
     from mileage.routes import mileage_bp
     from evidence.routes import evidence_bp
@@ -374,6 +375,7 @@ def create_app():
     app.register_blueprint(stewardship_bp, url_prefix="/stewardship")
     app.register_blueprint(concerns_bp)
     app.register_blueprint(assessments_bp)
+    app.register_blueprint(professional_assessment_bp)
 
     init_owner_driver_management(app)
     register_rate_limits(app)

@@ -24,7 +24,11 @@ def pg_app():
     with app.app_context():
         assert db.engine.dialect.name == "postgresql"
         assert db.session.execute(text("SELECT current_database()")).scalar() == "aura_f13_ci"
-        assert db.session.execute(text("SELECT version_num FROM alembic_version")).scalar() == "f13d2a8c4e65"
+        from alembic.config import Config
+        from alembic.script import ScriptDirectory
+        config = Config("migrations/alembic.ini")
+        config.set_main_option("script_location", "migrations")
+        assert set(db.session.execute(text("SELECT version_num FROM alembic_version")).scalars()) == set(ScriptDirectory.from_config(config).get_heads())
         db.session.rollback()
     return app
 

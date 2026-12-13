@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block aura_area %}Advisor operations{% endblock %}
+{% block aura_layout %}finance{% endblock %}
+{% block title %}Assessment Billing coordination{% endblock %}
+{% block page_title %}Assessment Billing coordination{% endblock %}
+{% block content %}
+<section class="card">
+<h2>Assessment fee</h2>
+<p>Consultation: {{ consultation.status|replace('_',' ') }}. Payment: {{ payment.state|replace('_',' ')|title }}.</p>
+<p class="muted">A paid assessment does not authorize repair. Payment confirmation requires native Billing payments tied to an explicitly linked invoice.</p>
+{% if payment.invoice %}<p>{{ payment.invoice.number }} · {{ payment.invoice.currency }} {{ payment.invoice.amount }}</p>
+{% for receipt in payment.receipts %}<p>Native receipt reference: {{ receipt }}</p>{% endfor %}{% endif %}
+<a class="btn btn-secondary" href="{{ url_for('client_billing.advisor_billing_workspace', car_id=consultation.car_id) }}">Open native Billing workspace</a>
+{% if inventory.state == "linked" and not payment.invoice %}
+<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="link_fee">
+<label>Assessment fee invoice<select name="document_id" required><option value="">Select native invoice</option>{% for doc in inventory.documents if doc.kind == 'invoice' %}<option value="{{ doc.id }}">{{ doc.number }} · {{ doc.status }} · {{ doc.currency }} {{ doc.amount }}</option>{% endfor %}</select></label>
+<label><input type="checkbox" name="confirmed" value="yes" required> I verified this invoice is for this consultation's assessment fee only.</label>
+<button class="btn btn-primary">Link assessment invoice</button></form>{% endif %}
+</section>
+<section class="card"><h2>Repair estimate handoff</h2>
+<p class="muted">Create the financial draft in Ajebo Fix Billing. Use these disclosed technical recommendations as scope, then associate a native estimate here. No price or financial record is duplicated in Aura.</p>
+{% for finding in findings if finding.recommendation %}<div class="list-item"><strong>Finding #{{ finding.id }} · {{ finding.priority }}</strong><p>{{ finding.recommendation }}</p></div>{% endfor %}
+{% for link in links %}<p>Finding #{{ link.finding_id }} · Option {{ link.option_code }} · {{ link.category }} · Estimate {{ link.estimate_id }}</p>{% endfor %}
+{% if findings and inventory.state == "linked" %}
+<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="link_estimate">
+<label>Finding<select name="finding_id" required>{% for finding in findings if finding.recommendation %}<option value="{{ finding.id }}">#{{ finding.id }} · {{ finding.priority }}</option>{% endfor %}</select></label>
+<label>Alternative<select name="option"><option>A</option><option>B</option><option>C</option></select></label>
+<label>Cost category<select name="category">{% for category in categories %}<option>{{ category }}</option>{% endfor %}</select></label>
+<label>Native estimate<select name="document_id" required><option value="">Select estimate</option>{% for doc in inventory.documents if doc.kind == 'estimate' %}<option value="{{ doc.id }}">{{ doc.number }} · {{ doc.status }}</option>{% endfor %}</select></label>
+<label><input type="checkbox" name="confirmed" value="yes" required> I reviewed the native estimate and its finding association.</label>
+<button class="btn btn-primary">Link estimate</button></form>{% endif %}
+</section>
+<a href="{{ url_for('admin.admin_consultations') }}">Return to consultations</a>
+{% endblock %}

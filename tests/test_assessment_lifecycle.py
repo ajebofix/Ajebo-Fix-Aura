@@ -223,7 +223,7 @@ def test_save_draft_replaces_only_submitted_groups_and_emits_no_event(app):
         AssessmentLifecycleService.save_draft(
             assessment_id=assessment.id,
             actor_user_id=advisor.id,
-            scalar_updates={"engine_status": "stable"},
+            scalar_updates={"engine_status": "monitoring"},
             risks=[
                 {
                     "description": "Updated risk",
@@ -245,7 +245,7 @@ def test_save_draft_replaces_only_submitted_groups_and_emits_no_event(app):
 
         assert [risk.description for risk in risks] == ["Updated risk"]
         assert [option.title for option in treatments] == ["Existing option"]
-        assert assessment.engine_status == "stable"
+        assert assessment.engine_status == "monitoring"
         assert assessment.professional_recommendation == "Preserve this recommendation"
         assert VehicleEvent.query.filter_by(
             subject_type="vehicle_assessment",
@@ -330,7 +330,7 @@ def test_finalize_emits_client_event_and_creates_one_compatibility_plan(app):
         assert "Internal professional detail" not in (event.description or "")
         assert "Internal professional detail" not in str(event.data)
         assert len(plans) == 1
-        assert plans[0].status == "approved"
+        assert plans[0].status == "proposed"
 
 
 def test_finalize_is_fail_closed_and_does_not_repeat_side_effects(app):
@@ -426,7 +426,7 @@ def test_cross_vehicle_scope_mismatch_fails_closed(app):
             AssessmentLifecycleService.save_draft(
                 assessment_id=assessment.id,
                 actor_user_id=advisor.id,
-                scalar_updates={"engine_status": "stable"},
+                scalar_updates={"engine_status": "monitoring"},
             )
 
         assert assessment.engine_status is None

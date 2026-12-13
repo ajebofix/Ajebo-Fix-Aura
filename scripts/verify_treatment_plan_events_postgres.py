@@ -229,11 +229,11 @@ def main() -> None:
             assessment_id=assessment.id,
             actor_user_id=advisor.id,
             scalar_updates={
-                "engine_status": "stable",
-                "transmission_status": "stable",
+                "engine_status": "monitoring",
+                "transmission_status": "monitoring",
                 "suspension_status": "attention",
-                "electrical_status": "stable",
-                "cooling_status": "stable",
+                "electrical_status": "monitoring",
+                "cooling_status": "monitoring",
                 "professional_recommendation": (
                     "INTERNAL VERIFIER DETAIL: replace only after advisor coordination."
                 ),

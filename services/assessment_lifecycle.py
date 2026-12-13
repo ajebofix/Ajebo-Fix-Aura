@@ -32,6 +32,7 @@ from models_assessment_addendum import (
     VehicleAssessmentAddendum,
 )
 from security.access import resolve_vehicle_authority
+from services.assessment_systems import SYSTEMS, STATES
 from services.event_emission import emit_vehicle_event
 
 
@@ -57,6 +58,7 @@ _REQUIRED_FINALIZATION_FIELDS = (
     "electrical_status",
     "cooling_status",
 )
+_ALLOWED_SCALAR_FIELDS = _ALLOWED_SCALAR_FIELDS | frozenset(SYSTEMS) | {"assessment_location", "assessment_scope", "assessment_limitations"}
 _ALLOWED_RISK_URGENCIES = frozenset({"immediate", "monitoring", "preventive"})
 _ALLOWED_TREATMENT_CODES = frozenset({"A", "B", "C"})
 _ALLOWED_ADDENDUM_CATEGORIES = frozenset(ADDENDUM_CATEGORIES)
@@ -99,7 +101,7 @@ def _load_consultation(consultation_id: int) -> Consultation:
 
 
 def _load_assessment(assessment_id: int) -> VehicleAssessment:
-    assessment = db.session.get(VehicleAssessment, assessment_id)
+    assessment = VehicleAssessment.query.filter_by(id=assessment_id).with_for_update().populate_existing().first()
     if assessment is None:
         raise AssessmentLifecycleError("Vehicle Assessment does not exist")
     return assessment
@@ -358,6 +360,10 @@ class AssessmentLifecycleService:
             db.session.add_all(prepared_treatments)
 
         for field_name, value in scalar_updates.items():
+            if field_name in {"assessment_location", "assessment_scope", "assessment_limitations"} and value and len(value) > (200 if field_name == "assessment_location" else 4000):
+                raise AssessmentLifecycleError("Assessment context exceeds the field limit")
+            if field_name in SYSTEMS and value not in STATES and value not in (None, ""):
+                raise AssessmentLifecycleError("Invalid vehicle system status")
             setattr(assessment, field_name, value)
 
         db.session.flush()
@@ -425,7 +431,13 @@ class AssessmentLifecycleService:
             data={"consultation_id": consultation.id},
             mileage=assessment.mileage_at_assessment,
         )
+        existing_plan = TreatmentPlan.query.filter_by(assessment_id=assessment.id).first()
         _ensure_legacy_treatment_plan(assessment, actor_user_id=actor_user_id)
+        if existing_plan is None:
+            from services.treatment_plan_lifecycle import TreatmentPlanLifecycleService
+            TreatmentPlanLifecycleService.canonicalize_new_assessment_plan(assessment_id=assessment.id, actor_user_id=actor_user_id, occurred_at=event_time, source=source)
+        from services.assessment_report_builder import freeze_assessment_report
+        freeze_assessment_report(assessment)
         return assessment
 
     @staticmethod
@@ -546,4 +558,7 @@ class AssessmentLifecycleService:
             },
             mileage=assessment.mileage_at_assessment,
         )
+        if clean_visibility == "client":
+            from services.assessment_report_builder import archive_current_report
+            archive_current_report(assessment)
         return addendum

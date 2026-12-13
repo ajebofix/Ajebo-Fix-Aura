@@ -21,9 +21,13 @@ TITLE PAGE
 <h1>Vehicle Health & Risk Assessment</h1>
 <p class="muted">
 Powered by <strong>Ajebo Fix</strong><br>
+Report reference: {{ report.reference }} · Version {{ report.version }}<br>
 Issued on
 {{ report.title_page.issued_date.strftime("%Y-%m-%d") if report.title_page.issued_date else "—" }}
 </p>
+<p>Location: {{ report.title_page.location or "Not recorded" }} · Finalized by: {{ report.title_page.professional or "Not recorded" }}</p>
+<p>Scope: {{ report.title_page.scope or "Not recorded" }}</p>
+<p>Limitations: {{ report.title_page.limitations or "Not recorded" }}</p>
 <div class="dashboard-grid">
 <div class="metric-card">
 <span class="metric-label">Vehicle VIN</span>
@@ -79,11 +83,7 @@ SECTION 2
 <section class="card">
 <h2>2. Current Health Status</h2>
 <div class="list-stack">
-<div class="list-item"><strong>Engine System:</strong> {{ report.current_health_status.engine_system }}</div>
-<div class="list-item"><strong>Transmission System:</strong> {{ report.current_health_status.transmission_system }}</div>
-<div class="list-item"><strong>Suspension & Steering:</strong> {{ report.current_health_status.suspension_and_steering }}</div>
-<div class="list-item"><strong>Electrical & Control Systems:</strong> {{ report.current_health_status.electrical_and_controls }}</div>
-<div class="list-item"><strong>Cooling & Lubrication:</strong> {{ report.current_health_status.cooling_and_lubrication }}</div>
+{% for system, state in report.systems.items() %}<div class="list-item"><strong>{{ system }}:</strong> {{ state }}</div>{% endfor %}
 </div>
 <p class="muted">
 Health status reflects professional assessment and monitoring.
@@ -103,7 +103,7 @@ RISK SCORE
 </div>
 <div class="metric-card">
 <span class="metric-label">Risk Score</span>
-<span class="metric-value">{{ report["risk"]["score"] }}/100</span>
+<span class="metric-value">{% if report.risk.score is not none %}{{ report.risk.score }}/100{% else %}Incomplete — no full risk score{% endif %}</span>
 </div>
 </div>
 </section>
@@ -191,6 +191,17 @@ Advisor: {{ report.professional_recommendation.advisor }}
 <!-- ======================================
 SECTION 8 — IMMUTABLE ADDENDA
 ====================================== -->
+{% if report.findings %}
+<section class="card"><h2>Evidence-led findings & restoration</h2>
+{% for finding in report.findings %}
+<article class="list-item"><strong>{{ finding.system }} · {{ finding.classification }}</strong>
+<p>{{ finding.area or '' }} {{ finding.statement }}</p>
+<p>{{ finding.kind }} · {{ finding.measurement or '' }} · {{ finding.evidence or '' }}</p>
+<p>{{ finding.recommendation or '' }} {{ finding.restoration_options or '' }}</p>
+<p>{{ finding.priority }} · {{ finding.provider }} · {{ finding.recorded_at }}</p>
+</article>
+{% endfor %}</section>
+{% endif %}
 {% if report.addenda %}
 <section class="card">
 <h2>8. Corrections & Addenda</h2>
@@ -249,4 +260,17 @@ It is intended to support informed decision-making and long-term vehicle care.
 </p>
 </section>
 
+{% if archived_versions %}
+<section class="card"><h2>Archived report versions</h2>
+{% for version in archived_versions %}
+<p><a href="{{ url_for('assessment_reports.assessment_report_pdf', assessment_id=report.meta.assessment_id, version=version.version) }}">{{ version.version }} · {{ version.created_at.strftime('%Y-%m-%d %H:%M') }} UTC</a></p>
+{% endfor %}</section>
+{% endif %}
+{% if frozen_report and current_user.role != "admin" %}
+<section class="card"><h2>Acknowledge receipt</h2>
+<p>This records receipt of the report version only. It does not authorize repairs or confirm payment.</p>
+<form method="post" action="{{ url_for('assessment_reports.acknowledge', assessment_id=report.meta.assessment_id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="version" value="{{ report.version }}">
+<button class="btn btn-primary">Acknowledge report receipt</button></form></section>
+{% endif %}
 {% endblock %}

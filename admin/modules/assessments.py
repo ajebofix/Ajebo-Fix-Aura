@@ -1,7 +1,10 @@
 import re
+import hashlib
+from sqlalchemy.orm import load_only
 
 from flask import (
     Blueprint,
+    abort,
     Response,
     flash,
     redirect,
@@ -12,6 +15,8 @@ from flask import (
 from flask_login import login_required, current_user
 
 from models import CarOwnership, VehicleAssessment
+from models_professional_assessment import AssessmentReportSnapshot, AssessmentReportAccess, AssessmentReportVersion
+from extensions import db
 from services.assessment_report_builder import build_assessment_report
 from services.assessment_report_pdf import build_assessment_pdf
 
@@ -38,7 +43,8 @@ def _authorized_finalized_assessment(assessment_id):
             is_active=True,
         ).first()
 
-        if not ownership:
+        snapshot = AssessmentReportSnapshot.query.filter_by(assessment_id=assessment.id).first()
+        if not ownership or (snapshot and ownership.id != assessment.consultation.ownership_id):
             flash("Access denied.", "error")
             return None, redirect(url_for("dashboard.aura_home"))
 
@@ -75,6 +81,8 @@ def assessment_report(assessment_id):
         report=report,
         car=assessment.car,
         print_mode=True,
+        frozen_report=bool(db.session.get(AssessmentReportSnapshot, assessment.id)),
+        archived_versions=AssessmentReportVersion.query.options(load_only(AssessmentReportVersion.version, AssessmentReportVersion.created_at)).filter_by(assessment_id=assessment.id).order_by(AssessmentReportVersion.created_at.desc()).all(),
     )
 
     return Response(
@@ -96,11 +104,23 @@ def assessment_report_pdf(assessment_id):
         return denied_response
 
     report = build_assessment_report(assessment=assessment)
-    pdf_bytes = build_assessment_pdf(report=report)
+    requested_version = request.args.get("version") or report["version"]
+    archived = db.session.get(AssessmentReportVersion, (assessment.id, requested_version))
+    if archived:
+        pdf_bytes = archived.pdf
+        if hashlib.sha256(pdf_bytes).hexdigest() != archived.sha256:
+            abort(503, "Report archive integrity check failed.")
+    elif request.args.get("version") or db.session.get(AssessmentReportSnapshot, assessment.id):
+        abort(404, "Archived report version unavailable")
+    else:
+        pdf_bytes = build_assessment_pdf(report=report)
+    if archived:
+        db.session.add(AssessmentReportAccess(assessment_id=assessment.id, user_id=current_user.id, report_version=requested_version, action="download"))
+        db.session.commit()
 
-    raw_identifier = assessment.car.vin or f"assessment_{assessment.id}"
+    raw_identifier = assessment.vin or f"assessment_{assessment.id}"
     safe_identifier = re.sub(r"[^A-Za-z0-9_-]+", "_", raw_identifier).strip("_")
-    filename = f"Ajebo_Fix_Vehicle_Health_Risk_Report_{safe_identifier}.pdf"
+    filename = f"Ajebo_Fix_Vehicle_Health_Risk_Report_{safe_identifier}_{requested_version}.pdf"
 
     return Response(
         pdf_bytes,
@@ -112,10 +132,30 @@ def assessment_report_pdf(assessment_id):
     )
 
 
+@login_required
+def acknowledge_assessment_report(assessment_id):
+    assessment, denied_response = _authorized_finalized_assessment(assessment_id)
+    if denied_response is not None:
+        return denied_response
+    if current_user.role == "admin" or not db.session.get(AssessmentReportSnapshot, assessment_id):
+        abort(403)
+    VehicleAssessment.query.filter_by(id=assessment_id).with_for_update().populate_existing().first_or_404()
+    report = build_assessment_report(assessment=assessment)
+    if request.form.get("version") != report["version"]:
+        abort(409, "Report version changed. Review the current report.")
+    existing = AssessmentReportAccess.query.filter_by(assessment_id=assessment_id, user_id=current_user.id, report_version=report["version"], action="acknowledged").first()
+    if not existing:
+        db.session.add(AssessmentReportAccess(assessment_id=assessment_id, user_id=current_user.id, report_version=report["version"], action="acknowledged"))
+        db.session.commit()
+    flash("Report receipt acknowledged. Repair work is not authorized.", "success")
+    return redirect(url_for("assessment_reports.assessment_report", assessment_id=assessment_id))
+
+
 @assessments_bp.record_once
 def register_canonical_assessment_report(state):
     """Register role-neutral HTML and PDF report URLs."""
 
+    state.app.add_url_rule("/assessments/<int:assessment_id>/acknowledge", endpoint="assessment_reports.acknowledge", view_func=acknowledge_assessment_report, methods=["POST"])
     state.app.add_url_rule(
         "/assessments/<int:assessment_id>/report",
         endpoint="assessment_reports.assessment_report",

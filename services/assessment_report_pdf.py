@@ -184,6 +184,8 @@ def build_assessment_pdf(*, report: dict) -> bytes:
         _info_table(
             [
                 ("Powered by", title.get("powered_by", "Ajebo Fix")),
+                ("Report reference", report.get("reference")),
+                ("Version", report.get("version")),
                 (
                     "Issued on",
                     title["issued_date"].strftime("%Y-%m-%d")
@@ -191,6 +193,8 @@ def build_assessment_pdf(*, report: dict) -> bytes:
                     else "-",
                 ),
                 ("Vehicle VIN", title.get("vehicle_vin")),
+                ("Location", title.get("location")),
+                ("Finalized by", title.get("professional")),
                 ("Engine", title.get("engine_number")),
                 ("Mileage", title.get("current_mileage")),
             ],
@@ -198,6 +202,9 @@ def build_assessment_pdf(*, report: dict) -> bytes:
         )
     )
 
+    story.append(Spacer(1, 12 * mm))
+    story.append(_paragraph("Confidential professional vehicle record. Receipt of this report is not repair authorization or a quotation.", styles["muted"]))
+    story.append(PageBreak())
     story.append(_section_title("1. Vehicle Overview", styles["section"]))
     story.append(
         _info_table(
@@ -228,16 +235,13 @@ def build_assessment_pdf(*, report: dict) -> bytes:
         )
     )
 
+    story.append(_section_title("Scope and limitations", styles["section"]))
+    story.append(_paragraph(title.get("scope"), styles["body"]))
+    story.append(_paragraph(title.get("limitations"), styles["body"]))
     story.append(_section_title("2. Current Health Status", styles["section"]))
     story.append(
         _info_table(
-            [
-                ("Engine System", health.get("engine_system")),
-                ("Transmission System", health.get("transmission_system")),
-                ("Suspension & Steering", health.get("suspension_and_steering")),
-                ("Electrical & Control Systems", health.get("electrical_and_controls")),
-                ("Cooling & Lubrication", health.get("cooling_and_lubrication")),
-            ],
+            list(report.get("systems", health).items()),
             styles,
         )
     )
@@ -254,7 +258,7 @@ def build_assessment_pdf(*, report: dict) -> bytes:
         _info_table(
             [
                 ("Risk Level", risk.get("label")),
-                ("Risk Score", f"{risk.get('score', 0)}/100"),
+                ("Risk Score", f"{risk['score']}/100" if risk.get("score") is not None else "Incomplete - no full risk score"),
             ],
             styles,
         )
@@ -316,6 +320,15 @@ def build_assessment_pdf(*, report: dict) -> bytes:
         )
     )
 
+    if report.get("findings"):
+        story.append(PageBreak())
+        story.append(_section_title("Evidence-led findings and restoration", styles["section"]))
+        for finding in report["findings"]:
+            story.append(_paragraph(f"{finding['system']} - {finding['classification']}", styles["table_label"]))
+            for key, label in (("area", "Area"), ("statement", "Finding"), ("kind", "Evidence type"), ("measurement", "Measurement"), ("evidence", "Evidence reference"), ("recommendation", "Recommendation"), ("restoration_options", "Options"), ("priority", "Priority"), ("provider", "Provider"), ("recorded_at", "Recorded")):
+                if finding.get(key):
+                    story.append(_paragraph(f"{label}: {finding[key]}", styles["table_value"]))
+            story.append(Spacer(1, 4 * mm))
     if report.get("addenda"):
         story.append(PageBreak())
         story.append(_section_title("8. Corrections & Addenda", styles["section"]))

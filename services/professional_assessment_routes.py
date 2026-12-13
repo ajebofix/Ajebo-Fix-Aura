@@ -89,7 +89,7 @@ def save_system(assessment_id):
 @login_required
 def assessment_billing(consultation_id):
     from models import Consultation
-    from models_professional_assessment import ConsultationBillingReference, AssessmentEstimateReference
+    from models_professional_assessment import ConsultationBillingReference, AssessmentEstimateReference, BillingTreatmentProposal
     from services.assessment_billing import CATEGORIES, consultation_inventory, derive_assessment_payment, verified_document
     consultation = Consultation.query.filter_by(id=consultation_id).with_for_update().first_or_404()
     if resolve_vehicle_authority(current_user.id, consultation.car_id) != 'advisor':
@@ -126,4 +126,64 @@ def assessment_billing(consultation_id):
         return redirect(url_for('.assessment_billing', consultation_id=consultation.id))
     findings = AssessmentFinding.query.filter_by(assessment_id=assessment.id, visibility='client', disclosure_confirmed=True).all() if assessment and assessment.is_finalized else []
     links = AssessmentEstimateReference.query.filter_by(assessment_id=assessment.id).all() if assessment else []
-    return render_template('admin/assessment_billing.html', consultation=consultation, payment=derive_assessment_payment(reference, inventory), inventory=inventory, findings=findings, links=links, categories=CATEGORIES)
+    proposal = None
+    if assessment and assessment.is_finalized:
+        from models import CarOwnership
+        ownerships = CarOwnership.query.filter_by(car_id=consultation.car_id, is_active=True).all()
+        if len(ownerships) == 1 and ownerships[0].id == consultation.ownership_id and ownerships[0].user_id == consultation.client_id:
+            proposal = BillingTreatmentProposal.query.filter_by(assessment_id=assessment.id,
+                revision=1, owner_id=consultation.client_id, vehicle_id=consultation.car_id).first()
+    return render_template('admin/assessment_billing.html', proposal=proposal, consultation=consultation, payment=derive_assessment_payment(reference, inventory), inventory=inventory, findings=findings, links=links, categories=CATEGORIES)
+
+
+@professional_assessment_bp.post('/admin/assessments/<int:assessment_id>/billing-proposal')
+@login_required
+def submit_billing_proposal(assessment_id):
+    from models import CarOwnership
+    from models_professional_assessment import AssessmentReportSnapshot
+    from services.billing_proposal_persistence import persist_proposal, ProposalConflict
+
+    assessment = VehicleAssessment.query.filter_by(id=assessment_id).with_for_update().populate_existing().first_or_404()
+    if resolve_vehicle_authority(current_user.id, assessment.car_id) != 'advisor':
+        abort(403)
+    consultation = assessment.consultation
+    if not assessment.is_finalized or not consultation or not db.session.get(AssessmentReportSnapshot, assessment.id):
+        abort(409, 'A finalized professional assessment is required.')
+    ownerships = CarOwnership.query.filter_by(car_id=assessment.car_id, is_active=True).with_for_update().all()
+    if len(ownerships) != 1 or ownerships[0].id != consultation.ownership_id or ownerships[0].user_id != consultation.client_id or consultation.car_id != assessment.car_id:
+        abort(409, 'Current ownership could not be verified.')
+    data = request.get_json(silent=True)
+    if request.mimetype == 'application/x-www-form-urlencoded':
+        selected = request.form.getlist('finding_id')
+        items = []
+        for raw in selected:
+            if not raw.isdecimal() or len(raw) > 10:
+                abort(400)
+            items.append({'finding_id': int(raw), 'category': request.form.get('category_'+raw),
+                          'priority': request.form.get('priority_'+raw),
+                          'description': request.form.get('description_'+raw)})
+        data = {'confirmed': request.form.get('confirmed') == 'yes',
+                'options': [{'code': request.form.get('option'), 'title': request.form.get('title'), 'items': items}]}
+    if not isinstance(data, dict) or set(data) != {'options', 'confirmed'} or data['confirmed'] is not True:
+        abort(400)
+    findings = AssessmentFinding.query.filter_by(assessment_id=assessment.id, visibility='client', disclosure_confirmed=True).all()
+    allowed = {f.id for f in findings if f.recommendation and f.recommendation.strip()}
+    # Initial immutable finalized assessment only. Subsequent commercial revisions
+    # require a separately designed review workflow, not a caller-supplied number.
+    payload = {'assessment_id': assessment.id, 'revision': 1, 'options': data['options']}
+    try:
+        proposal_id = persist_proposal(db.session.connection(), payload,
+            owner_id=consultation.client_id, vehicle_id=assessment.car_id,
+            actor_id=current_user.id, allowed_finding_ids=allowed)
+        db.session.commit()
+    except ProposalConflict:
+        db.session.rollback()
+        return jsonify(error='A different proposal already exists for this assessment revision.'), 409
+    except ValueError:
+        db.session.rollback()
+        abort(400, 'Invalid technical proposal.')
+    if request.mimetype == 'application/x-www-form-urlencoded':
+        flash(f'Technical proposal #{proposal_id} recorded. No financial document created.', 'success')
+        return redirect(url_for('.assessment_billing', consultation_id=consultation.id))
+    return jsonify(proposal_id=proposal_id, status='technical_proposal_recorded',
+                   financial_document_created=False)

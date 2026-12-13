@@ -1,6 +1,6 @@
 # Aura professional assessment upgrade — release candidate
 
-**Date:** 2026-12-12. **Status:** draft, not released. Base main `53a95f30f3eb3237be03acb2deee4572ffa88410`.
+**Date:** 2026-12-12. **Status:** staging deployed and synthetic smoke passed; production release blocked pending remaining feature and baseline gates. Base main `53a95f30f3eb3237be03acb2deee4572ffa88410`.
 
 ## Baseline audit (read only)
 
@@ -24,7 +24,7 @@
 ## Remaining release gates
 
 - Dedicated Postgres CI: prior head → candidate → empty downgrade → re-upgrade; preserve populated data, test transaction rollback, concurrent finalization, duplicate reference/ack replay and constraints. Local embedded PostgreSQL socket creation was denied by runtime, so local SQLite results are not PostgreSQL evidence.
-- Hosted staging only: use isolated Signature staging after retaining its guarded QA seed, verifying synthetic-only storage and disabling live mail/Billing/evidence provider writes and F13 sharing. Exercise owner/admin/driver/outsider; iPhone and tablet actual touch layouts, interrupted internet/refresh, private image review and receipt acknowledgement. Staging deployment remains unchanged until this gate.
+- Hosted staging only: use isolated Signature staging after retaining its guarded QA seed, verifying synthetic-only storage and disabling live mail/Billing/evidence provider writes and F13 sharing. Exercise owner/admin/driver/outsider; iPhone and tablet actual touch layouts, interrupted internet/refresh, private image review and receipt acknowledgement. Hosted staging deployment completed successfully as described below. Additional realistic field exercises remain open.
 - Bodywork alternatives currently structured as one clearly labeled text field, not individually priced native option rows. Add area-by-area status and structured option material/finish/durability, estimated costs via native Billing only. Additional direct video/document uploads need existing evidence ingestion/security review; report currently references accepted media rather than embedding raw photographs. Independent client disclosure/consent, retention/revocation and archive retention/access require separate tests.
 - Quote creation API needs native Billing-side draft operation using exact signed mapping, idempotency, verified staff identity, job/option/line schema, no publish/send or client approval, and synthetic Supabase environment. Existing native documents can be linked; treatment authorization must remain separate. No live Billing mutation permitted. Fee policy/scheduling-confirmation and email report delivery still require dedicated workflows.
 - Independent F13 security tests, owner revocation and privacy release approval remain mandatory. Do not activate sharing.
@@ -34,4 +34,14 @@
 
 Run the `Professional assessment upgrade validation` CI job in this draft PR, then existing assessment, treatment, Billing and F13 checks. A failing check blocks release. Local synthetic tests use disposable SQLite with no customer data: 111 relevant tests passed before PDF archive extension, 33 focused assessment tests passed after extension. PostgreSQL validation is delegated to disposable CI, not the live services. First CI wave identified hardcoded F13 migration head and key-generation spelling; corrected without relaxing substantive checks.
 
-First remote candidate: the existing PostgreSQL migration, Wave 1.2 downgrade and assessment-event PostgreSQL CI all passed; the second candidate adds immutable PDF archive storage and a database guard, so these checks must rerun. Existing UI contract and security key spelling corrected, F13 PostgreSQL test now derives the expected head from Alembic instead of hardcoding the prior revision. Four maintenance boundary tests also failed on an independent unmodified baseline checkout (4 failed, 1 passed); tracked separately, not masked or fixed in this assessment scope.
+First remote candidate and subsequent immutable-archive candidate completed the PostgreSQL migration, Wave 1.2 downgrade and assessment-event PostgreSQL CI successfully. Existing UI contract and security key spelling corrected, F13 PostgreSQL test now derives the expected head from Alembic instead of hardcoding the prior revision. Four maintenance boundary tests also failed on an independent unmodified baseline checkout (4 failed, 1 passed); tracked separately, not masked or fixed in this assessment scope.
+
+## Staging validation closeout — 12 December 2026
+
+- Tested application commit `3fa99af218bff68488977eafef2722d05f6327d4` (draft PR #374).
+- QA-only commit `273ff45aedf1c393ec704c4324fbf038280d83e6` on `qa/professional-assessment-signature-staging` adds the existing pinned synthetic seed plus professional assessment smoke and stage config; no production branch changes.
+- Hosted Railway staging deployment `d82e6a38-b4a4-4f26-acdb-5c3b55cf9cc1`: **SUCCESS**. The predeploy log confirmed transactional PostgreSQL upgrade from `f13d2a8c4e65` to `a70f12c4d001`, existing F05/F08/F12/F13 synthetic verification, and new professional assessment smoke PASS (12 systems, private finding withheld, owner PDF access, byte archive, driver denial). No live provider or Billing writes.
+- Staging URL: https://aura-signature-staging-staging.up.railway.app (authenticated synthetic QA only).
+- Remote CI: **30 success / 31 workflows** on the tested application commit. The only failed workflow is maintenance intelligence: four identical failures reproduced on the unmodified main baseline. Treat as separate unresolved regression/fixture issue, not waived. UI, Security, F13 PostgreSQL, assessment-event and PostgreSQL migration checks passed. Phone/tablet Chromium validation at 375px and 768px passed; screenshots preserved at https://github.com/ajebofix/Ajebo-Fix-Aura/actions/runs/49031867382.
+- Production service was rechecked after staging: still attached to main, deployment `be51a35b-4f42-43f4-adf0-561642ff6da6` SUCCESS from December 10. No merge, production migration, real customer record, public report sharing enablement, financial write, email or provider call was performed.
+- Remaining features and release gates above are deliberately not described as complete. Do not approve production until the remaining implementation gaps and separate baseline maintenance failures have been resolved and release scope approved.

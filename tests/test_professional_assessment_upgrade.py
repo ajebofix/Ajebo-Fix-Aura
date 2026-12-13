@@ -3,7 +3,7 @@ from services.assessment_risk_engine import calculate_assessment_risk
 from services.assessment_lifecycle import AssessmentLifecycleService
 from services.assessment_report_builder import build_assessment_report
 from models_professional_assessment import AssessmentFinding, AssessmentReportSnapshot, AssessmentReportVersion
-from models import VehicleAssessment
+from models import VehicleAssessment, User
 from extensions import db
 from test_assessment_lifecycle import _create_context
 
@@ -92,3 +92,68 @@ def test_assessment_payment_requires_native_payment_record():
     inventory["payments"] = [{"invoice_id":"invoice-1","amount":"50000","has_receipt":True,"receipt_document_id":"receipt-1"}]
     assert derive_assessment_payment(ref, inventory)["state"] == "confirmed"
     assert derive_assessment_payment(ref, {"state":"unavailable"})["state"] == "unverified"
+
+
+def test_billing_proposal_authorization_and_retry(app):
+    from test_assessment_draft_persistence import _login, _csrf, _assessment_fixture
+    from models_professional_assessment import BillingTreatmentProposal
+    with app.app_context():
+        _, assessment_id = _assessment_fixture(suffix=97)
+        assessment = db.session.get(VehicleAssessment, assessment_id)
+        advisor = db.session.get(User, assessment.advisor_id)
+        AssessmentLifecycleService.save_draft(assessment_id=assessment.id,
+            actor_user_id=advisor.id, scalar_updates={field:"not_assessed" for field in SYSTEMS})
+        ids = []
+        for visibility in ("client", "advisor"):
+            finding = AssessmentFinding(assessment_id=assessment.id, system="suspension_status",
+                classification="verified", evidence_kind="observation", statement="Synthetic observation",
+                recommendation="Inspect steering", provider="ajebo_fix", priority="essential",
+                visibility=visibility, disclosure_confirmed=visibility=="client", created_by=advisor.id)
+            db.session.add(finding)
+            db.session.flush()
+            ids.append(finding.id)
+        AssessmentLifecycleService.finalize(assessment_id=assessment.id, actor_user_id=advisor.id)
+        db.session.commit()
+        aid, advisor_email = assessment.id, advisor.email
+    path = f"/admin/assessments/{aid}/billing-proposal"
+    payload = {"confirmed": True, "options": [{"code":"A", "title":"Steering",
+        "items":[{"finding_id":ids[0], "category":"labour", "priority":"essential",
+                  "description":"Inspect steering"}]}]}
+    browser = app.test_client()
+    _login(browser, advisor_email)
+    with browser.session_transaction() as session:
+        assert session.get("_user_id"), "Advisor login did not establish a session"
+    headers = {"X-CSRF-Token":_csrf(browser)}
+    item = payload["options"][0]["items"][0]
+    item["finding_id"] = ids[1]
+    rejected = browser.post(path, json=payload, headers=headers)
+    assert rejected.status_code == 400, rejected.headers.get("Location")
+    item["finding_id"] = ids[0]
+    first = browser.post(path, json=payload, headers=headers)
+    assert first.status_code == 200
+    assert first.json["financial_document_created"] is False
+    assert browser.post(path, json=payload, headers=headers).json["proposal_id"] == first.json["proposal_id"]
+    item["description"] = "Changed scope"
+    assert browser.post(path, json=payload, headers=headers).status_code == 409
+    with app.app_context():
+        assert BillingTreatmentProposal.query.filter_by(assessment_id=aid).count() == 1
+
+
+def test_billing_proposal_owner_denied(app):
+    from test_assessment_draft_persistence import _assessment_fixture, _csrf
+    with app.app_context():
+        _, aid = _assessment_fixture(suffix=98)
+        email = db.session.get(VehicleAssessment, aid).consultation.client.email
+    browser = app.test_client()
+    browser.environ_base["REMOTE_ADDR"] = "192.0.2.98"
+    browser.get("/auth/login")
+    response = browser.post("/auth/login", data={"email":email, "password":"Password123",
+        "csrf_token":_csrf(browser)})
+    assert response.status_code in {302,303}, response.status_code
+    with browser.session_transaction() as session:
+        assert session.get("_user_id"), "Owner session absent immediately after login"
+    # Obtain a fresh CSRF token without visiting the owner dashboard.
+    browser.get("/auth/login")
+    response = browser.post(f"/admin/assessments/{aid}/billing-proposal",
+        json={"confirmed":True,"options":[]}, headers={"X-CSRF-Token":_csrf(browser)})
+    assert response.status_code == 403, response.headers.get("Location")

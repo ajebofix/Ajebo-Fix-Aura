@@ -73,3 +73,18 @@ class AssessmentReportVersion(db.Model):
     pdf = db.Column(db.LargeBinary, nullable=False)
     sha256 = db.Column(db.String(64), nullable=False)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class BillingTreatmentProposal(db.Model):
+    """Technical proposal only; no financial authority."""
+    __tablename__ = "billing_treatment_proposals"
+    id = db.Column(db.Integer, primary_key=True)
+    assessment_id = db.Column(db.Integer, db.ForeignKey("vehicle_assessments.id", ondelete="RESTRICT"), nullable=False)
+    revision = db.Column(db.Integer, nullable=False)
+    owner_id = db.Column(db.Integer, nullable=False)
+    vehicle_id = db.Column(db.Integer, nullable=False)
+    requested_by = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    digest = db.Column(db.String(64), nullable=False)
+    payload = db.Column(db.JSON, nullable=False)
+    __table_args__ = (db.UniqueConstraint("assessment_id", "revision", "owner_id", "vehicle_id",
+                                         name="uq_billing_proposal_source"),)

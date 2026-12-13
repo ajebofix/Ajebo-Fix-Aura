@@ -6,7 +6,7 @@
   <title>Prince · Invoice workspace</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/prince_pilot.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/prince_management.css') }}">
-  <script defer src="{{ url_for('static', filename='js/prince_management.js', v='20261213-supplements') }}"></script>
+  <script defer src="{{ url_for('static', filename='js/prince_management.js', v='20261213-auto-payment-reference') }}"></script>
 </head>
 <body>{% set training = config.get("PRINCE_STAGING_LOCKDOWN") %}<main class="pilot-shell management-shell">
   <header class="pilot-header"><img class="brand-logo" src="{{ url_for('static', filename='img/prince-workshop-logo-pilot.jpg') }}" alt="Prince logo" width="52" height="52">
@@ -79,10 +79,10 @@
     {% if payments.invoice_total_kobo > 0 %}
     <form class="assignment-form payment-report-form" data-url="{{ url_for('prince_pilot.report_payment', slug=slug, job_id=job.job_id) }}">
       <h3>{% if training %}Report fictional payment{% else %}Report payment{% endif %}</h3>
-      <label>{% if training %}Training reference{% else %}Internal payment reference{% endif %}<input name="reference" maxlength="53" required placeholder="{{ 'DEMO-TRANSFER-A' if training else 'PAC-PAY-TRANSFER-A' }}"></label>
+      <input type="hidden" name="reference" value="{{ payment_reference }}">
       <label>Method<select name="method" required><option value="transfer">Transfer</option><option value="cash">Cash</option></select></label>
       <label>Amount (₦)<input name="amount" inputmode="decimal" required placeholder="0.00"></label>
-      <p class="tiny">{% if training %}Use unique invented DEMO- references only.{% else %}Use unique PAC-PAY- references from the workshop ledger; never enter bank account details.{% endif %} Deposits and installments are supported after an invoice exists.</p>
+      <p class="tiny">Aura automatically assigns a unique internal payment reference when you record a payment. Never enter bank account details. Deposits and installments are supported after an invoice exists.</p>
       <div class="assign-controls"><button type="submit">Record pending payment</button><span class="payment-feedback" role="status"></span></div>
     </form>
     {% endif %}

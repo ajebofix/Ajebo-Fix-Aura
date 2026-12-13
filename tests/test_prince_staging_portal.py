@@ -1125,8 +1125,9 @@ def test_supplementary_invoice_preserves_partial_payment_and_receipt(approved_qu
         }, headers=headers).status_code == 200
     original = client.post(invoice, json=_invoice_payload(), headers=headers).json["invoice"]
     payment = client.post(invoice + "/payments", json={
-        "reference": "DEMO-SUPPLEMENT-PAID", "method": "transfer", "amount_kobo": 1000000,
+        "method": "transfer", "amount_kobo": 1000000,
     }, headers=headers).json["records"][0]
+    assert payment["reference"].startswith("DEMO-AUTO-")
     purl = invoice + "/payments/" + str(payment["id"])
     assert client.post(purl + "/review", json={
         "decision": "verified", "review_note": "Demo: fictional bank reconciliation confirmed.",

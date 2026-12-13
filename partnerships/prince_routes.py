@@ -10,6 +10,7 @@ import re
 import hashlib
 import hmac
 import json
+import secrets
 from datetime import datetime, timedelta
 
 from flask import Blueprint, abort, current_app, jsonify, redirect, render_template, request, url_for
@@ -2244,6 +2245,7 @@ def invoice_workspace(slug, job_id):
         can_issue=can_issue, categories=ESTIMATE_CATEGORIES,
         payments=_payment_summary(job, record) if record else None,
         supplements=[_supplement_response(r) for r in _supplements(job)] if record else [],
+        payment_reference=_new_payment_reference() if record else None,
     )
 
 
@@ -2485,15 +2487,24 @@ def payment_history(slug, job_id):
     return jsonify(_payment_summary(job, invoice))
 
 
+def _new_payment_reference():
+    # Generated before submission so a retry of the same form cannot create
+    # a second payment. The tenant/reference unique constraint is authoritative.
+    prefix = "DEMO-" if _finance_training() else "PAC-PAY-"
+    return prefix + "AUTO-" + secrets.token_hex(12).upper()
+
+
 @prince_pilot_bp.post("/<slug>/jobs/<int:job_id>/invoice/payments")
 def report_payment(slug, job_id):
     tenant, actor, job, invoice = _payment_scope(slug, job_id, lock=True)
     if request.content_length and request.content_length > 1500:
         abort(413)
     data = request.get_json(silent=True)
-    if not isinstance(data, dict) or set(data) != {"reference", "method", "amount_kobo"}:
+    if not isinstance(data, dict) or set(data) not in ({"reference", "method", "amount_kobo"}, {"method", "amount_kobo"}):
         abort(400)
-    reference = _text(data, "reference", 64, required=True).upper()
+    # Explicit references remain accepted for existing integrations and cached forms.
+    reference = (_text(data, "reference", 64, required=True).upper()
+                 if "reference" in data else _new_payment_reference())
     pattern = (r"DEMO-[A-Z][A-Z0-9-]{2,47}" if _finance_training()
                else r"PAC-PAY-[A-Z][A-Z0-9-]{2,39}")
     if not re.fullmatch(pattern, reference):

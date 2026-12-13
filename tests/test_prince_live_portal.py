@@ -238,11 +238,18 @@ def test_live_finance_requires_release_and_verified_allocation(live, app, client
     assert issued.json["invoice"]["reference"].startswith("INV-PAC-")
     assert post(job + "/invoice", payload).status_code == 409
     path = job + "/invoice/payments"
-    pay = {"reference": "PAC-PAY-TEST-A", "method": "cash", "amount_kobo": 40000}
+    import re
+    invoice_page = client.get(job + "/invoice").get_data(as_text=True)
+    match = re.search(r'<input type="hidden" name="reference" value="(PAC-PAY-AUTO-[A-F0-9]{24})">', invoice_page)
+    assert match and "Aura automatically assigns a unique internal payment reference" in invoice_page
+    second_page = client.get(job + "/invoice").get_data(as_text=True)
+    assert match.group(1) not in second_page
+    pay = {"reference": match.group(1), "method": "cash", "amount_kobo": 40000}
     assert post(path, {**pay, "reference": "DEMO-TEST-A"}).status_code == 400
     reported = post(path, pay)
     assert reported.status_code == 201
     assert reported.json["outstanding_kobo"] == 100000
+    assert reported.json["records"][-1]["reference"] == pay["reference"]
     assert post(path, pay).status_code == 409
     item = path + "/" + str(reported.json["records"][0]["id"])
     assert post(item + "/receipt", {"receipt_attested": True}).status_code == 409

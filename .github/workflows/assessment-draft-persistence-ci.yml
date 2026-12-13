@@ -78,10 +78,10 @@ jobs:
       - name: Bandit assessment lifecycle adapter
         run: bandit -q services/assessment_lifecycle.py services/assessment_route_cutover.py
 
-      - name: Install Chromium for mobile assessment validation
+      - name: Install Chromium and WebKit for mobile assessment validation
         run: |
           pip install playwright
-          python -m playwright install chromium --with-deps
+          python -m playwright install chromium webkit --with-deps
       - name: Validate mobile assessment workspace
         env:
           AURA_ASSESSMENT_SCREENSHOTS: professional-assessment-screenshots

@@ -146,6 +146,17 @@ def submit_billing_proposal(assessment_id):
     if len(ownerships) != 1 or ownerships[0].id != consultation.ownership_id or ownerships[0].user_id != consultation.client_id or consultation.car_id != assessment.car_id:
         abort(409, 'Current ownership could not be verified.')
     data = request.get_json(silent=True)
+    if request.mimetype == 'application/x-www-form-urlencoded':
+        selected = request.form.getlist('finding_id')
+        items = []
+        for raw in selected:
+            if not raw.isdecimal() or len(raw) > 10:
+                abort(400)
+            items.append({'finding_id': int(raw), 'category': request.form.get('category_'+raw),
+                          'priority': request.form.get('priority_'+raw),
+                          'description': request.form.get('description_'+raw)})
+        data = {'confirmed': request.form.get('confirmed') == 'yes',
+                'options': [{'code': request.form.get('option'), 'title': request.form.get('title'), 'items': items}]}
     if not isinstance(data, dict) or set(data) != {'options', 'confirmed'} or data['confirmed'] is not True:
         abort(400)
     findings = AssessmentFinding.query.filter_by(assessment_id=assessment.id, visibility='client', disclosure_confirmed=True).all()
@@ -164,5 +175,8 @@ def submit_billing_proposal(assessment_id):
     except ValueError:
         db.session.rollback()
         abort(400, 'Invalid technical proposal.')
+    if request.mimetype == 'application/x-www-form-urlencoded':
+        flash(f'Technical proposal #{proposal_id} recorded. No financial document created.', 'success')
+        return redirect(url_for('.assessment_billing', consultation_id=consultation.id))
     return jsonify(proposal_id=proposal_id, status='technical_proposal_recorded',
                    financial_document_created=False)

@@ -26,4 +26,4 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install pytest psycopg2-binary 'SQLAlchemy>=2.0,<2.1'
-      - run: python -m pytest --noconftest -q tests/test_billing_treatment_proposal.py tests/test_billing_proposal_persistence.py tests/test_billing_proposal_postgres.py
+      - run: python -m pytest --noconftest -q tests/test_billing_treatment_proposal.py tests/test_billing_proposal_persistence.py tests/test_billing_proposal_postgres.py tests/test_billing_proposal_handoff.py

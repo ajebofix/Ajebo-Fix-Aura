@@ -260,9 +260,22 @@ def test_live_finance_requires_release_and_verified_allocation(live, app, client
         "reversal_attested": True})
     assert reversed_payment.status_code == 200
     assert reversed_payment.json["outstanding_kobo"] == 100000
+    proposal_path = job + "/invoice/supplements"
+    supplement = post(proposal_path, {"expected_version": 0, "discount_kobo": 0,
+        "items": [{"category": "parts", "description": "Additional engine mount",
+                   "quantity": 1, "unit_kobo": 25000}]})
+    assert supplement.status_code == 201
+    assert client.get(proposal_path + "/1/print").status_code == 200
+    assert client.get(path).json["outstanding_kobo"] == 100000
+    assert post(proposal_path + "/1/decision", {"decision": "invoiced",
+        "approval_note": "Written approval of the additional scope and exact total, reference ABC.",
+        "attested": True}).status_code == 200
+    assert client.get(path).json["outstanding_kobo"] == 125000
+    assert client.get(job + "/invoice/statement").status_code == 200
     assert client.get(job + "/clinical").status_code == 404
     app.config["PRINCE_LIVE_FINANCE_APPROVED"] = False
     assert client.get(root + "/finance").status_code == 404
+    assert client.get(job + "/invoice/statement").status_code == 404
 
 
 def _staff_post(client, path, payload):

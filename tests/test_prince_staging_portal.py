@@ -1107,3 +1107,78 @@ def test_operator_denied_clinical_handoff_and_history(stage, client, app, role):
         assert client.get(path).status_code == 404
     for path in (root, root + "/withdraw"):
         assert client.post(path, json={}, headers={"X-CSRF-Token": token}).status_code == 404
+
+
+def test_supplementary_invoice_preserves_partial_payment_and_receipt(approved_quotation, client):
+    assert _log_in(client, role="principal").status_code == 303
+    assert client.get(P + "/manage").status_code == 200
+    with client.session_transaction() as sess:
+        headers = {"X-CSRF-Token": sess["_csrf_token"]}
+    root = approved_quotation.rsplit("/", 1)[0]
+    invoice = root + "/invoice"
+    assert client.post(approved_quotation + "/2/authorization", json=_customer_decision(), headers=headers).status_code == 201
+    for old, new in [("draft", "awaiting_approval"), ("awaiting_approval", "approved")]:
+        assert client.post(root + "/lifecycle", json={
+            "expected_status": old, "new_status": new,
+            "reason": "Demo: fictional approval of workshop scope.",
+            "closure_disposition": None, "follow_up_plan": None,
+        }, headers=headers).status_code == 200
+    original = client.post(invoice, json=_invoice_payload(), headers=headers).json["invoice"]
+    payment = client.post(invoice + "/payments", json={
+        "reference": "DEMO-SUPPLEMENT-PAID", "method": "transfer", "amount_kobo": 1000000,
+    }, headers=headers).json["records"][0]
+    purl = invoice + "/payments/" + str(payment["id"])
+    assert client.post(purl + "/review", json={
+        "decision": "verified", "review_note": "Demo: fictional bank reconciliation confirmed.",
+        "review_attested": True}, headers=headers).status_code == 200
+    receipt = client.post(purl + "/receipt", json={"receipt_attested": True}, headers=headers).json
+    base = invoice + "/supplements"
+    proposal = {"expected_version": 0, "items": [
+        {"category": "parts", "description": "Demo: additional engine mount", "quantity": 2, "unit_kobo": 300000},
+        {"category": "labour", "description": "Demo: additional labour", "quantity": 1, "unit_kobo": 150000}],
+        "discount_kobo": 50000}
+    assert client.post(base, json=proposal).status_code == 400
+    assert client.post(base, json={**proposal, "discount_kobo": 750000}, headers=headers).status_code == 400
+    created = client.post(base, json=proposal, headers=headers)
+    assert created.status_code == 201
+    assert created.json["estimate"]["status"] == "awaiting_approval"
+    assert client.post(base, json=proposal, headers=headers).status_code == 409
+    assert client.get(invoice + "/payments").json["outstanding_kobo"] == 1400100
+    page = client.get(base + "/1/print")
+    assert page.status_code == 200
+    assert b"Projected outstanding if accepted" in page.data and b"21,001.00" in page.data
+    decision = {"decision": "invoiced", "approval_note": "Demo: written acceptance of exact additional items and total.", "attested": True}
+    assert client.post(base + "/1/decision", json={**decision, "attested": False}, headers=headers).status_code == 400
+    assert client.post(base + "/1/decision", json=decision, headers=headers).status_code == 200
+    assert client.post(base + "/1/decision", json=decision, headers=headers).status_code == 409
+    assert client.get(invoice + "/data").json["invoice"] == original
+    ledger = client.get(invoice + "/payments").json
+    assert ledger["invoice_total_kobo"] == 3100100
+    assert ledger["verified_kobo"] == 1000000
+    assert ledger["outstanding_kobo"] == 2100100
+    assert ledger["records"][0]["receipt_reference"] == receipt["reference"]
+    assert client.get(purl + "/receipt/print").status_code == 200
+    statement = client.get(invoice + "/statement")
+    assert statement.status_code == 200
+    assert b"21,001.00" in statement.data and b"Approved supplementary invoice" in statement.data
+    assert "no-store" in statement.headers["Cache-Control"]
+    assert client.get(P + "/finance/data").json["totals"]["outstanding"] == 2100100
+    assert client.post(base, json={**proposal, "expected_version": 1}, headers=headers).status_code == 201
+    assert client.post(base + "/2/decision", json={**decision, "decision": "declined"}, headers=headers).status_code == 200
+    assert client.get(invoice + "/payments").json["outstanding_kobo"] == 2100100
+    final = client.post(invoice + "/payments", json={
+        "reference": "DEMO-SUPPLEMENT-FINAL", "method": "cash", "amount_kobo": 2100100,
+    }, headers=headers)
+    assert final.status_code == 201
+    last_id = final.json["records"][-1]["id"]
+    assert client.post(invoice + f"/payments/{last_id}/review", json={
+        "decision": "verified", "review_note": "Demo: fictional final payment verified.",
+        "review_attested": True}, headers=headers).json["status"] == "settled"
+    assert client.get(P + "/finance/data").json["totals"]["outstanding"] == 0
+    assert client.post("/prince-demo/sign-out", data={"csrf_token": headers["X-CSRF-Token"]}).status_code == 303
+    assert _log_in(client, role="operator-a").status_code == 303
+    assert client.get(P + "/operator").status_code == 200
+    with client.session_transaction() as sess:
+        headers = {"X-CSRF-Token": sess["_csrf_token"]}
+    assert client.get(invoice + "/statement").status_code == 404
+    assert client.post(base, json={**proposal, "expected_version": 2}, headers=headers).status_code == 404

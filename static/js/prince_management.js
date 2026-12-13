@@ -241,6 +241,14 @@
       submit(correction, {categories: [...correction.querySelectorAll('select[name="category"]')].map(field => field.value), correction_attested: correction.elements.correction_attested.checked});
     });
   }
+  for (const decision of document.querySelectorAll(".supplement-decision-form")) {
+    decision.addEventListener("submit", event => {
+      event.preventDefault();
+      submit(decision, {decision: decision.elements.decision.value,
+        approval_note: decision.elements.approval_note.value.trim(),
+        attested: decision.elements.attested.checked});
+    });
+  }
   for (const approval of document.querySelectorAll(".estimate-approve-form")) {
     approval.addEventListener("submit", event => {
       event.preventDefault();

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<title>{{ original.reference }} · {{ "Additional-charge proposal" if proposal else "Consolidated invoice statement" }}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/prince_quotation_print.css') }}">
+<script defer src="{{ url_for('static', filename='js/prince_quotation_print.js') }}"></script></head>
+<body>{% set training = config.get("PRINCE_STAGING_LOCKDOWN") %}
+{% macro money(kobo) %}₦{{ "{:,}".format(kobo // 100) }}.{{ "%02d"|format(kobo % 100) }}{% endmacro %}
+{% macro lines(document, title) %}<h2>{{ title }} · {{ document.reference }}</h2>
+<table class="items"><thead><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr></thead><tbody>
+{% for item in document['items'] %}<tr><td>{{ categories[item.category] }} · {{ item.description }}</td><td>{{ item.quantity }}</td><td>{{ money(item.unit_kobo) }}</td><td>{{ money(item.line_kobo) }}</td></tr>{% endfor %}
+</tbody></table><section class="totals"><div><span>Subtotal</span><strong>{{ money(document.subtotal_kobo) }}</strong></div><div><span>Discount</span><strong>{{ money(document.discount_kobo) }}</strong></div><div><span>Total</span><strong>{{ money(document.total_kobo) }}</strong></div></section>{% endmacro %}
+<nav class="print-toolbar"><a href="{{ url_for('prince_pilot.invoice_workspace', slug=slug, job_id=job_id) }}">Back to invoice</a><button type="button" id="print-quotation">Print / Save as PDF</button><p>Review before sharing. {% if training %}Fictional training document — never share with a real customer.{% else %}Use the approved workshop billing and tax procedure. Save as PDF to share manually.{% endif %}</p></nav>
+<main class="quotation">
+{% if training %}<div class="demo-notice">TRAINING SAMPLE · NOT FOR CUSTOMER ISSUE</div>{% endif %}
+<header class="letterhead"><div class="brand"><img src="{{ url_for('static', filename='img/prince-workshop-logo-pilot.jpg') }}" alt="Prince Automobile Clinic" width="68" height="68"><div><h1>{{ workshop_name }}</h1><p>Workshop services · Powered by Aura</p></div></div>
+<div class="document-title"><strong>{{ "ADDITIONAL-CHARGE PROPOSAL" if proposal else "INVOICE STATEMENT" }}</strong><span>{{ proposal.reference if proposal else original.reference }}</span></div></header>
+<section class="metadata"><div><h2>Prepared for</h2><strong>{{ customer }}</strong><p>{{ vehicle }}</p></div><div><h2>Job #{{ job_id }}</h2><p>Generated {{ generated_at }}</p><p>NGN · {{ {"part_paid": "Partially paid", "settled": "Paid", "unpaid": "Unpaid"}[payments.status] }}</p></div></section>
+{{ lines(original, "Original invoice") }}
+{% for document in supplements %}{{ lines(document, "Approved supplementary invoice") }}{% endfor %}
+<section class="totals"><div><span>Total invoiced</span><strong>{{ money(payments.invoice_total_kobo) }}</strong></div><div><span>Verified payments received</span><strong>{{ money(payments.verified_kobo) }}</strong></div><div class="grand-total"><span>Current outstanding balance</span><strong>{{ money(payments.outstanding_kobo) }}</strong></div></section>
+{% if proposal %}{{ lines(proposal, "Proposed additional items — not yet invoiced") }}<section class="totals"><div class="grand-total"><span>Projected outstanding if accepted</span><strong>{{ money(payments.outstanding_kobo + proposal.total_kobo) }}</strong></div></section><p>These additional items are not yet billed. Written approval of the additional scope and amount is required before additional work or invoicing.</p>{% endif %}
+<section class="terms"><h2>Payment summary</h2><p>Only verified, non-reversed payments are deducted. Pending or rejected payments are not deducted. This is a consolidated workshop account statement, not a tax invoice, receipt, or confirmation of completed repair work.</p></section>
+<footer>{{ workshop_name }} · Powered by Aura</footer></main></body></html>

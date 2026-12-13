@@ -30,7 +30,7 @@ from partnerships.prince_access_policy import (
 from partnerships.prince_models import (
     PrinceAudit, PrinceClinicalHandoff, PrinceClinicalWithdrawal, PrinceCustomer,
     PrinceCustomerAuthorization, PrinceEntryReview,
-    PrinceEstimate, PrinceInvoice, PrinceJob, PrinceJobAssignment,
+    PrinceEstimate, PrinceInvoice, PrinceInvoiceSupplement, PrinceJob, PrinceJobAssignment,
     PrinceJobEntry, PrinceJobTransition, PrinceLiveClinicalPreparation, PrinceMembership, PrincePayment,
     PrincePaymentReversal, PrinceReceipt, PrinceTenant, PrinceVehicle,
 )
@@ -1757,6 +1757,7 @@ def estimate_workspace(slug, job_id):
         authorization=authorization, staff_names=staff_names, estimate_activity=estimate_activity,
         customer_copy_available=customer_copy_available, customer_copy_issued=customer_copy_issued,
         can_correct_categories=can_correct_categories, category_suggestions=category_suggestions,
+        converted_invoice=_invoice_for_job(job) if actor.role == PrinceRole.PRINCIPAL and _finance_available() else None,
         authorization_options=CUSTOMER_DECISIONS[authorization[0]["decision"] if authorization else "not_recorded"],
         authorization_channels=AUTHORIZATION_CHANNELS,
     )
@@ -1770,19 +1771,7 @@ def estimate_history(slug, job_id):
     return jsonify({"job_id": job.id, "versions": _estimate_history(tenant, actor, job)})
 
 
-@prince_pilot_bp.post("/<slug>/jobs/<int:job_id>/estimates")
-def create_estimate_version(slug, job_id):
-    tenant, actor = _scope(slug)
-    job, _, _ = _find_authorized_job(tenant, actor, job_id, lock=True)
-    _allow(actor, tenant, PrinceAction.ESTIMATE_DRAFT, job.assigned_user_id)
-    if job.status == "closed":
-        abort(409)
-    if request.content_length and request.content_length > 24000:
-        abort(413)
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict) or set(data) != {"expected_version", "items", "discount_kobo"}:
-        abort(400)
-    expected = _estimate_amount(data["expected_version"], maximum=1_000_000)
+def _validated_estimate_items(data):
     items = data["items"]
     if not isinstance(items, list) or not 1 <= len(items) <= 30:
         abort(400)
@@ -1814,6 +1803,24 @@ def create_estimate_version(slug, job_id):
     discount = _estimate_amount(data["discount_kobo"])
     if discount > subtotal:
         abort(400)
+
+    return cleaned, subtotal, discount
+
+
+@prince_pilot_bp.post("/<slug>/jobs/<int:job_id>/estimates")
+def create_estimate_version(slug, job_id):
+    tenant, actor = _scope(slug)
+    job, _, _ = _find_authorized_job(tenant, actor, job_id, lock=True)
+    _allow(actor, tenant, PrinceAction.ESTIMATE_DRAFT, job.assigned_user_id)
+    if job.status == "closed":
+        abort(409)
+    if request.content_length and request.content_length > 24000:
+        abort(413)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or set(data) != {"expected_version", "items", "discount_kobo"}:
+        abort(400)
+    expected = _estimate_amount(data["expected_version"], maximum=1_000_000)
+    cleaned, subtotal, discount = _validated_estimate_items(data)
 
     latest = _estimate_latest(tenant.id, job.id)
     if (latest.version if latest else 0) != expected:
@@ -2236,6 +2243,7 @@ def invoice_workspace(slug, job_id):
         authorization_sequence=current.sequence if current else 0,
         can_issue=can_issue, categories=ESTIMATE_CATEGORIES,
         payments=_payment_summary(job, record) if record else None,
+        supplements=[_supplement_response(r) for r in _supplements(job)] if record else [],
     )
 
 
@@ -2294,6 +2302,137 @@ def issue_invoice(slug, job_id):
     return jsonify({"invoice": result}), 201
 
 
+def _supplements(job):
+    return PrinceInvoiceSupplement.query.populate_existing().filter_by(
+        tenant_id=job.tenant_id, job_id=job.id).order_by(PrinceInvoiceSupplement.sequence).all()
+
+
+def _supplement_response(record):
+    return {
+        "sequence": record.sequence,
+        "reference": _finance_ref(f"{'INV' if record.decision == 'invoiced' else 'ADD'}-PAC-{record.job_id:06d}-S{record.sequence:03d}"),
+        "items": [{**item, "description": _public_concern(item["description"])} for item in record.items],
+        "subtotal_kobo": record.subtotal_kobo, "discount_kobo": record.discount_kobo,
+        "total_kobo": record.total_kobo, "status": record.decision or "awaiting_approval",
+        "created_at": _lagos_time(record.created_at),
+        "decision_at": _lagos_time(record.decision_at) if record.decision_at else None,
+    }
+
+
+def _billed_total(job, invoice):
+    return invoice.total_kobo + sum(record.total_kobo for record in _supplements(job)
+                                    if record.decision == "invoiced")
+
+
+@prince_pilot_bp.post("/<slug>/jobs/<int:job_id>/invoice/supplements")
+def create_invoice_supplement(slug, job_id):
+    tenant, actor, job, _, _ = _invoice_scope(slug, job_id, lock=True)
+    invoice = _invoice_for_job(job)
+    if not invoice or job.status == "closed" or not _invoice_response(invoice, job)["authorization_current"]:
+        abort(409)
+    if request.content_length and request.content_length > 24000:
+        abort(413)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or set(data) != {"expected_version", "items", "discount_kobo"}:
+        abort(400)
+    expected = _estimate_amount(data["expected_version"], maximum=1_000_000)
+    cleaned, subtotal, discount = _validated_estimate_items(data)
+    if subtotal <= discount:
+        abort(400)
+    records = _supplements(job)
+    if expected != (records[-1].sequence if records else 0) or any(r.decision is None for r in records):
+        return jsonify({"error": "Resolve the existing additional-charge proposal or reload before adding another."}), 409
+    if _billed_total(job, invoice) + subtotal - discount > ESTIMATE_MAX_KOBO:
+        abort(400)
+    try:
+        record = PrinceInvoiceSupplement(tenant_id=tenant.id, job_id=job.id,
+            sequence=expected + 1, items=cleaned, subtotal_kobo=subtotal,
+            discount_kobo=discount, total_kobo=subtotal-discount, created_by_user_id=actor.user_id)
+        db.session.add(record)
+        db.session.flush()
+        _audit(tenant.id, actor.user_id, _finance_audit("supplement_proposed"), "invoice_supplement", record.id)
+        result = _supplement_response(record)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        return jsonify({"error": "Additional charges not saved. Reload before retrying."}), 409
+    return jsonify({"estimate": result}), 201
+
+
+@prince_pilot_bp.post("/<slug>/jobs/<int:job_id>/invoice/supplements/<int:sequence>/decision")
+def decide_invoice_supplement(slug, job_id, sequence):
+    tenant, actor, job, _, _ = _invoice_scope(slug, job_id, lock=True)
+    invoice = _invoice_for_job(job)
+    if not invoice:
+        abort(404)
+    if request.content_length and request.content_length > 2400:
+        abort(413)
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or set(data) != {"decision", "approval_note", "attested"}:
+        abort(400)
+    decision = data["decision"]
+    note = _text(data, "approval_note", 900, required=True)
+    if (decision not in ("invoiced", "declined") or data["attested"] is not True
+            or len(note) < 20 or PRIVATE_CONTACT_PATTERN.search(note) or not _finance_note_valid(note)):
+        abort(400)
+    record = next((r for r in _supplements(job) if r.sequence == sequence), None)
+    if record is None:
+        abort(404)
+    if record.decision is not None or (decision == "invoiced" and (
+            job.status == "closed" or not _invoice_response(invoice, job)["authorization_current"]
+            or _billed_total(job, invoice) + record.total_kobo > ESTIMATE_MAX_KOBO)):
+        abort(409)
+    try:
+        record.decision = decision
+        record.decision_by_user_id = actor.user_id
+        record.decision_at = datetime.utcnow()
+        record.evidence_reference = note
+        db.session.flush()
+        _audit(tenant.id, actor.user_id, _finance_audit("supplement_" + decision), "invoice_supplement", record.id)
+        result = _supplement_response(record)
+        db.session.commit()
+    except SQLAlchemyError:
+        db.session.rollback()
+        return jsonify({"error": "Decision not saved. Reload before retrying."}), 409
+    return jsonify({"estimate": result})
+
+
+@prince_pilot_bp.get("/<slug>/jobs/<int:job_id>/invoice/statement")
+def print_invoice_statement(slug, job_id):
+    return _print_invoice_document(slug, job_id)
+
+
+@prince_pilot_bp.get("/<slug>/jobs/<int:job_id>/invoice/supplements/<int:sequence>/print")
+def print_invoice_supplement(slug, job_id, sequence):
+    return _print_invoice_document(slug, job_id, sequence)
+
+
+def _print_invoice_document(slug, job_id, sequence=None):
+    tenant, actor, job, customer, vehicle = _invoice_scope(slug, job_id, lock=True)
+    invoice = _invoice_for_job(job)
+    if not invoice:
+        abort(404)
+    original = _invoice_response(invoice, job)
+    records = [_supplement_response(r) for r in _supplements(job)]
+    proposal = next((r for r in records if r["sequence"] == sequence), None) if sequence is not None else None
+    if sequence is not None and (proposal is None or proposal["status"] != "awaiting_approval"):
+        abort(404)
+    if not original["authorization_current"]:
+        abort(409)
+    summary = _payment_summary(job, invoice)
+    response = current_app.make_response(render_template("partnerships/prince_invoice_statement.html",
+        slug=slug, job_id=job.id, workshop_name=tenant.display_name,
+        customer=_public_concern(customer.full_name),
+        vehicle=f"{_public_concern(vehicle.brand)} {_public_concern(vehicle.model)}",
+        original=original, supplements=[r for r in records if r["status"] == "invoiced"],
+        proposal=proposal, payments=summary, categories=ESTIMATE_CATEGORIES,
+        generated_at=_lagos_time(datetime.utcnow())))
+    response.headers["Cache-Control"] = "no-store, private"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
 def _payment_summary(job, invoice):
     records = PrincePayment.query.populate_existing().filter_by(
         tenant_id=job.tenant_id, job_id=job.id,
@@ -2306,11 +2445,12 @@ def _payment_summary(job, invoice):
     verified = sum(p.amount_kobo for p in records if p.decision == "verified" and p.id not in reversals)
     reversed_kobo = sum(p.amount_kobo for p in records if p.id in reversals)
     pending = sum(p.amount_kobo for p in records if p.decision is None)
+    billed = _billed_total(job, invoice)
     return {
-        "invoice_total_kobo": invoice.total_kobo, "verified_kobo": verified,
-        "pending_kobo": pending, "outstanding_kobo": invoice.total_kobo - verified,
+        "invoice_total_kobo": billed, "verified_kobo": verified,
+        "pending_kobo": pending, "outstanding_kobo": billed - verified,
         "reversed_kobo": reversed_kobo,
-        "status": "settled" if verified == invoice.total_kobo else (
+        "status": "settled" if verified == billed else (
             "part_paid" if verified else "unpaid"
         ),
         "records": [{
@@ -2362,7 +2502,7 @@ def report_payment(slug, job_id):
     amount = _estimate_amount(data["amount_kobo"])
     if method not in {"cash", "transfer"} or amount <= 0:
         abort(400)
-    if amount > invoice.total_kobo:
+    if amount > _billed_total(job, invoice):
         return jsonify({"error": "Overpayments require a separate reconciliation workflow."}), 409
     if PrincePayment.query.filter_by(tenant_id=tenant.id, reference=reference).first():
         return jsonify({"error": "This payment reference has already been recorded."}), 409
@@ -2539,11 +2679,16 @@ def _financial_overview(tenant_id):
         .group_by(auth.job_id, auth.estimate_version).subquery()
     )
     invoice = PrinceInvoice
+    supplement = PrinceInvoiceSupplement
+    supplement_rollup = (db.session.query(supplement.job_id.label("job_id"),
+        func.sum(supplement.total_kobo).label("total"))
+        .filter(supplement.tenant_id == tenant_id, supplement.decision == "invoiced")
+        .group_by(supplement.job_id).subquery())
     amounts = ("verified", "pending", "rejected", "reversed", "receipts",
                "historical_receipts", "receipt_pending", "pending_count")
     rows = (
         db.session.query(
-            invoice.job_id, invoice.total_kobo, PrinceCustomer.full_name,
+            invoice.job_id, (invoice.total_kobo + func.coalesce(supplement_rollup.c.total, 0)).label("total_kobo"), PrinceCustomer.full_name,
             PrinceVehicle.brand, PrinceVehicle.model, PrinceJob.status,
             case(((auth.decision == "accepted")
                   & (auth.sequence == invoice.authorization_sequence)
@@ -2556,6 +2701,7 @@ def _financial_overview(tenant_id):
         .join(PrinceVehicle, (PrinceVehicle.id == PrinceJob.vehicle_id)
               & (PrinceVehicle.tenant_id == PrinceJob.tenant_id))
         .outerjoin(rollup, rollup.c.job_id == invoice.job_id)
+        .outerjoin(supplement_rollup, supplement_rollup.c.job_id == invoice.job_id)
         .outerjoin(latest, (latest.c.job_id == invoice.job_id)
                    & (latest.c.version == invoice.estimate_version))
         .outerjoin(auth, (auth.job_id == invoice.job_id)

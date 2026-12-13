@@ -16,7 +16,7 @@
   {% if config.get("PRINCE_STAGING_LOCKDOWN") %}<div class="management-test-banner"><strong>TRAINING ONLY</strong> · Fictional line items and amounts. Start every description and approval note with Demo: or Synthetic:.</div>{% endif %}
   {% macro money(kobo) %}₦{{ "{:,}".format(kobo // 100) }}.{{ "%02d"|format(kobo % 100) }}{% endmacro %}
   {% if latest %}
-  <section class="panel management-panel"><h2>Current estimate · Version {{ latest.version }}</h2><p class="muted">{{ "Internally approved · locked" if latest.internally_approved else "Draft · not approved" }}</p>
+  <section class="panel management-panel"><h2>Current estimate · Version {{ latest.version }}</h2><p class="muted">{{ "Converted to invoice · original preserved" if converted_invoice and converted_invoice.estimate_version == latest.version else ("Internally approved · locked" if latest.internally_approved else "Draft · not approved") }}</p>
     <div class="estimate-table-wrap"><table class="estimate-table"><thead><tr><th>Item</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr></thead><tbody>
     {% for item in latest['items'] %}<tr><td>{{ categories[item.category] }} · {{ item.description }}</td><td>{{ item.quantity }}</td><td>{{ money(item.unit_kobo) }}</td><td>{{ money(item.line_kobo) }}</td></tr>{% endfor %}
     </tbody></table></div>
@@ -68,7 +68,7 @@
     </form>
   </section>{% else %}<p class="tiny">{% if job.job_status == "closed" %}This job is closed. Existing approved estimates remain preserved in the record.{% else %}<strong>Approved estimate preserved.</strong> Line items and prices are locked to protect the audit history. Printing the approved estimate remains available to principals.{% endif %}</p>{% endif %}
   {% if principal and (config.get("PRINCE_STAGING_LOCKDOWN") or (config.get("PRINCE_LIVE_PILOT_LOCKDOWN") and config.get("PRINCE_LIVE_AUTHORIZATION_APPROVED") and config.get("PRINCE_LIVE_FINANCE_APPROVED"))) %}
-  <section class="panel management-panel"><h2>Billing</h2><p><a class="hero-link" href="{{ url_for('prince_pilot.invoice_workspace', slug=slug, job_id=job.job_id) }}">Open invoice workspace</a></p></section>
+  <section class="panel management-panel"><h2>Billing</h2><p><a class="hero-link" href="{{ url_for('prince_pilot.invoice_workspace', slug=slug, job_id=job.job_id) }}">Convert accepted estimate / open invoice &amp; payments</a></p></section>
   {% endif %}
   {% if principal and latest and latest.internally_approved %}
   <section class="panel management-panel">

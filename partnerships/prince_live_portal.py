@@ -111,6 +111,8 @@ AUTHORIZATION_ENDPOINTS = frozenset({
 FINANCE_ENDPOINTS = frozenset({
     "prince_pilot.print_estimate", "prince_pilot.customer_estimate_copy", "prince_pilot.invoice_workspace",
     "prince_pilot.invoice_detail", "prince_pilot.issue_invoice",
+    "prince_pilot.create_invoice_supplement", "prince_pilot.decide_invoice_supplement",
+    "prince_pilot.print_invoice_statement", "prince_pilot.print_invoice_supplement",
     "prince_pilot.payment_history", "prince_pilot.report_payment",
     "prince_pilot.review_payment", "prince_pilot.issue_receipt",
     "prince_pilot.reverse_payment_allocation", "prince_pilot.print_receipt",
@@ -128,6 +130,7 @@ WORKSHOP_BROWSER_ENDPOINTS = frozenset({
 FINANCE_BROWSER_ENDPOINTS = frozenset({
     "prince_pilot.print_estimate", "prince_pilot.customer_estimate_copy",
     "prince_pilot.invoice_workspace", "prince_pilot.print_receipt",
+    "prince_pilot.print_invoice_statement", "prince_pilot.print_invoice_supplement",
     "prince_pilot.principal_finance",
 })
 STAFF_BROWSER_ENDPOINTS = frozenset({

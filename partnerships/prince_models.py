@@ -269,6 +269,39 @@ class PrinceInvoice(db.Model):
     issued_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 
 
+class PrinceInvoiceSupplement(db.Model):
+    """Immutable proposed additional scope; one recorded customer decision."""
+    __tablename__ = "prince_invoice_supplements"
+    __table_args__ = (
+        db.ForeignKeyConstraint(["job_id", "tenant_id"], ["prince_jobs.id", "prince_jobs.tenant_id"],
+                                name="fk_prince_supplement_job_tenant", ondelete="RESTRICT"),
+        db.ForeignKeyConstraint(["job_id"], ["prince_invoices.job_id"],
+                                name="fk_prince_supplement_invoice", ondelete="RESTRICT"),
+        db.UniqueConstraint("job_id", "sequence", name="uq_prince_supplement_sequence"),
+        db.CheckConstraint("sequence > 0 AND subtotal_kobo > 0 AND discount_kobo >= 0 "
+                           "AND total_kobo = subtotal_kobo - discount_kobo AND total_kobo > 0",
+                           name="ck_prince_supplement_totals"),
+        db.CheckConstraint("(decision IS NULL AND decision_by_user_id IS NULL AND decision_at IS NULL AND evidence_reference IS NULL) OR "
+                           "(decision IN ('invoiced', 'declined') AND decision IS NOT NULL AND decision_by_user_id IS NOT NULL "
+                           "AND decision_at IS NOT NULL AND evidence_reference IS NOT NULL)",
+                           name="ck_prince_supplement_decision"),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    tenant_id = db.Column(db.Integer, db.ForeignKey("prince_tenants.id", ondelete="RESTRICT"), nullable=False, index=True)
+    job_id = db.Column(db.Integer, nullable=False, index=True)
+    sequence = db.Column(db.Integer, nullable=False)
+    items = db.Column(db.JSON, nullable=False)
+    subtotal_kobo = db.Column(db.BigInteger, nullable=False)
+    discount_kobo = db.Column(db.BigInteger, nullable=False)
+    total_kobo = db.Column(db.BigInteger, nullable=False)
+    created_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    decision = db.Column(db.String(12))
+    decision_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="RESTRICT"))
+    decision_at = db.Column(db.DateTime)
+    evidence_reference = db.Column(db.Text)
+
+
 class PrinceCustomerAuthorization(db.Model):
     """Principal-recorded customer decision, distinct from internal approval."""
     __tablename__ = "prince_customer_authorizations"

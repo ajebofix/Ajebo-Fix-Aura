@@ -120,11 +120,10 @@ def test_billing_proposal_authorization_and_retry(app):
     payload = {"confirmed": True, "options": [{"code":"A", "title":"Steering",
         "items":[{"finding_id":ids[0], "category":"labour", "priority":"essential",
                   "description":"Inspect steering"}]}]}
-    owner_browser = app.test_client()
-    _login(owner_browser, owner_email)
-    assert owner_browser.post(path, json=payload, headers={"X-CSRF-Token":_csrf(owner_browser)}).status_code in {302,403}
     browser = app.test_client()
     _login(browser, advisor_email)
+    with browser.session_transaction() as session:
+        assert session.get("_user_id"), "Advisor login did not establish a session"
     headers = {"X-CSRF-Token":_csrf(browser)}
     item = payload["options"][0]["items"][0]
     item["finding_id"] = ids[1]
@@ -137,5 +136,10 @@ def test_billing_proposal_authorization_and_retry(app):
     assert browser.post(path, json=payload, headers=headers).json["proposal_id"] == first.json["proposal_id"]
     item["description"] = "Changed scope"
     assert browser.post(path, json=payload, headers=headers).status_code == 409
+    owner_browser = app.test_client()
+    _login(owner_browser, owner_email)
+    with owner_browser.session_transaction() as session:
+        assert session.get("_user_id"), "Owner login did not establish a session"
+    assert owner_browser.post(path, json=payload, headers={"X-CSRF-Token":_csrf(owner_browser)}).status_code == 403
     with app.app_context():
         assert BillingTreatmentProposal.query.filter_by(assessment_id=aid).count() == 1

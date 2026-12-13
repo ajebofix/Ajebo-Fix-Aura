@@ -89,7 +89,7 @@ def save_system(assessment_id):
 @login_required
 def assessment_billing(consultation_id):
     from models import Consultation
-    from models_professional_assessment import ConsultationBillingReference, AssessmentEstimateReference
+    from models_professional_assessment import ConsultationBillingReference, AssessmentEstimateReference, BillingTreatmentProposal
     from services.assessment_billing import CATEGORIES, consultation_inventory, derive_assessment_payment, verified_document
     consultation = Consultation.query.filter_by(id=consultation_id).with_for_update().first_or_404()
     if resolve_vehicle_authority(current_user.id, consultation.car_id) != 'advisor':
@@ -126,7 +126,14 @@ def assessment_billing(consultation_id):
         return redirect(url_for('.assessment_billing', consultation_id=consultation.id))
     findings = AssessmentFinding.query.filter_by(assessment_id=assessment.id, visibility='client', disclosure_confirmed=True).all() if assessment and assessment.is_finalized else []
     links = AssessmentEstimateReference.query.filter_by(assessment_id=assessment.id).all() if assessment else []
-    return render_template('admin/assessment_billing.html', consultation=consultation, payment=derive_assessment_payment(reference, inventory), inventory=inventory, findings=findings, links=links, categories=CATEGORIES)
+    proposal = None
+    if assessment and assessment.is_finalized:
+        from models import CarOwnership
+        ownerships = CarOwnership.query.filter_by(car_id=consultation.car_id, is_active=True).all()
+        if len(ownerships) == 1 and ownerships[0].id == consultation.ownership_id and ownerships[0].user_id == consultation.client_id:
+            proposal = BillingTreatmentProposal.query.filter_by(assessment_id=assessment.id,
+                revision=1, owner_id=consultation.client_id, vehicle_id=consultation.car_id).first()
+    return render_template('admin/assessment_billing.html', proposal=proposal, consultation=consultation, payment=derive_assessment_payment(reference, inventory), inventory=inventory, findings=findings, links=links, categories=CATEGORIES)
 
 
 @professional_assessment_bp.post('/admin/assessments/<int:assessment_id>/billing-proposal')

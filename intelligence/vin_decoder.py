@@ -59,6 +59,10 @@ class VINDecoderService:
 
         return self.provider.decode(vin)
 
+    def preview(self, vin: str) -> IntelligenceResult:
+        """Workshop-only read-only lookup, with no external unique VIN serial."""
+        return self.provider.decode_preview((vin or "").strip().upper())
+
     def update_vehicle_profile(self, car) -> IntelligenceResult:
         """
         Decode VIN and update VehicleProfile.

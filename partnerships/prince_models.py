@@ -19,6 +19,8 @@ class PrinceTenant(db.Model):
     active = db.Column(db.Boolean, nullable=False, default=False)
     intake_enabled = db.Column(db.Boolean, nullable=False, default=False)
     approved_privacy_notice_version = db.Column(db.String(48))
+    vehicle_details_notice_version = db.Column(db.String(48))
+    contact_details_notice_version = db.Column(db.String(48))
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 
 
@@ -35,6 +37,8 @@ class PrinceMembership(db.Model):
     tenant_id = db.Column(db.Integer, db.ForeignKey("prince_tenants.id", ondelete="RESTRICT"), nullable=False, index=True)
     user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True)
     role = db.Column(db.String(20), nullable=False)
+    reset_code_hash = db.Column(db.String(64))
+    reset_code_expires_at = db.Column(db.DateTime)
     active = db.Column(db.Boolean, nullable=False, default=False)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 
@@ -50,6 +54,9 @@ class PrinceCustomer(db.Model):
     phone_ciphertext = db.Column(db.Text)
     email_ciphertext = db.Column(db.Text)
     address_ciphertext = db.Column(db.Text)
+    delivery_address_ciphertext = db.Column(db.Text)
+    alternate_phone_ciphertext = db.Column(db.Text)
+    contact_notice_version = db.Column(db.String(48))
     intake_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     privacy_notice_version = db.Column(db.String(48), nullable=False)
     participation_confirmed = db.Column(db.Boolean, nullable=False)
@@ -75,6 +82,16 @@ class PrinceVehicle(db.Model):
     model = db.Column(db.String(100), nullable=False)
     year = db.Column(db.Integer)
     vin = db.Column(db.String(50))  # Unknown means NULL; never fabricate VIN.
+    colour = db.Column(db.String(60))
+    engine_number = db.Column(db.String(80))
+    registration_number = db.Column(db.String(30))
+    trim = db.Column(db.String(100))
+    engine_type = db.Column(db.String(60))
+    fuel_type = db.Column(db.String(30))
+    transmission = db.Column(db.String(30))
+    body_type = db.Column(db.String(40))
+    odometer_km = db.Column(db.Integer)
+    details_notice_version = db.Column(db.String(48))
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
 
 
@@ -105,6 +122,8 @@ class PrinceJob(db.Model):
     vehicle_id = db.Column(db.Integer, nullable=False)
     assigned_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True)
     reported_concern = db.Column(db.Text)
+    visit_odometer_km = db.Column(db.Integer)
+    visit_notice_version = db.Column(db.String(48))
     status = db.Column(db.String(24), nullable=False, default="draft")
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -248,6 +267,39 @@ class PrinceInvoice(db.Model):
                                   nullable=False)
     issue_reason = db.Column(db.Text, nullable=False)
     issued_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class PrinceInvoiceSupplement(db.Model):
+    """Immutable proposed additional scope; one recorded customer decision."""
+    __tablename__ = "prince_invoice_supplements"
+    __table_args__ = (
+        db.ForeignKeyConstraint(["job_id", "tenant_id"], ["prince_jobs.id", "prince_jobs.tenant_id"],
+                                name="fk_prince_supplement_job_tenant", ondelete="RESTRICT"),
+        db.ForeignKeyConstraint(["job_id"], ["prince_invoices.job_id"],
+                                name="fk_prince_supplement_invoice", ondelete="RESTRICT"),
+        db.UniqueConstraint("job_id", "sequence", name="uq_prince_supplement_sequence"),
+        db.CheckConstraint("sequence > 0 AND subtotal_kobo > 0 AND discount_kobo >= 0 "
+                           "AND total_kobo = subtotal_kobo - discount_kobo AND total_kobo > 0",
+                           name="ck_prince_supplement_totals"),
+        db.CheckConstraint("(decision IS NULL AND decision_by_user_id IS NULL AND decision_at IS NULL AND evidence_reference IS NULL) OR "
+                           "(decision IN ('invoiced', 'declined') AND decision IS NOT NULL AND decision_by_user_id IS NOT NULL "
+                           "AND decision_at IS NOT NULL AND evidence_reference IS NOT NULL)",
+                           name="ck_prince_supplement_decision"),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    tenant_id = db.Column(db.Integer, db.ForeignKey("prince_tenants.id", ondelete="RESTRICT"), nullable=False, index=True)
+    job_id = db.Column(db.Integer, nullable=False, index=True)
+    sequence = db.Column(db.Integer, nullable=False)
+    items = db.Column(db.JSON, nullable=False)
+    subtotal_kobo = db.Column(db.BigInteger, nullable=False)
+    discount_kobo = db.Column(db.BigInteger, nullable=False)
+    total_kobo = db.Column(db.BigInteger, nullable=False)
+    created_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    decision = db.Column(db.String(12))
+    decision_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="RESTRICT"))
+    decision_at = db.Column(db.DateTime)
+    evidence_reference = db.Column(db.Text)
 
 
 class PrinceCustomerAuthorization(db.Model):
@@ -491,3 +543,30 @@ class PrinceAudit(db.Model):
     target_kind = db.Column(db.String(48), nullable=False)
     target_id = db.Column(db.Integer, nullable=False)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class PrinceLiveClinicalPreparation(db.Model):
+    """One consent-bound local preparation per job; no clinical transfer or central record."""
+    __tablename__ = "prince_live_clinical_preparations"
+    __table_args__ = (
+        db.ForeignKeyConstraint(["job_id", "tenant_id"], ["prince_jobs.id", "prince_jobs.tenant_id"],
+                                name="fk_prince_live_prep_job_tenant", ondelete="RESTRICT"),
+        db.UniqueConstraint("job_id", name="uq_prince_live_prep_job"),
+        db.CheckConstraint("consent_channel IN ('written_message', 'signed_document')",
+                           name="ck_prince_live_prep_channel"),
+        db.CheckConstraint("(withdrawn_at IS NULL AND withdrawn_by_user_id IS NULL) OR "
+                           "(withdrawn_at IS NOT NULL AND withdrawn_by_user_id IS NOT NULL)",
+                           name="ck_prince_live_prep_withdrawal"),
+    )
+    id = db.Column(db.Integer, primary_key=True)
+    tenant_id = db.Column(db.Integer, db.ForeignKey("prince_tenants.id", ondelete="RESTRICT"), nullable=False, index=True)
+    job_id = db.Column(db.Integer, nullable=False)
+    identity_token = db.Column(db.String(64), nullable=False)
+    evidence_token = db.Column(db.String(64), nullable=False)
+    notice_version = db.Column(db.String(48), nullable=False)
+    consent_channel = db.Column(db.String(24), nullable=False)
+    evidence_reference = db.Column(db.String(80), nullable=False)
+    recorded_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    recorded_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+    withdrawn_by_user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="RESTRICT"))
+    withdrawn_at = db.Column(db.DateTime)

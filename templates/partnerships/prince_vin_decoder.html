@@ -1,0 +1,17 @@
+<section class="management-job" data-vin-decoder="{{ url_for('prince_pilot.decode_workshop_vin', slug=slug) }}" data-session-url="{{ url_for('prince_pilot.workshop_session', slug=slug) }}">
+  <h3>Aura VIN Decoder</h3>
+  <p class="tiny">Look up vehicle specifications using Aura’s local Mercedes-Benz chassis reference or NHTSA vPIC. For external lookup, only a partial VIN pattern is sent; the unique serial number, customer details and workshop history stay private. Some imported vehicles may return only the make or model family.</p>
+  <button class="primary-btn" type="button" data-vin-lookup>Decode VIN</button>
+  <p data-vin-message role="status" aria-live="polite"></p>
+  <p data-vin-sign-in hidden><a href="{{ url_for('prince_live.sign_in') }}" target="_blank" rel="noopener noreferrer">Sign in again in a new tab</a> — then return here and click Decode VIN. Your entries stay in this tab.</p>
+  <div data-vin-preview hidden><dl data-vin-fields></dl>
+    <button type="button" class="primary-btn" data-vin-apply>Apply selected specifications</button>
+    <p class="tiny">Select the suggestions you have verified. Existing conflicting values are not selected automatically. The lookup does not confirm actual model year for every market, installed engine, identity or ownership. Save the form separately.</p>
+  </div>
+  <details>
+    <summary>Have a factory data card?</summary>
+    <p class="tiny">Paste labelled text from the vehicle’s factory card (VIN or FIN, Model year, Engine number, Paint 1 or Exterior colour). Aura checks the VIN and previews supported details locally without sending the card anywhere. Factory paint and engine serial may differ from the vehicle today. Plate number and odometer must be checked separately.</p>
+    <label>Factory card text<textarea data-vin-card rows="5" maxlength="12000" autocomplete="off" placeholder="VIN: …&#10;Model year: …&#10;Paint 1: …&#10;Engine number: …"></textarea></label>
+    <button type="button" data-vin-card-preview>Preview factory details</button>
+  </details>
+</section>

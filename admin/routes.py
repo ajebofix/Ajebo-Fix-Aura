@@ -136,6 +136,8 @@ def admin_dashboard():
     Advisor dashboard — authoritative overview
     """
 
+    from services.native_billing_handoff import attempt_pending
+    attempt_pending(current_user.id)
     total_events = VehicleEvent.query.count()
     archived_events = VehicleEvent.query.filter(
         VehicleEvent.is_deleted.is_(True)

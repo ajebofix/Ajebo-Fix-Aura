@@ -28,6 +28,13 @@ import json
 client_billing_bp = Blueprint("client_billing", __name__)
 
 
+@client_billing_bp.app_context_processor
+def native_billing_context():
+    from services import native_billing_handoff
+    return {"native_billing_enabled": native_billing_handoff.enabled()}
+
+
+
 
 @client_billing_bp.get("/my-financial-records")
 @login_required
@@ -56,6 +63,10 @@ def advisor_billing_index():
     """Advisor Billing & Accounts hub: clients selected by current ownership."""
     if current_user.role != "admin":
         abort(403)
+    from services import native_billing_handoff as handoff
+    if handoff.enabled():
+        handoff.attempt_pending(current_user.id)
+        return redirect(handoff.BILLING_URL, 303)
     query = request.args.get("q", "").strip()[:80]
     ownerships_query = (
         CarOwnership.query
@@ -701,3 +712,23 @@ def advisor_issue_estimate_email(car_id: int, document_id: str):
     result = make_response(response)
     result.headers["Cache-Control"] = "no-store"
     return result
+
+
+@client_billing_bp.post("/admin/cars/<int:car_id>/billing/native")
+@login_required
+def advisor_native_billing(car_id):
+    from services import native_billing_handoff as handoff
+    from security.access import resolve_vehicle_authority
+    if resolve_vehicle_authority(current_user.id, car_id) != "advisor":
+        abort(403)
+    if not handoff.enabled():
+        return redirect(url_for(".advisor_billing_workspace", car_id=car_id), 303)
+    ownerships = CarOwnership.query.filter_by(car_id=car_id, is_active=True).all()
+    if len(ownerships) != 1 or not ownerships[0].user:
+        abort(409)
+    try:
+        result = handoff.sync_identity(ownerships[0].user, current_user.id, ownerships[0])
+        return redirect(handoff.vehicle_link(result), 303)
+    except BillingBridgeUnavailable:
+        flash("Billing could not confirm the correct client and vehicle. Check the identity before retrying.", "warning")
+        return redirect(url_for("admin.admin_view_vehicle", car_id=car_id), 303)

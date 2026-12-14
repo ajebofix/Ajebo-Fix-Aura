@@ -5,8 +5,27 @@
    for(const el of root.querySelectorAll('[data-total]'))el.textContent=c.sections[el.dataset.total]||'Reopen to refresh';
  }
  progress(JSON.parse(document.querySelector('#initial-counts').textContent));
- function jump(el){el.scrollIntoView({block:'start'});}
- document.querySelector('#jump').onchange=e=>jump(document.getElementById(e.target.value));
+ const picker=document.querySelector('#jump'), sections=[...root.querySelectorAll('.af-section')];
+ function jump(el){if(el)el.scrollIntoView({block:'start'});}
+ function choose(id,scroll=true){
+   const active=sections.find(el=>el.id===id)||sections[0];
+   for(const el of sections)el.hidden=el!==active;
+   picker.value=active.id;
+   if(scroll)jump(active);
+ }
+ picker.onchange=e=>choose(e.target.value);
+ root.querySelectorAll('a[href^="#"]').forEach(link=>link.addEventListener('click',e=>{
+   const id=link.getAttribute('href').slice(1);
+   if(sections.some(el=>el.id===id)){e.preventDefault();choose(id);}
+ }));
+ choose(location.hash.slice(1)||picker.value,false);
+ function globalStatus(){
+   const count=root.querySelectorAll('[data-item][data-version]:not(template *)');
+   const saved=[...count].filter(el=>Number(el.dataset.version)>0).length;
+   document.querySelector('#protocol-save-state').textContent=pending.size ?
+      pending.size+' entries waiting for confirmation · '+saved+' saved' :
+      saved+' entries saved on Aura';
+ }
  function add(section){
    const box=section.querySelector('template').content.firstElementChild.cloneNode(true);
    const kind=box.dataset.kind;
@@ -17,7 +36,7 @@
    return box;
  }
  function changed(box){
-   pending.add(box);
+   pending.add(box);globalStatus();
    box.querySelector('[role=status]').textContent='Waiting to save…';
    box.changed=true;
    clearTimeout(box.timer);box.timer=setTimeout(()=>save(box),750);
@@ -29,7 +48,7 @@
      fields[el.name]=el.type==='checkbox'?(el.checked?'yes':'no'):el.multiple?[...el.selectedOptions].map(o=>o.value).join(','):el.value;
    }
    const status=box.querySelector('[role=status]');
-   box.busy=true;box.changed=false;pending.add(box);
+   box.busy=true;box.changed=false;pending.add(box);globalStatus();
    status.textContent='Saving…';
    try{
      const response=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF-Token':root.dataset.csrf},
@@ -42,7 +61,7 @@
        if(data.interpretation)box.querySelector('[name=Interpretation]').value=data.interpretation;
        status.textContent='Saved · revision '+data.version;
        box.querySelector('summary span').textContent=box.querySelector('[name=State]')?.selectedOptions[0].text||fields['Reported symptom']||fields.Panel||fields.Type||fields.Code||'Saved';
-       pending.delete(box);
+       pending.delete(box);globalStatus();
      }
    }catch(e){status.textContent='Unsaved · '+e.message+' Use Save entry to retry.';}
    finally{box.busy=false;if(box.changed)changed(box);}
@@ -66,5 +85,6 @@
    }
  });
  window.addEventListener('online',()=>pending.forEach(save));
+ globalStatus();
  window.addEventListener('beforeunload',e=>{if(pending.size){e.preventDefault();e.returnValue='';}});
 })();

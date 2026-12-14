@@ -242,10 +242,16 @@ def admin_edit_assessment_cutover(assessment_id: int):
     from services.assessment_protocol import safe_summary, incorporate_coverage
     protocol = safe_summary(assessment.id)
     risk = incorporate_coverage(calculate_assessment_risk(assessment),protocol)
+    from models_professional_assessment import AssessmentFinding, AssessmentEntry
+    saved_counts = {
+        "findings": AssessmentFinding.query.filter_by(assessment_id=assessment.id).count(),
+        "protocol": AssessmentEntry.query.filter_by(assessment_id=assessment.id,kind="protocol").count(),
+        "uploads": AssessmentEntry.query.filter_by(assessment_id=assessment.id,kind="upload").filter(AssessmentEntry.evidence_id.isnot(None)).count(),
+    }
     return render_template(
         "admin/edit_assessment.html",
         assessment=assessment,
-        risk=risk, protocol=protocol,
+        risk=risk, protocol=protocol, saved_counts=saved_counts,
         systems=SYSTEMS, states=STATES, system_values=system_states(assessment),
     )
 

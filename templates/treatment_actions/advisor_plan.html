@@ -147,7 +147,7 @@
        </form>
     </details>
     <p class="muted">Repair Journey custody notes, Treatment Outcomes, the October 18 steering concern, and the Billing ledger remain independent. Record payment only in Billing.</p>
-    <a class="btn btn-secondary" href="{{ url_for('client_billing.advisor_billing_workspace', car_id=plan.car_id) }}">Open separate Billing ledger</a>
+    {% if native_billing_enabled %}<form method="post" action="{{ url_for('client_billing.advisor_native_billing',car_id=plan.car_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-secondary">Open Billing</button></form>{% else %}<a class="btn btn-secondary" href="{{ url_for('client_billing.advisor_billing_workspace', car_id=plan.car_id) }}">Open separate Billing ledger</a>{% endif %}
 </section>
 {% endif %}
 

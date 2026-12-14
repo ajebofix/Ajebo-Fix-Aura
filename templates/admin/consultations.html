@@ -45,7 +45,11 @@ Review incoming requests, manage confirmed sessions, and follow active consultat
 
     <div class="vehicle-name">
         {{ c.car.display_name }}
-        <a href="{{ url_for('professional_assessment.assessment_billing', consultation_id=c.id) }}" class="btn btn-secondary">Assessment fee & estimates</a>
+        {% if native_billing_enabled and c.status in ("scheduled","in_progress","completed") %}<form method="post" action="{{ url_for('professional_assessment.native_billing',consultation_id=c.id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<button class="btn btn-secondary" name="purpose" value="assessment_fee">Assessment fee · Billing</button>
+{% if c.assessment and c.assessment.is_finalized %}<button class="btn btn-secondary" name="purpose" value="repair_estimate">Prepare estimate · Billing</button>{% endif %}
+</form>{% else %}<a href="{{ url_for('professional_assessment.assessment_billing', consultation_id=c.id) }}" class="btn btn-secondary">Assessment fee & estimates</a>{% endif %}
     </div>
 
     <div class="meta">
@@ -112,7 +116,11 @@ Review incoming requests, manage confirmed sessions, and follow active consultat
 
     <div class="vehicle-name">
         {{ c.car.display_name }}
-        <a href="{{ url_for('professional_assessment.assessment_billing', consultation_id=c.id) }}" class="btn btn-secondary">Assessment fee & estimates</a>
+        {% if native_billing_enabled and c.status in ("scheduled","in_progress","completed") %}<form method="post" action="{{ url_for('professional_assessment.native_billing',consultation_id=c.id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<button class="btn btn-secondary" name="purpose" value="assessment_fee">Assessment fee · Billing</button>
+{% if c.assessment and c.assessment.is_finalized %}<button class="btn btn-secondary" name="purpose" value="repair_estimate">Prepare estimate · Billing</button>{% endif %}
+</form>{% else %}<a href="{{ url_for('professional_assessment.assessment_billing', consultation_id=c.id) }}" class="btn btn-secondary">Assessment fee & estimates</a>{% endif %}
     </div>
 
     <div class="meta">
@@ -181,7 +189,11 @@ Review incoming requests, manage confirmed sessions, and follow active consultat
 
     <div class="vehicle-name">
         {{ c.car.display_name }}
-        <a href="{{ url_for('professional_assessment.assessment_billing', consultation_id=c.id) }}" class="btn btn-secondary">Assessment fee & estimates</a>
+        {% if native_billing_enabled and c.status in ("scheduled","in_progress","completed") %}<form method="post" action="{{ url_for('professional_assessment.native_billing',consultation_id=c.id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<button class="btn btn-secondary" name="purpose" value="assessment_fee">Assessment fee · Billing</button>
+{% if c.assessment and c.assessment.is_finalized %}<button class="btn btn-secondary" name="purpose" value="repair_estimate">Prepare estimate · Billing</button>{% endif %}
+</form>{% else %}<a href="{{ url_for('professional_assessment.assessment_billing', consultation_id=c.id) }}" class="btn btn-secondary">Assessment fee & estimates</a>{% endif %}
     </div>
 
     <div class="meta">
@@ -253,7 +265,11 @@ Review incoming requests, manage confirmed sessions, and follow active consultat
 
     <div class="vehicle-name">
         {{ c.car.display_name }}
-        <a href="{{ url_for('professional_assessment.assessment_billing', consultation_id=c.id) }}" class="btn btn-secondary">Assessment fee & estimates</a>
+        {% if native_billing_enabled and c.status in ("scheduled","in_progress","completed") %}<form method="post" action="{{ url_for('professional_assessment.native_billing',consultation_id=c.id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<button class="btn btn-secondary" name="purpose" value="assessment_fee">Assessment fee · Billing</button>
+{% if c.assessment and c.assessment.is_finalized %}<button class="btn btn-secondary" name="purpose" value="repair_estimate">Prepare estimate · Billing</button>{% endif %}
+</form>{% else %}<a href="{{ url_for('professional_assessment.assessment_billing', consultation_id=c.id) }}" class="btn btn-secondary">Assessment fee & estimates</a>{% endif %}
     </div>
 
     <div class="meta">

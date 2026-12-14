@@ -106,6 +106,8 @@ class ClientOnboardingService:
             commit=False,
             initial=True,
         )
+        from services.native_billing_handoff import enqueue_identity
+        enqueue_identity(user)
         db.session.commit()
         return user, result
 

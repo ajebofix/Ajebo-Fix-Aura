@@ -89,3 +89,14 @@ class AssessmentEntry(db.Model):
     payload = db.Column(db.JSON, nullable=False)
     updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
     __table_args__ = (db.UniqueConstraint('assessment_id', 'key', name='uq_assessment_entry_key'),)
+
+
+class BillingIdentitySync(db.Model):
+    """Durable ID-only handoff task; contact details are read from Aura at retry."""
+    __tablename__ = 'billing_identity_sync'
+    key = db.Column(db.String(60), primary_key=True)
+    owner_user_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='RESTRICT'), nullable=False)
+    ownership_id = db.Column(db.Integer, db.ForeignKey('car_ownership.id', ondelete='RESTRICT'))
+    state = db.Column(db.String(20), nullable=False, default='pending')
+    attempts = db.Column(db.Integer, nullable=False, default=0)
+    next_attempt_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)

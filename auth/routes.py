@@ -305,6 +305,9 @@ def signup():
             db.session.add(link)
             code_entry.is_used = True
 
+        if role == "user":
+            from services.native_billing_handoff import enqueue_identity
+            enqueue_identity(user)
         db.session.commit()
     except Exception:
         db.session.rollback()

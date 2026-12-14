@@ -72,6 +72,13 @@ def create_client():
         flash("Aura could not create the client account.", "error")
         return render_template("admin/create_client.html"), 500
 
+    from services import native_billing_handoff as billing
+    if billing.enabled():
+        try:
+            if not billing.attempt_pending(current_user.id, key=f"owner:{user.id}"):
+                raise billing.BillingBridgeUnavailable("Sync pending")
+        except billing.BillingBridgeUnavailable:
+            flash("Aura client saved. Billing sync needs a retry; open the vehicle Billing action after adding it.", "warning")
     return render_template(
         "admin/client_activation.html",
         client=user,
@@ -201,6 +208,8 @@ def add_client_vehicle(user_id: int):
                 commit=False,
             )
 
+        from services.native_billing_handoff import enqueue_identity
+        enqueue_identity(client, ownership)
         db.session.commit()
     except MileageObservationError as exc:
         db.session.rollback()
@@ -223,6 +232,13 @@ def add_client_vehicle(user_id: int):
         flash("Aura could not add the vehicle.", "error")
         return render_template("admin/add_client_vehicle.html", client=client), 500
 
+    from services import native_billing_handoff as billing
+    if billing.enabled():
+        try:
+            if not billing.attempt_pending(current_user.id, key=f"ownership:{ownership.id}"):
+                raise billing.BillingBridgeUnavailable("Sync pending")
+        except billing.BillingBridgeUnavailable:
+            flash("Vehicle saved in Aura. Billing sync will retry when you open Billing for this vehicle.", "warning")
     flash("Vehicle added to the client account.", "success")
     return redirect(url_for("admin.admin_client_profile", user_id=client.id))
 

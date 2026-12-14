@@ -33,3 +33,12 @@
 .af-map button:nth-child(18),.af-map button:nth-child(29){grid-row:9}
 .af-map button:nth-child(19),.af-map button:nth-child(30){grid-row:10}
 .af-map button:nth-child(20),.af-map button:nth-child(31){grid-row:11}
+
+.af-work-nav{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.af-work-nav strong{flex-basis:100%}
+#protocol .af-section[hidden]{display:none!important}
+#protocol .af-top{position:static}
+#protocol :is(section,details,#scope){scroll-margin-top:24px}
+#protocol .af-section>h2{margin-top:0}
+.af-field summary{cursor:pointer}
+.af-field summary::marker{color:#547e85}

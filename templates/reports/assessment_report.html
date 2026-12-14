@@ -254,6 +254,10 @@ class="btn btn-primary btn-block"
 >
 Download PDF Report
 </a>
+{% if report.illustration_count and report.illustration_count <= 16 %}
+<a class="btn btn-secondary" href="{{ url_for('assessment_reports.assessment_report_pdf',assessment_id=report.meta.assessment_id,version=report.version,photos='approved') }}">Download illustrated copy · approved photographs</a>
+<p>Available while photo consent, review and retention remain valid. The archived report stays unchanged.</p>
+{% endif %}
 </section>
 {% endif %}
 

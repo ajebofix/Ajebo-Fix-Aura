@@ -230,6 +230,11 @@ def create_app():
     login_manager.session_protection = "strong"
     login_manager.init_app(app)
 
+    @app.before_request
+    def limit_assessment_photo_request():
+        if request.endpoint == "professional_assessment.capture":
+            request.max_content_length = 17 * 1024 * 1024
+
     init_csrf(app)
     init_rate_limiting(app)
     init_email_verification(app)

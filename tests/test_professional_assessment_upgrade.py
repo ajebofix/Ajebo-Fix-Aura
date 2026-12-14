@@ -242,3 +242,68 @@ def test_apvap_draft_estimate_link_is_idempotent(app, monkeypatch):
     assert b'Panel restoration' in c.get(path).data
     with app.app_context():
         assert AssessmentEstimateReference.query.filter_by(assessment_id=aid).count()==1
+
+
+def test_illustrated_copy_respects_retention_and_preserves_archive(app,monkeypatch):
+    from datetime import datetime,timedelta
+    from io import BytesIO
+    from pypdf import PdfReader
+    from PIL import Image
+    from evidence.storage import StoredEvidenceObject,RetrievedEvidenceObject
+    from evidence.models import VehicleEvidence
+    from test_assessment_draft_persistence import _assessment_fixture,_login,_csrf
+
+    class Store:
+        provider_name='r2'
+
+        def put_bytes(self,object_key,payload,content_type):
+            self.data=payload
+            return StoredEvidenceObject('r2',object_key,len(payload))
+
+        def get_bytes(self,object_key,max_bytes):
+            return RetrievedEvidenceObject('r2',object_key,self.data,len(self.data))
+
+    for key,value in dict(EVIDENCE_IMAGE_INTAKE_ENABLED=True,EVIDENCE_RETRIEVAL_ENABLED=True,
+                          EVIDENCE_RETENTION_DAYS='30',EVIDENCE_RETRIEVAL_GRANT_SECONDS='60').items():
+        monkeypatch.setitem(app.config,key,value)
+    monkeypatch.setitem(app.extensions,'evidence_storage_provider',Store())
+    with app.app_context():
+        email,aid=_assessment_fixture(suffix=95)
+    c=app.test_client()
+    _login(c,email)
+    token=_csrf(c)
+    base=f'/admin/assessments/{aid}'
+    buf=BytesIO()
+    Image.new('RGB',(450,300),'blue').save(buf,'JPEG')
+    buf.seek(0)
+    eid=c.post(base+'/capture',data=dict(csrf_token=token,image=(buf,'test.jpg'),source='camera',consent_confirmed='true')).json['id']
+    with app.app_context():
+        a=db.session.get(VehicleAssessment,aid)
+        owner=a.consultation.client.email
+        e=db.session.get(VehicleEvidence,eid)
+        e.visibility='client'
+        e.review_status='accepted'
+        e.reviewed_at=datetime.utcnow()
+        e.reviewed_by_user_id=a.advisor_id
+        db.session.commit()
+    assert c.post(base+'/findings',data=dict(csrf_token=token,system='bodywork_status',classification='verified',
+        evidence_kind='photo',statement='Example approved panel',evidence_id=str(eid),disclosure_confirmed='yes',illustrate='yes')).status_code==302
+    with app.app_context():
+        a=db.session.get(VehicleAssessment,aid)
+        AssessmentLifecycleService.finalize(assessment_id=aid,actor_user_id=a.advisor_id)
+        db.session.commit()
+    pdf=f'/assessments/{aid}/report.pdf'
+    other=app.test_client()
+    _login(other,owner)
+    archived=other.get(pdf).data
+    assert archived.startswith(b'%PDF')
+    copy=other.get(pdf+'?photos=approved')
+    assert copy.status_code==200
+    pages=PdfReader(BytesIO(copy.data)).pages
+    assert any(len(page.images)>0 for page in pages)
+    assert any('Example approved panel' in page.extract_text() for page in pages)
+    with app.app_context():
+        db.session.get(VehicleEvidence,eid).retention_until=datetime.utcnow()-timedelta(days=1)
+        db.session.commit()
+    assert other.get(pdf+'?photos=approved').status_code==410
+    assert other.get(pdf).data==archived

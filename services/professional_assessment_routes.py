@@ -69,7 +69,8 @@ def findings(assessment_id):
             db.session.add(Entry(assessment_id=assessment.id, kind='attachment',
                 key=f'link:{finding.id}:{value}', author_id=current_user.id,
                 evidence_id=int(value), finding_id=finding.id,
-                payload={field: form.get(field+'_'+value, '')[:400] for field in ('caption', 'annotation', 'captured')}))
+                payload=dict({field: form.get(field+'_'+value, '')[:400] for field in ('caption', 'annotation', 'captured')},
+                    illustrate='yes' if visibility=='client' and form.get('illustrate')=='yes' else 'no')))
         if composer:
             composer.payload = {}
             composer.version += 1

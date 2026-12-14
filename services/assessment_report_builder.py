@@ -179,8 +179,10 @@ def build_assessment_report(*, assessment, use_snapshot=True):
         evidence_ref = None
         if evidence and evidence.car_id == assessment.car_id and evidence.visibility == "client" and evidence.review_status == "accepted" and evidence.storage_state == "available" and not evidence.deleted_at:
             evidence_ref = f"Evidence #{evidence.id} ({evidence.evidence_type})"
-        findings.append({"system": SYSTEMS[row.system], "classification": FINDING_TYPES[row.classification], "area": row.body_area, "statement": row.statement, "kind": row.evidence_kind, "measurement": row.measurement, "recommendation": row.recommendation, "restoration_options": row.restoration_options, "provider": row.provider, "priority": row.priority, "recorded_at": row.created_at.isoformat(), "evidence": evidence_ref})
+        from services.assessment_illustrations import references
+        findings.append({"photos":references(assessment,row), "system": SYSTEMS[row.system], "classification": FINDING_TYPES[row.classification], "area": row.body_area, "statement": row.statement, "kind": row.evidence_kind, "measurement": row.measurement, "recommendation": row.recommendation, "restoration_options": row.restoration_options, "provider": row.provider, "priority": row.priority, "recorded_at": row.created_at.isoformat(), "evidence": evidence_ref})
     report = {
+        "illustration_count": sum(len(f.get("photos",[])) for f in findings),
         "protocol": protocol,
         "reference": f"AF-VHR-{assessment.id:08d}-V1",
         "systems": {SYSTEMS[key]: STATES[value] for key, value in system_states(assessment).items()},

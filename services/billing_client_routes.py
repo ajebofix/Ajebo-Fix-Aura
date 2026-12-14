@@ -728,7 +728,7 @@ def advisor_native_billing(car_id):
         abort(409)
     try:
         result = handoff.sync_identity(ownerships[0].user, current_user.id, ownerships[0])
-        return redirect(handoff.vehicle_link(result), 303)
+        return handoff.navigation_response(handoff.vehicle_link(result))
     except BillingBridgeUnavailable:
         flash("Billing could not confirm the correct client and vehicle. Check the identity before retrying.", "warning")
         return redirect(url_for("admin.admin_view_vehicle", car_id=car_id), 303)

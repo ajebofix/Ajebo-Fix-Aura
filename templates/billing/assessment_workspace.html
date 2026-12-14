@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block aura_area %}Ajebo Fix Billing{% endblock %}
+{% block aura_layout %}form{% endblock %}
+{% block title %}Assessment fee | Billing{% endblock %}
+{% block page_title %}Assessment fee{% endblock %}
+{% block page_subtitle %}Consultation #{{ consultation.id }} · {{ consultation.scheduled_for.strftime('%d %b %Y') }}{% endblock %}
+{% block content %}
+<section class="card" data-aura-panel="lead">
+  <h2>{{ consultation.car.rina_display_name }}</h2>
+  <p>{{ ownership.user.name or 'Registered client' }}{% if ownership.plate_number %} · {{ ownership.plate_number }}{% endif %}</p>
+  <p class="muted">VIN {{ consultation.car.vin }}</p>
+  {% if payment.invoice %}
+    <p>Invoice {{ payment.invoice.number }} · ₦{{ "{:,.2f}".format(payment.invoice.amount|float) }}</p>
+    {% if balance %}<strong>Balance due ₦{{ "{:,.2f}".format(balance|float) }}</strong>{% endif %}
+  {% endif %}
+</section>
+<section class="card">
+  {% if payment.state == 'confirmed' %}
+    <h2>Assessment fee paid</h2>
+    <p>Billing has confirmed the full payment for this consultation.</p>
+  {% else %}
+    <h2>Record payment received</h2>
+    {% if not payment.invoice %}
+      <p>Billing will create an invoice for the full fee you received, including any applicable VAT.</p>
+      {% if has_invoices %}
+        <p class="muted">Already invoiced this fee? <a href="{{ back }}#existing-invoice">Link the existing invoice first</a> to avoid a duplicate.</p>
+      {% endif %}
+    {% endif %}
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="intent" value="{{ intent }}">
+      <input type="hidden" name="action" value="record">
+      <label>Amount received (₦)
+        <input name="amount" type="number" inputmode="decimal" min="0.01" step="0.01"
+               max="{{ balance or '9999999999.99' }}" value="{{ balance or '' }}" required>
+      </label>
+      <label>Date received
+        <input name="paid_on" type="date" value="{{ today }}" max="{{ today }}" required>
+      </label>
+      <label>Payment method
+        <select name="method" required>{% for method in methods %}<option>{{ method }}</option>{% endfor %}</select>
+      </label>
+      <label>Transaction reference (optional)
+        <input name="transaction" maxlength="100" autocomplete="off">
+      </label>
+      <p class="muted">No charge or email will be sent to the client. Repairs require separate approval.</p>
+      <label><input type="checkbox" name="confirmed" value="yes" required> I received this assessment fee for the vehicle above.</label>
+      <div class="button-stack"><button class="btn btn-primary" type="submit">Record assessment payment</button></div>
+    </form>
+  {% endif %}
+</section>
+<a href="{{ back }}">Return to assessment billing</a>
+{% endblock %}

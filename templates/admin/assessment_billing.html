@@ -6,18 +6,25 @@
 {% block content %}
 <section class="card">
 <h2>Assessment fee</h2>
-<p>Consultation: {{ consultation.status|replace('_',' ') }}. Payment: {{ payment.state|replace('_',' ')|title }}.</p>
-<p class="muted">A paid assessment does not authorize repair. Payment confirmation requires native Billing payments tied to an explicitly linked invoice.</p>
+<p><strong>{{ consultation.car.rina_display_name }}</strong> · Consultation #{{ consultation.id }}</p>
+<p>{{ consultation.status|replace('_',' ')|title }} · Payment {{ 'not recorded' if payment.state == 'invoice_not_linked' else payment.state }}</p>
 {% if payment.invoice %}<p>{{ payment.invoice.number }} · {{ payment.invoice.currency }} {{ payment.invoice.amount }}</p>
 {% for receipt in payment.receipts %}<p>Native receipt reference: {{ receipt }}</p>{% endfor %}{% endif %}
-<a class="btn btn-secondary" href="{{ url_for('client_billing.advisor_billing_workspace', car_id=consultation.car_id) }}">Open native Billing workspace</a>
-{% if inventory.state == "linked" and not payment.invoice %}
+<p class="muted">Billing connects this vehicle and client automatically. Recording an assessment payment does not authorize repairs.</p>
+<form method="post" action="{{ url_for('.assessment_workspace', consultation_id=consultation.id) }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="action" value="open">
+  <button class="btn btn-primary">Open native Billing workspace</button>
+</form>
+{% if inventory.state == "linked" and not reference and inventory.documents|selectattr('kind', 'equalto', 'invoice')|list %}
+<details id="existing-invoice"><summary>Already have an assessment invoice?</summary>
 <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="link_fee">
 <label>Assessment fee invoice<select name="document_id" required><option value="">Select native invoice</option>{% for doc in inventory.documents if doc.kind == 'invoice' %}<option value="{{ doc.id }}">{{ doc.number }} · {{ doc.status }} · {{ doc.currency }} {{ doc.amount }}</option>{% endfor %}</select></label>
 <label><input type="checkbox" name="confirmed" value="yes" required> I verified this invoice is for this consultation's assessment fee only.</label>
-<button class="btn btn-primary">Link assessment invoice</button></form>{% endif %}
+<button class="btn btn-primary">Link assessment invoice</button></form></details>{% endif %}
 </section>
 <section class="card"><h2>Repair estimate handoff</h2>
+<a href="{{ url_for('client_billing.advisor_billing_workspace', car_id=consultation.car_id) }}">View all vehicle billing records</a>
 <p class="muted">Create the financial draft in Ajebo Fix Billing. Use these disclosed technical recommendations as scope, then associate a native estimate here. No price or financial record is duplicated in Aura.</p>
 {% for finding in findings if finding.recommendation %}<div class="list-item"><strong>Finding #{{ finding.id }} · {{ finding.priority }}</strong><p>{{ finding.recommendation }}</p></div>{% endfor %}
 {% for item in items %}

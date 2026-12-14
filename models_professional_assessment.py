@@ -73,3 +73,19 @@ class AssessmentReportVersion(db.Model):
     pdf = db.Column(db.LargeBinary, nullable=False)
     sha256 = db.Column(db.String(64), nullable=False)
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow)
+
+
+class AssessmentEntry(db.Model):
+    """Versioned work items scoped to a single assessment. Never a media store."""
+    __tablename__ = 'assessment_entries'
+    id = db.Column(db.Integer, primary_key=True)
+    assessment_id = db.Column(db.Integer, db.ForeignKey('vehicle_assessments.id', ondelete='RESTRICT'), nullable=False)
+    key = db.Column(db.String(100), nullable=False)
+    kind = db.Column(db.String(24), nullable=False)
+    author_id = db.Column(db.Integer, db.ForeignKey('users.id', ondelete='RESTRICT'), nullable=False)
+    evidence_id = db.Column(db.Integer, db.ForeignKey('vehicle_evidence.id', ondelete='SET NULL'))
+    finding_id = db.Column(db.Integer, db.ForeignKey('assessment_findings.id', ondelete='RESTRICT'))
+    version = db.Column(db.Integer, nullable=False, default=1)
+    payload = db.Column(db.JSON, nullable=False)
+    updated_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, onupdate=datetime.utcnow)
+    __table_args__ = (db.UniqueConstraint('assessment_id', 'key', name='uq_assessment_entry_key'),)

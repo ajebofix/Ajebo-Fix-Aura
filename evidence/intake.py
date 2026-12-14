@@ -152,6 +152,7 @@ def create_image_evidence(
     source_channel: str = "web",
     storage_provider: EvidenceStorageProvider | None = None,
     storage_config: Mapping[str, object] | None = None,
+    assessment_upload=None,
 ) -> EvidenceIntakeResult:
     """Persist one sanitized image while preserving DB/object compensation rules."""
 
@@ -200,7 +201,11 @@ def create_image_evidence(
                 "Private evidence storage is not configured."
             ) from exc
 
-    sanitized: SanitizedEvidenceImage = sanitize_evidence_image(
+    sanitizer = sanitize_evidence_image
+    if assessment_upload is not None:
+        from evidence.assessment_media import sanitize_field_image
+        sanitizer = sanitize_field_image
+    sanitized: SanitizedEvidenceImage = sanitizer(
         file_stream,
         declared_content_type=declared_content_type,
     )
@@ -231,6 +236,10 @@ def create_image_evidence(
 
     try:
         db.session.add(evidence)
+        if assessment_upload is not None:
+            db.session.flush()
+            assessment_upload.evidence_id = evidence.id
+            db.session.add(assessment_upload)
         db.session.commit()
     except SQLAlchemyError as exc:
         db.session.rollback()

@@ -114,14 +114,22 @@ def assessment_report_pdf(assessment_id):
         abort(404, "Archived report version unavailable")
     else:
         pdf_bytes = build_assessment_pdf(report=report)
+    illustrated = request.args.get("photos") == "approved"
+    if illustrated:
+        if not archived or requested_version != report["version"]:
+            abort(404)
+        from services.assessment_illustrations import illustrated_copy
+        pdf_bytes = illustrated_copy(assessment, report)
     if archived:
-        db.session.add(AssessmentReportAccess(assessment_id=assessment.id, user_id=current_user.id, report_version=requested_version, action="download"))
+        db.session.add(AssessmentReportAccess(assessment_id=assessment.id, user_id=current_user.id, report_version=requested_version, action="illustrated" if illustrated else "download"))
         db.session.commit()
 
     raw_identifier = assessment.vin or f"assessment_{assessment.id}"
     safe_identifier = re.sub(r"[^A-Za-z0-9_-]+", "_", raw_identifier).strip("_")
     filename = f"Ajebo_Fix_Vehicle_Health_Risk_Report_{safe_identifier}_{requested_version}.pdf"
 
+    if illustrated:
+        filename = "Illustrated_" + filename
     return Response(
         pdf_bytes,
         mimetype="application/pdf",

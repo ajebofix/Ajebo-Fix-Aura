@@ -173,6 +173,9 @@ def build_assessment_pdf(*, report: dict) -> bytes:
     health = report["current_health_status"]
     risk = report["risk"]
 
+    story.append(_paragraph("AJEBO FIX   /   AURA", styles["section"]))
+    if report.get("illustrated"):
+        story.append(_paragraph("ILLUSTRATED COPY · Current approved photographs", styles["table_label"]))
     story.append(_paragraph("Vehicle Health & Risk Report", styles["title"]))
     story.append(
         _paragraph(
@@ -280,7 +283,7 @@ def build_assessment_pdf(*, report: dict) -> bytes:
             )
             story.append(Spacer(1, 4 * mm))
     else:
-        story.append(_paragraph("No immediate risks identified at this time.", styles["muted"]))
+        story.append(_paragraph("No additional risks documented. Review inspection limits.", styles["muted"]))
 
     urgency = report["urgency_classification"]
     story.append(_section_title("4. Urgency Classification", styles["section"]))
@@ -320,6 +323,15 @@ def build_assessment_pdf(*, report: dict) -> bytes:
         )
     )
 
+    field = report.get("protocol")
+    if field:
+        story.append(PageBreak())
+        story.append(_section_title("Inspection coverage & professional review", styles["section"]))
+        story.append(_paragraph(f"{field['assessed']} of {field['applicable']} applicable items assessed, {field['excluded']} excluded.", styles["body"]))
+        story.append(_paragraph("Limited to documented checks. This report does not certify roadworthiness.", styles["muted"]))
+        for line in field["lines"]:
+            story.append(_paragraph(line["label"] + " / " + line["date"][:10] + " / Professional #" + str(line["author"]), styles["table_label"]))
+            story.append(_paragraph(line["text"], styles["body"]))
     if report.get("findings"):
         story.append(PageBreak())
         story.append(_section_title("Evidence-led findings and restoration", styles["section"]))
@@ -328,6 +340,10 @@ def build_assessment_pdf(*, report: dict) -> bytes:
             for key, label in (("area", "Area"), ("statement", "Finding"), ("kind", "Evidence type"), ("measurement", "Measurement"), ("evidence", "Evidence reference"), ("recommendation", "Recommendation"), ("restoration_options", "Options"), ("priority", "Priority"), ("provider", "Provider"), ("recorded_at", "Recorded")):
                 if finding.get(key):
                     story.append(_paragraph(f"{label}: {finding[key]}", styles["table_value"]))
+            for media_id, image_bytes in finding.get("illustrations", []):
+                from reportlab.platypus import Image as ReportImage, KeepTogether
+                story.append(KeepTogether([ReportImage(BytesIO(image_bytes), width=155*mm, height=90*mm, kind="proportional"),
+                    _paragraph(f"{finding['system']} / Evidence #{media_id}", styles["muted"])]))
             story.append(Spacer(1, 4 * mm))
     if report.get("addenda"):
         story.append(PageBreak())

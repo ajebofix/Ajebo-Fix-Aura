@@ -68,6 +68,11 @@ Professional inspection record, risk profiling, and treatment planning.
 <section class="card">
 
 <h2>Risk Summary</h2>
+{% if protocol %}
+<p>{{ protocol.assessed }} of {{ protocol.applicable }} applicable checkpoints assessed. {{ protocol.excluded }} excluded.</p>
+<details><summary>Review APVAP client wording before finalization</summary>
+{% for line in protocol.lines %}<p><strong>{{ line.label }}</strong> · {{ line.text }}</p>{% else %}No field summaries marked for release.{% endfor %}
+</details>{% endif %}
 
 <div class="dashboard-grid">
 
@@ -93,6 +98,7 @@ Professional inspection record, risk profiling, and treatment planning.
 
 
 
+<a class="btn btn-primary btn-block" href="{{ url_for('professional_assessment.protocol',assessment_id=assessment.id) }}">Open field assessment · APVAP</a>
 <form method="post">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 

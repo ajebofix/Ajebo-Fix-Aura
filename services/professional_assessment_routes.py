@@ -11,6 +11,8 @@ from security.access import resolve_vehicle_authority
 from services.assessment_systems import SYSTEMS, BODY_AREAS, FINDING_TYPES, EVIDENCE_KINDS, STATES, system_states
 
 professional_assessment_bp = Blueprint('professional_assessment', __name__)
+from services.assessment_protocol import protocol
+professional_assessment_bp.route("/admin/assessments/<int:assessment_id>/protocol", methods=["GET", "POST"])(protocol)
 
 
 professional_assessment_bp.post('/admin/assessments/<int:assessment_id>/capture')(capture)
@@ -67,7 +69,8 @@ def findings(assessment_id):
             db.session.add(Entry(assessment_id=assessment.id, kind='attachment',
                 key=f'link:{finding.id}:{value}', author_id=current_user.id,
                 evidence_id=int(value), finding_id=finding.id,
-                payload={field: form.get(field+'_'+value, '')[:400] for field in ('caption', 'annotation', 'captured')}))
+                payload=dict({field: form.get(field+'_'+value, '')[:400] for field in ('caption', 'annotation', 'captured')},
+                    illustrate='yes' if visibility=='client' and form.get('illustrate')=='yes' else 'no')))
         if composer:
             composer.payload = {}
             composer.version += 1
@@ -101,7 +104,8 @@ def save_system(assessment_id):
     from services.assessment_lifecycle import AssessmentLifecycleService
     from services.assessment_risk_engine import calculate_assessment_risk
     AssessmentLifecycleService.save_draft(assessment_id=assessment.id, actor_user_id=current_user.id, scalar_updates={field: value})
-    risk = calculate_assessment_risk(assessment)
+    from services.assessment_protocol import safe_summary, incorporate_coverage
+    risk = incorporate_coverage(calculate_assessment_risk(assessment),safe_summary(assessment.id))
     db.session.commit()
     return jsonify(saved=value, risk=risk)
 
@@ -118,6 +122,11 @@ def assessment_billing(consultation_id):
     inventory = consultation_inventory(consultation, current_user.id)
     reference = db.session.get(ConsultationBillingReference, consultation.id)
     assessment = consultation.assessment
+    items = []
+    if assessment and assessment.is_finalized and inventory.get('state') == 'linked':
+        for item in Entry.query.filter_by(assessment_id=assessment.id,kind='protocol'):
+            if item.key.startswith('handoff-'):
+                items.append(item.payload)
     if request.method == 'POST':
         action = request.form.get('action')
         if request.form.get('confirmed') != 'yes':
@@ -147,4 +156,4 @@ def assessment_billing(consultation_id):
         return redirect(url_for('.assessment_billing', consultation_id=consultation.id))
     findings = AssessmentFinding.query.filter_by(assessment_id=assessment.id, visibility='client', disclosure_confirmed=True).all() if assessment and assessment.is_finalized else []
     links = AssessmentEstimateReference.query.filter_by(assessment_id=assessment.id).all() if assessment else []
-    return render_template('admin/assessment_billing.html', consultation=consultation, payment=derive_assessment_payment(reference, inventory), inventory=inventory, findings=findings, links=links, categories=CATEGORIES)
+    return render_template('admin/assessment_billing.html', consultation=consultation, payment=derive_assessment_payment(reference, inventory), inventory=inventory, findings=findings, links=links, categories=CATEGORIES, items=items)

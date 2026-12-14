@@ -12,3 +12,24 @@
 .af-choices label:focus-within{outline:3px solid #b98122}
 .af-field [role=status]{font-weight:600;line-height:1.5}
 .af-field [data-error=true]{color:#c55131}
+.af-top{position:sticky;top:0;z-index:4;display:grid;gap:6px;background:#102c31!important;color:#fff!important;padding:12px!important}
+.af-top :is(strong,p,a){color:white!important;margin:0}
+.af-top select{background:white;color:#123}
+#protocol :is(section,details,#scope){scroll-margin-top:260px}
+#protocol summary{cursor:pointer}
+.af-map{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;background:#183c40;border-radius:48px;padding:24px 8px}
+.af-map .btn{font-size:13px;white-space:normal;padding:5px;color:#173337;background:#e0efec}
+.af-map button:nth-child(-n+9){grid-column:2}
+.af-map button:nth-child(n+10):nth-child(-n+20){grid-column:1}
+.af-map button:nth-child(n+21){grid-column:3}
+.af-map button:nth-child(10),.af-map button:nth-child(21){grid-row:1}
+.af-map button:nth-child(11),.af-map button:nth-child(22){grid-row:2}
+.af-map button:nth-child(12),.af-map button:nth-child(23){grid-row:3}
+.af-map button:nth-child(13),.af-map button:nth-child(24){grid-row:4}
+.af-map button:nth-child(14),.af-map button:nth-child(25){grid-row:5}
+.af-map button:nth-child(15),.af-map button:nth-child(26){grid-row:6}
+.af-map button:nth-child(16),.af-map button:nth-child(27){grid-row:7}
+.af-map button:nth-child(17),.af-map button:nth-child(28){grid-row:8}
+.af-map button:nth-child(18),.af-map button:nth-child(29){grid-row:9}
+.af-map button:nth-child(19),.af-map button:nth-child(30){grid-row:10}
+.af-map button:nth-child(20),.af-map button:nth-child(31){grid-row:11}

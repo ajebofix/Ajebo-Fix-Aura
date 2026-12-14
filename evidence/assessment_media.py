@@ -9,7 +9,7 @@ from evidence.image_sanitizer import (
     _FORMAT_POLICY, _encode_without_metadata, _read_bounded,
 )
 
-register_heif_opener(thumbnails=False, depth_images=False, auxiliary_images=False)
+register_heif_opener(thumbnails=False, depth_images=False)
 _decode = BoundedSemaphore(1)
 LIMIT = 16 * 1024 * 1024
 

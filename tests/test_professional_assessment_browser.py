@@ -53,6 +53,15 @@ def test_professional_assessment_mobile(app, tmp_path, engine):
                 assert page.locator("input[type=file][multiple]:not([capture])").count()==2
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
                 page.screenshot(path=str(output/f"professional-findings-{width}.png"),full_page=True)
+                response=page.goto(f"http://aura.test/admin/assessments/{assessment_id}/protocol")
+                assert response and response.status==200
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
+                box=page.locator('[data-item="pt-2-1"]')
+                box.locator('summary').click()
+                box.locator('[name=State]').select_option('monitoring' if width==375 else 'attention')
+                box.locator('[role=status]').filter(has_text='Saved').wait_for(timeout=8000)
+                page.reload()
+                assert box.locator('[name=State]').input_value()==('monitoring' if width==375 else 'attention')
                 page.close()
         finally:
             browser.close()

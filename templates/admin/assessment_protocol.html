@@ -1,0 +1,92 @@
+{% extends 'base.html' %}
+{% block aura_area %}Advisor operations{% endblock %}
+{% block aura_layout %}form{% endblock %}
+{% block title %}Assessment protocol{% endblock %}
+{% block page_title %}Field assessment{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{{ url_for('static',filename='css/assessment-field.css') }}">
+<div id="protocol" class="af-field" data-csrf="{{ csrf_token() }}">
+<div class="af-top card">
+<a href="{{ url_for('admin.admin_edit_assessment',assessment_id=a.id) }}">← Systems & final review</a>
+<strong>{{ a.car.brand }} {{ a.car.model }} · #{{ a.id }}</strong>
+<p id="coverage" role="status"></p>
+<select id="jump" aria-label="Jump to section">
+<option value="scope">Visit & safety</option>
+{% for k,v in titles.items() if k!='scope' %}<option value="{{ k }}">{{ v }}</option>{% endfor %}
+{% for area in grid %}<option value="area{{ loop.index }}">{{ area }}</option>{% endfor %}
+</select>
+<a class="btn btn-secondary" href="{{ url_for('professional_assessment.findings',assessment_id=a.id) }}">+ Finding & photos</a>
+</div>
+{% macro select(name, choices, val) %}
+<select name="{{ name }}"><option value="">Unrecorded</option>{% for choice in choices %}<option {% if choice==val %}selected{% endif %}>{{ choice }}</option>{% endfor %}</select>
+{% endmacro %}
+{% macro record(key,kind,label) %}
+{% set row=values.get(key,{}) %}
+<details data-item="{{ key }}" data-kind="{{ kind }}" data-version="{{ versions.get(key,0) }}">
+<summary>{{ label }} · <span>{{ states.get(row.State,'Not assessed') if kind=='pt' else (row.get('Reported symptom') or row.get('Panel') or row.get('Code') or row.get('Type') or ('Saved' if row else 'New')) }}</span></summary>
+{% if kind=='scope' %}
+<p>Combine visit types. Reopen after saving configuration to refresh applicable components.</p>
+{% for t in types %}<label><input type="checkbox" name="{{ t }}" {% if row.get(t)=='yes' %}checked{% endif %}> {{ t }}</label>{% endfor %}
+{% elif kind=='pt' %}
+<label>Status<select name="State">{% for value,text in states.items() %}<option value="{{ value }}" {% if row.State==value %}selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>
+{% else %}
+<label>Related concern, investigation or checkpoint<select name="Related"><option value="">Independent</option>
+{% for ref,other in values.items() if ref!=key and ref!='scope' %}<option value="{{ ref }}" {% if row.Related==ref %}selected{% endif %}>{{ ref }} · {{ (other.get('Reported symptom') or other.get('Concern or fault') or other.get('Observation') or other.get('Code') or '')[:54] }}</option>{% endfor %}
+</select></label>
+{% endif %}
+{% for name in (['Observation','Reason'] if kind=='pt' else fields[kind].split('|')) %}
+<label>{{ name }}
+{% if name in options %}{{ select(name, options[name], row.get(name)) }}
+{% elif name=='Finding' %}<select name="Finding"><option value="">Choose finding</option>{% for finding in findings %}<option value="{{ finding.id }}" {% if row.Finding==finding.id|string %}selected{% endif %}>#{{ finding.id }} · {{ finding.statement[:65] }}</option>{% endfor %}</select>
+{% else %}<textarea name="{{ name }}" maxlength="2000" rows="2">{{ row.get(name,'') }}</textarea>{% endif %}
+</label>
+{% endfor %}
+{% if kind=='scan' %}<label><input type="checkbox" name="Seal" {% if row.Seal=='yes' %}checked disabled{% endif %}> Preserve original code, phase, freeze frame, live data and scan time</label>{% endif %}
+{% if kind=='measurement' %}<p>Interpretation requires a reference and its source.</p>{% endif %}
+{% if evidence %}<label>Link existing evidence<select name="Evidence" multiple>{% for e in evidence %}<option value="{{ e.id }}" {% if e.id|string in row.get('Evidence','').split(',') %}selected{% endif %}>#{{ e.id }} · {{ e.uploaded_at }} · {{ e.review_status }}</option>{% endfor %}</select></label>{% endif %}
+{% if kind!='handoff' %}
+<label>Client summary only<textarea name="Client summary" maxlength="2000">{{ row.get('Client summary','') }}</textarea></label>
+<label><input type="checkbox" name="Release" {% if row.get('Release')=='yes' %}checked{% endif %}> Include this reviewed wording in the final report</label>
+{% endif %}
+<button type="button" class="btn btn-secondary" data-save>Save entry</button><p role="status"></p>
+</details>
+{% endmacro %}
+{% if focus %}<section class="card"><h2>Visit priorities</h2>
+{% for key,label in titles.items() if key in focus %}<a class="btn btn-secondary" href="#{{ key }}">{{ label }}</a>{% endfor %}
+{% if values.scope.Facilities=='Mobile' %}<p>Document access limits. Leave lift-dependent checks unassessed until a workshop review.</p>{% endif %}</section>{% endif %}
+<div id="scope" class="card">{{ record('scope','scope','Visit & safety') }}</div>
+{% for kind,title in titles.items() if kind!='scope' %}
+<section class="card" id="{{ kind }}">
+<h2>{{ title }}</h2>
+{% if kind=='panel' %}
+<p>Front at top · select an area to record a restoration option.</p>
+<div class="af-map">
+{% for label in options.Panel %}<button type="button" class="btn btn-secondary" data-panel="{{ label }}">{{ label }}</button>{% endfor %}
+</div>
+{% elif kind=='scan' %}<p><a href="{{ url_for('historical_ingestion.import_document',car_id=a.car_id,source_type='standalone_document',purpose='diagnostic_document') }}">Import diagnostic PDF for private review</a> · Review consent and processing before import. Return here and select the stored evidence. Save the original scan before any authorized clearing. A code alone does not establish failure.</p>
+{% elif kind=='handoff' %}<p>Internal working items only. Create pricing and request approval in Ajebo Fix Billing.</p>
+{% elif kind=='concern' %}<p>Customer-reported history. Record corroboration separately in an investigation.</p>
+{% endif %}
+{% for key in values if key.startswith(kind+'-') %}{{ record(key,kind,title) }}{% endfor %}
+<template>{{ record('',kind,title) }}</template>
+<button type="button" data-new="{{ kind }}" class="btn btn-secondary">+ {{ title }}</button>
+</section>
+{% endfor %}
+{% for area,points in grid.items() %}
+<section class="card" id="area{{ loop.index }}">
+<h2>{{ area }} <small data-total="{{ area }}">{{ counts.sections[area] }}</small></h2>
+{% if area=='Electric drive' %}<p>Specialist work locked pending qualification and equipment verification.</p>{% endif %}
+{% for key,name in points.items() %}{{ record(key,'pt',name) }}{% endfor %}
+</section>
+{% endfor %}
+<section class="card"><h2>Rina · documentation prompts</h2><p>Rules-based suggestions for review. Refresh after saving.</p>
+{% for change in changes %}<p>Change from last finalized assessment under this ownership · {{ change }}</p>{% endfor %}
+{% for key,row in values.items() %}
+{% if row.get('State') in ['attention','critical'] and not row.get('Evidence') %}<p>{{ key }} · consider attaching a supporting image.</p>{% endif %}
+{% if key.startswith('measurement-') and not (row.Reference and row.Source) %}<p>{{ row.Type }} · verify the manufacturer reference before interpreting.</p>{% endif %}
+{% if key.startswith('scan-') and not row.Related %}<p>{{ row.Code }} · link the investigation and preserve the original scan.</p>{% endif %}
+{% endfor %}</section>
+</div>
+<script id="initial-counts" type="application/json">{{ counts|tojson }}</script>
+<script src="{{ url_for('static',filename='js/assessment-protocol.js') }}" defer></script>
+{% endblock %}

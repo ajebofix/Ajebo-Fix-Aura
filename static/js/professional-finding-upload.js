@@ -51,15 +51,39 @@
   }
   function card(file,source,existing) {
     if (images.children.length >= 16) {byId('message').textContent='16 attachments maximum.';return;}
-    if (existing && cards.has(existing)) return;
+    if (existing && (!/^\d{1,9}$/.test(existing)||cards.has(existing))) return;
     const box = add(images,'article'), status = add(box,'p','Waiting for consent');
     status.role='status';
-    let uri, id, active=false, removed=false;
-    if (file) {
-      const preview = add(box,'img');
-      preview.alt='Preview unavailable on this browser. Verify the saved file before use.';
-      uri=URL.createObjectURL(file);
-      preview.src=uri;
+    let id, active=false, removed=false;
+    const preview = add(box,'img');
+    preview.hidden=true;
+    preview.alt='Private evidence preview';
+    function show(file) {
+      const reader = new FileReader();
+      reader.onload=()=>{
+        if(removed)return;
+        preview.onload=()=>{preview.hidden=false;};
+        preview.src=reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+    async function verify() {
+      if(!id||removed)return;
+      const data={method:'POST',headers:{'X-CSRF-Token':token},cache:'no-store'};
+      try {
+        const grant=await fetch('/evidence/'+id+'/grant',data);
+        if(!grant.ok||grant.redirected)throw Error();
+        const {grant_token,content_endpoint}=await grant.json();
+        if(content_endpoint!=='/evidence/'+id+'/content'||!grant_token)throw Error();
+        const file=await fetch(content_endpoint,{...data,body:new URLSearchParams({grant_token})});
+        if(!file.ok||file.redirected)throw Error();
+        const blob=await file.blob();
+        if(!['image/jpeg','image/png','image/webp'].includes(blob.type)||blob.size>5242880)throw Error();
+        show(blob);
+        status.textContent='Private image verified · #'+id;
+      } catch {
+        status.textContent='Preview unavailable · #'+id+' · verify in evidence review';
+      }
     }
     const bar = add(box,'progress'); bar.max=100; bar.value=0;
     const again = button(box,'Retry upload',()=>enqueue());
@@ -67,18 +91,20 @@
     const remove=button(box,'Detach',()=>{
       if(active)return;
       removed=true;
-      if(uri)URL.revokeObjectURL(uri);
+
       if(id)cards.delete(id);
       box.remove();changed();
     });
     function linked(value) {
       id=String(value);
       if(cards.has(id)){
-        if(uri)URL.revokeObjectURL(uri);
+
         box.remove();byId('message').textContent='Already attached · #'+id;return;
       }
       cards.set(id,box);
-      status.textContent='Stored privately · #'+id;
+      status.textContent=(existing?'Selected · #':'Stored privately · #')+id;
+      button(box,'View stored photo',verify);
+      if(!existing)verify();
       status.dataset.error='false';
       bar.hidden=again.hidden=true;
       const input=add(box,'input');input.type='hidden';input.name='evidence_id';input.value=id;

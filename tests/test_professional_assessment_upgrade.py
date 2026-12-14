@@ -158,5 +158,161 @@ def test_field_photos_and_resume(app, monkeypatch):
     with app.app_context():
         assert AssessmentEntry.query.filter_by(kind="attachment", assessment_id=aid).count() == 4
     other = app.test_client()
-    _login(other, owner)
-    assert other.post(path+"/capture", data={"csrf_token":_csrf(other)}).status_code in (302,403)
+    with app.app_context():
+        _login(other, owner)
+        with other.session_transaction() as session:
+            assert int(session["_user_id"]) == db.session.get(VehicleAssessment,aid).consultation.client_id
+        assert other.post(path+"/capture", data={"csrf_token":_csrf(other)}).status_code == 403
+
+
+def test_apvap_protocol_lexus(app):
+    from test_assessment_draft_persistence import _assessment_fixture, _login, _csrf
+    from pypdf import PdfReader
+    from io import BytesIO
+    with app.app_context():
+        email, aid = _assessment_fixture(suffix=98)
+        a = db.session.get(VehicleAssessment, aid)
+        a.car.brand, a.car.model = 'Lexus','GS'
+        advisor = a.advisor_id
+        db.session.commit()
+    c = app.test_client()
+    _login(c,email)
+    base = f'/admin/assessments/{aid}'
+    headers = {'X-CSRF-Token':_csrf(c)}
+
+    def post(key, fields, version=0):
+        return c.post(base+'/protocol',json=dict(key=key,fields=fields,version=version),headers=headers)
+
+    assert c.get(base+'/protocol').status_code == 200
+    assert post('scope',{'Preliminary':'yes','Bodywork & restoration':'yes','Powertrain':'Hybrid'}).status_code==200
+    assert post('pt-0-0',{'State':'not_applicable'}).status_code==422
+    assert post('pt-13-0',{'State':'healthy'}).status_code==403
+    assert post('pt-2-1',{'State':'critical','Observation':'PRIVATE_MARKER'}).json['counts']['critical']
+    assert post('pt-2-1',{'State':'healthy'}).status_code==409
+    assert post('road-0000000000000000',{'Performed':'Yes'}).status_code==422
+    concern='concern-0000000000000001'
+    assert post(concern,{'Reported symptom':'Heavy steering','Release':'yes','Client summary':'Steering concern reported'}).status_code==200
+    assert post('concern-0000000000000002',{'Reported symptom':'Oil loss'}).status_code==200
+    assert post('investigation-0000000000000001',{'Related':concern,'Hypotheses':'Unresolved'}).status_code==200
+    assert post('measurement-0000000000000001',{'Type':'Synthetic test','Value':'11.9','Unit':'V'}).json['interpretation']=='Requires verification'
+    for n,method in enumerate(['Polishing','Panel replacement']):
+        assert post('panel-'+str(n)*16,{'Panel':'Bonnet','Method':method}).status_code==200
+    assert c.get(base+'/protocol').status_code==200
+    with app.app_context():
+        AssessmentLifecycleService.save_draft(assessment_id=aid, actor_user_id=advisor,scalar_updates={s:'healthy' for s in SYSTEMS})
+        AssessmentLifecycleService.finalize(assessment_id=aid,actor_user_id=advisor)
+        db.session.commit()
+        report=build_assessment_report(assessment=db.session.get(VehicleAssessment,aid))
+        assert report['risk']['level']=='critical' and report['risk']['score'] is None
+        assert report['protocol']['assessed']==1
+        pdf=db.session.get(AssessmentReportVersion,(aid,report['version'])).pdf
+        text=' '.join(p.extract_text() for p in PdfReader(BytesIO(pdf)).pages)
+        assert 'Steering concern reported' in text and 'PRIVATE_MARKER' not in text
+    assert post('pt-2-1',{'State':'healthy'},1).status_code==409
+
+
+def test_apvap_draft_estimate_link_is_idempotent(app, monkeypatch):
+    from test_assessment_draft_persistence import _assessment_fixture, _login, _csrf
+    from models_professional_assessment import AssessmentEstimateReference
+    from services import assessment_billing
+    import uuid
+    with app.app_context():
+        email, aid = _assessment_fixture(suffix=99)
+        a = db.session.get(VehicleAssessment, aid)
+        cid = a.consultation_id
+        f = AssessmentFinding(assessment_id=aid,system='bodywork_status',classification='verified',
+            evidence_kind='observation',statement='Synthetic paint mark',recommendation='Review finish',
+            provider='collaborator',priority='optional',visibility='client',disclosure_confirmed=True,created_by=a.advisor_id)
+        db.session.add(f)
+        db.session.commit()
+        fid = f.id
+    c=app.test_client()
+    _login(c,email)
+    token=_csrf(c)
+    fields={'Finding':str(fid),'Category':'Labour','Treatment option':'A','Description':'Panel restoration','Quantity':'1'}
+    assert c.post(f'/admin/assessments/{aid}/protocol',json={'key':'handoff-1111111111111111','fields':fields,'version':0},
+                  headers={'X-CSRF-Token':token}).status_code==200
+    with app.app_context():
+        a=db.session.get(VehicleAssessment,aid)
+        AssessmentLifecycleService.finalize(assessment_id=aid,actor_user_id=a.advisor_id)
+        db.session.commit()
+    doc={'kind':'estimate','status':'draft','native_created':True,'number':'SYNTHETIC','id':str(uuid.uuid4())}
+    monkeypatch.setattr(assessment_billing,'advisor_billing_inventory',lambda **kwargs:dict(state='linked',documents=[doc],payments=[]))
+    path=f'/admin/consultations/{cid}/assessment-billing'
+    data=dict(csrf_token=token,confirmed='yes',action='link_estimate',document_id=doc['id'],finding_id=fid,option='A',category='labour')
+    for _ in range(2):
+        assert c.post(path,data=data).status_code==302
+    assert b'Panel restoration' in c.get(path).data
+    with app.app_context():
+        assert AssessmentEstimateReference.query.filter_by(assessment_id=aid).count()==1
+
+
+def test_illustrated_copy_respects_retention_and_preserves_archive(app,monkeypatch):
+    from datetime import datetime,timedelta
+    from io import BytesIO
+    from pypdf import PdfReader
+    from PIL import Image
+    from evidence.storage import StoredEvidenceObject,RetrievedEvidenceObject
+    from evidence.models import VehicleEvidence
+    from test_assessment_draft_persistence import _assessment_fixture,_login,_csrf
+
+    class Store:
+        provider_name='r2'
+
+        def put_bytes(self,object_key,payload,content_type):
+            self.data=payload
+            return StoredEvidenceObject('r2',object_key,len(payload))
+
+        def get_bytes(self,object_key,max_bytes):
+            return RetrievedEvidenceObject('r2',object_key,self.data,len(self.data))
+
+    for key,value in dict(EVIDENCE_IMAGE_INTAKE_ENABLED=True,EVIDENCE_RETRIEVAL_ENABLED=True,
+                          EVIDENCE_RETENTION_DAYS='30',EVIDENCE_RETRIEVAL_GRANT_SECONDS='60').items():
+        monkeypatch.setitem(app.config,key,value)
+    monkeypatch.setitem(app.extensions,'evidence_storage_provider',Store())
+    with app.app_context():
+        email,aid=_assessment_fixture(suffix=95)
+    c=app.test_client()
+    _login(c,email)
+    token=_csrf(c)
+    base=f'/admin/assessments/{aid}'
+    buf=BytesIO()
+    Image.new('RGB',(450,300),'blue').save(buf,'JPEG')
+    buf.seek(0)
+    eid=c.post(base+'/capture',data=dict(csrf_token=token,image=(buf,'test.jpg'),source='camera',consent_confirmed='true')).json['id']
+    with app.app_context():
+        a=db.session.get(VehicleAssessment,aid)
+        owner=a.consultation.client.email
+        e=db.session.get(VehicleEvidence,eid)
+        e.visibility='client'
+        e.review_status='accepted'
+        e.reviewed_at=datetime.utcnow()
+        e.reviewed_by_user_id=a.advisor_id
+        db.session.commit()
+    assert c.post(base+'/findings',data=dict(csrf_token=token,system='bodywork_status',classification='verified',
+        evidence_kind='photo',statement='Example approved panel',evidence_id=str(eid),disclosure_confirmed='yes',illustrate='yes')).status_code==302
+    with app.app_context():
+        a=db.session.get(VehicleAssessment,aid)
+        AssessmentLifecycleService.finalize(assessment_id=aid,actor_user_id=a.advisor_id)
+        db.session.commit()
+    pdf=f'/assessments/{aid}/report.pdf'
+    other=app.test_client()
+    # conftest keeps a Flask app context alive. Give the owner a separate
+    # context so Flask-Login cannot reuse the advisor cached on g.
+    with app.app_context():
+        from test_assessment_download_authorization import _login as login_owner
+        login_owner(other,owner)
+        with other.session_transaction() as session:
+            assert int(session["_user_id"]) == db.session.get(VehicleAssessment,aid).consultation.client_id
+        archived=other.get(pdf).data
+        assert archived.startswith(b'%PDF')
+        copy=other.get(pdf+'?photos=approved')
+        assert copy.status_code==200
+        pages=PdfReader(BytesIO(copy.data)).pages
+        assert any(len(page.images)>0 for page in pages)
+        assert any('Example approved panel' in page.extract_text() for page in pages)
+        with app.app_context():
+            db.session.get(VehicleEvidence,eid).retention_until=datetime.utcnow()-timedelta(days=1)
+            db.session.commit()
+        assert other.get(pdf+'?photos=approved').status_code==410
+        assert other.get(pdf).data==archived

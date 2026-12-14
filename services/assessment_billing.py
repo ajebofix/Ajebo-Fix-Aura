@@ -28,6 +28,9 @@ def derive_assessment_payment(reference, inventory):
     if not invoice:
         return {'state': 'unverified', 'invoice': None, 'receipts': []}
     payments = [p for p in inventory.get('payments', []) if p.get('invoice_id') == invoice['id']]
+    ids = [p.get("id") for p in payments if p.get("id")]
+    if len(ids) != len(set(ids)):
+        return {'state': 'unverified', 'invoice': invoice, 'receipts': []}
     total = Decimal(invoice['amount'])
     settled = sum((Decimal(p['amount']) for p in payments), Decimal('0'))
     receipts = [p['receipt_document_id'] for p in payments if p.get('has_receipt') and p.get('receipt_document_id')]

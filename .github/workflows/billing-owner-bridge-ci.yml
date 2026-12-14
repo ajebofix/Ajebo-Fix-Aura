@@ -6,6 +6,11 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "services/billing_client_bridge.py"
+      - "services/assessment_billing.py"
+      - "services/professional_assessment_routes.py"
+      - "templates/admin/assessment_billing.html"
+      - "templates/billing/assessment_workspace.html"
+      - "tests/test_assessment_fee_workspace.py"
       - "services/billing_accounts_delivery.py"
       - "services/client_repair_progress.py"
       - "services/repair_progress.py"
@@ -75,6 +80,8 @@ jobs:
           tests/test_aura_brand_splash.py
       - name: Run owner billing security and read-only tests
         run: pytest -q --tb=short tests/test_billing_client_bridge.py tests/test_client_repair_progress.py tests/test_billing_accounts_delivery.py tests/test_billing_advisor_issue.py tests/test_billing_invoice_receipt_delivery.py
+      - name: Verify consultation fee workflow with synthetic Billing responses
+        run: pytest -q --tb=short tests/test_assessment_fee_workspace.py
       - name: Ruff new billing code
         run: >-
           ruff check

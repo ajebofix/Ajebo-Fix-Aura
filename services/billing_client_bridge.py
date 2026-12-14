@@ -330,7 +330,8 @@ def client_billing_document(
 
 
 def advisor_billing_inventory(
-    *, car_id: int, owner_user_id: int, advisor_user_id: int, vin: str
+    *, car_id: int, owner_user_id: int, advisor_user_id: int, vin: str,
+    invoice_id: str | None = None,
 ) -> dict:
     """List native Billing document references for one admin-verified vehicle.
 
@@ -350,23 +351,34 @@ def advisor_billing_inventory(
     vin_value = _normalise_vin(vin)
     if len(vin_value) != 17:
         return empty
-    endpoint = os.getenv("AURA_BILLING_BRIDGE_URL", "").strip()
-    parsed = urlparse(endpoint)
-    if (
-        parsed.scheme != "https"
-        or parsed.hostname != "odtctmjhkcphyaozpcup.supabase.co"
-        or parsed.path != "/functions/v1/aura-billing-bridge"
-        or parsed.username or parsed.password or parsed.query or parsed.fragment
-    ):
-        raise BillingBridgeUnavailable("Invalid restricted Billing gateway")
-
-    body, signature_headers = sign_billing_request({
+    payload = {
         "action": "advisor_documents",
         "car_id": car_id,
         "owner_user_id": owner_user_id,
         "advisor_user_id": advisor_user_id,
         "vin": vin_value,
-    })
+    }
+    if invoice_id:
+        payload["invoice_id"] = invoice_id
+    return _advisor_inventory_response(signed_advisor_request(payload))
+
+
+def signed_advisor_request(payload: dict) -> dict:
+    """Post only to the pinned Billing gateway. Never follow redirects."""
+    if not client_billing_feature_enabled():
+        raise BillingBridgeUnavailable("Billing disabled")
+    endpoint = os.getenv("AURA_BILLING_BRIDGE_URL", "").strip()
+    parsed = urlparse(endpoint)
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname != "odtctmjhkcphyaozpcup.supabase.co"
+        or parsed.netloc != parsed.hostname
+        or parsed.path != "/functions/v1/aura-billing-bridge"
+        or parsed.username or parsed.password or parsed.query or parsed.fragment
+    ):
+        raise BillingBridgeUnavailable("Invalid restricted Billing gateway")
+
+    body, signature_headers = sign_billing_request(payload)
     try:
         resp = requests.post(
             endpoint, data=body,
@@ -380,7 +392,13 @@ def advisor_billing_inventory(
         resp.raise_for_status()
         data = resp.json()
     except (requests.RequestException, ValueError) as exc:
-        raise BillingBridgeUnavailable("Billing document inventory unavailable") from exc
+        raise BillingBridgeUnavailable("Billing service unavailable") from exc
+    if not isinstance(data, dict):
+        raise BillingBridgeUnavailable("Invalid Billing response")
+    return data
+
+
+def _advisor_inventory_response(data: dict) -> dict:
     if not isinstance(data, dict) or data.get("state") not in {
         "linked", "not_linked", "not_published",
     }:

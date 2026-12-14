@@ -1,7 +1,9 @@
 """Professional field findings; no new media store or financial ledger."""
-from flask import Blueprint, abort, flash, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, jsonify, make_response, redirect, render_template, request, url_for
 from flask_login import login_required, current_user
 
+from sqlalchemy.exc import IntegrityError
+from services import assessment_billing as fees
 from extensions import db
 from models import VehicleAssessment
 from models_professional_assessment import AssessmentFinding
@@ -156,4 +158,71 @@ def assessment_billing(consultation_id):
         return redirect(url_for('.assessment_billing', consultation_id=consultation.id))
     findings = AssessmentFinding.query.filter_by(assessment_id=assessment.id, visibility='client', disclosure_confirmed=True).all() if assessment and assessment.is_finalized else []
     links = AssessmentEstimateReference.query.filter_by(assessment_id=assessment.id).all() if assessment else []
-    return render_template('admin/assessment_billing.html', consultation=consultation, payment=derive_assessment_payment(reference, inventory), inventory=inventory, findings=findings, links=links, categories=CATEGORIES, items=items)
+    payment_inventory = inventory
+    if reference and inventory['state'] == 'linked':
+        # The general register is capped. Look up the exact fee even on a busy vehicle.
+        if len(inventory['documents']) == 75 or len(inventory.get('payments', [])) == 100:
+            payment_inventory = consultation_inventory(consultation, current_user.id, reference)
+    response = make_response(render_template(
+        'admin/assessment_billing.html', consultation=consultation,
+        payment=derive_assessment_payment(reference, payment_inventory), reference=reference,
+        inventory=inventory, findings=findings, links=links, categories=CATEGORIES, items=items))
+    response.headers['Cache-Control'] = 'private, no-store'
+    return response
+
+
+@professional_assessment_bp.route('/admin/consultations/<int:consultation_id>/assessment-billing/workspace',
+                                  methods=['GET', 'POST'])
+@login_required
+def assessment_workspace(consultation_id):
+    from models import Consultation
+    from models_professional_assessment import ConsultationBillingReference
+
+    writing = request.method == 'POST'
+    query = Consultation.query.filter_by(id=consultation_id)
+    consultation = (query.with_for_update() if writing else query).first_or_404()
+    if resolve_vehicle_authority(current_user.id, consultation.car_id) != 'advisor':
+        abort(403)
+    ownership = fees.current_ownership(consultation, lock=writing)
+    back = url_for('.assessment_billing', consultation_id=consultation_id)
+    workspace = url_for('.assessment_workspace', consultation_id=consultation_id)
+    action = request.form.get('action') if writing else 'view'
+    if writing and action not in ('open', 'record'):
+        abort(400)
+    try:
+        if not ownership:
+            raise fees.FeeReviewRequired('Check the current owner of this vehicle before opening Billing.')
+        reference = db.session.get(ConsultationBillingReference, consultation.id)
+        context = fees.fee_context(consultation, current_user.id, reference)
+        if action == 'open':
+            fees.submit_fee_action(consultation, ownership, context)
+            db.session.commit()
+            return redirect(workspace, 303)
+        inventory = fees.consultation_inventory(consultation, current_user.id, reference)
+        payment = fees.derive_assessment_payment(reference, inventory)
+        intent = None
+        if payment['state'] != 'confirmed':
+            intent = fees.fee_intent(context, payment, inventory)
+        if action == 'record':
+            if not intent:
+                raise fees.FeeReviewRequired('This assessment fee is already paid.')
+            details = fees.payment_details(request.form, intent)
+            fees.submit_fee_action(consultation, ownership, intent, details=details)
+            db.session.commit()
+            flash('Assessment payment recorded in Billing.', 'success')
+            return redirect(back, 303)
+        response = make_response(render_template(
+            'billing/assessment_workspace.html', consultation=consultation, ownership=ownership,
+            payment=payment, back=back, today=fees.lagos_today(), methods=fees.METHODS,
+            has_invoices=any(d['kind'] == 'invoice' and d['native_created'] for d in inventory['documents']),
+            balance=intent and intent['expected_balance'],
+            intent=intent and fees.intent_signer().dumps(intent)))
+        response.headers['Cache-Control'] = 'private, no-store'
+        return response
+    except fees.FeeReviewRequired as exc:
+        db.session.rollback()
+        flash(str(exc), 'warning')
+    except (fees.BillingBridgeUnavailable, IntegrityError):
+        db.session.rollback()
+        flash('Billing could not verify the result. Reopen the workspace to check before retrying.', 'warning')
+    return redirect(back, 303)

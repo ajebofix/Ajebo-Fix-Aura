@@ -1,4 +1,4 @@
-// Ajebo Fix Billing → Aura: purpose-derived Ed25519 signed, read-only projection.
+// Ajebo Fix Billing ↔ Aura: signed projections and scoped advisor actions.
 // Verify Aura signatures using its published key, with timestamp and nonce replay controls.
 // The Billing service-role key never leaves the Supabase function environment.
 const PROJECT_URL = Deno.env.get("SUPABASE_URL") || "";
@@ -106,6 +106,24 @@ Deno.serve(async (req: Request): Promise<Response> => {
       return respond(400, { error: "Invalid request" });
     }
 
+    if (payload?.action === "open_assessment" || payload?.action === "record_assessment") {
+      // Billing resolves the signed advisor through its private staff mapping.
+      if (![payload.advisor_user_id, payload.consultation_id, payload.ownership_id]
+          .every(id => Number.isSafeInteger(id) && id > 0) || vin !== payload.vin ||
+          (payload.invoice_id !== null && !uuid(payload.invoice_id))) {
+        return respond(400, {error: "Invalid assessment context"});
+      }
+      const result = await fetch(`${PROJECT_URL}/rest/v1/rpc/aura_assessment_fee`, {
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(7000),
+        headers: {"apikey": SERVICE_KEY, "authorization": `Bearer ${SERVICE_KEY}`,
+                  "content-type": "application/json"},
+        body: JSON.stringify({p_request: payload}),
+      });
+      if (!result.ok) throw new Error("Assessment transaction unavailable");
+      const data = await result.json();
+      return respond(200, {state: data.state, consultation_id: data.consultation_id,
+                           invoice_id: data.invoice_id, payment_id: data.payment_id});
+    }
     const isAdvisorPreview = payload?.action === "advisor_preview";
     const isAdvisorInventory = payload?.action === "advisor_documents";
     const isAdvisorIssue = payload?.action === "issue_document";
@@ -125,10 +143,14 @@ Deno.serve(async (req: Request): Promise<Response> => {
         normaliseVin(vehicles[0].vin) !== vin) return respond(200, empty("not_linked"));
 
     if (isAdvisorInventory) {
+      if (payload.invoice_id !== undefined && !uuid(payload.invoice_id)) {
+        return respond(400, {error: "Invalid invoice"});
+      }
+      const feeFilter = payload.invoice_id ? `&doc_type=eq.invoice&id=eq.${payload.invoice_id}` : "";
       // Only authenticated advisors can request this signed inventory.
       // The same grant + exact full VIN + active owner binding has been checked.
       const rows = await fromBilling("billing_documents",
-        `select=id,doc_type,doc_number,status,issue_date,currency_symbol,total,job_id,receipt_kind,created_by,superseded_at,share_revoked_at&client_id=eq.${clientId}&vehicle_id=eq.${vehicleId}&order=created_at.desc&limit=75`);
+        `select=id,doc_type,doc_number,status,issue_date,currency_symbol,total,job_id,receipt_kind,created_by,superseded_at,share_revoked_at&client_id=eq.${clientId}&vehicle_id=eq.${vehicleId}${feeFilter}&order=created_at.desc&limit=75`);
       const releases = await fromBilling("aura_billing_published_documents",
         `select=document_id&aura_car_id=eq.${carId}&revoked_at=is.null&limit=100`);
       const published = new Set(releases.map(p => p.document_id).filter(uuid));

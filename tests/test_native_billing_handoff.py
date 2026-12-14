@@ -1,6 +1,8 @@
 """Synthetic bridge tests: no production data or financial documents written."""
 from uuid import uuid4
 from urllib.parse import parse_qs, urlsplit
+from html import unescape
+import re
 
 from extensions import db
 from models import VehicleAssessment, CarOwnership
@@ -8,6 +10,15 @@ from models_professional_assessment import AssessmentFinding, AssessmentEntry, B
 from services import native_billing_handoff as handoff
 from services.billing_client_bridge import BillingBridgeUnavailable
 from test_assessment_draft_persistence import _assessment_fixture, _login, _csrf
+
+
+def _billing_destination(result):
+    assert result.status_code == 200
+    assert "form-action 'self'" in result.headers['Content-Security-Policy']
+    assert b'native-billing-navigation.js' in result.data
+    match = re.search(r'id="native-billing-destination" href="([^"]+)"', result.get_data(as_text=True))
+    assert match
+    return unescape(match.group(1))
 
 
 def test_native_fee_reopens_exact_billing_document(app, client, monkeypatch):
@@ -29,8 +40,7 @@ def test_native_fee_reopens_exact_billing_document(app, client, monkeypatch):
     path = f'/admin/consultations/{cid}/native-billing'
     for _ in range(2):
         result = client.post(path, data={'purpose':'assessment_fee','csrf_token':_csrf(client)})
-        assert result.status_code == 303
-        url=urlsplit(result.location)
+        url=urlsplit(_billing_destination(result))
         assert url.hostname=='ajebo-fix-billing.vercel.app'
         assert parse_qs(url.query)=={'aura_open':['document'],'id':[document_id]}
     assert db.session.get(ConsultationBillingReference,cid).invoice_id==document_id
@@ -121,5 +131,5 @@ def test_reviewed_checkpoint_context_opens_draft_without_inventing_repairs(app, 
                     consultation_id=cid, client_id=str(uuid4()), vehicle_id=str(uuid4()), job_id=str(uuid4()))
     monkeypatch.setattr(handoff,'signed_advisor_request',gateway)
     result = client.post(f'/admin/consultations/{cid}/native-billing', data={'purpose':'repair_estimate','csrf_token':_csrf(client)})
-    assert result.status_code == 303 and parse_qs(urlsplit(result.location).query)['aura_open'] == ['job']
+    assert parse_qs(urlsplit(_billing_destination(result)).query)['aura_open'] == ['job']
     assert db.session.get(VehicleAssessment,aid).status == 'draft'

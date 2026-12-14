@@ -254,4 +254,4 @@ def native_billing(consultation_id):
         db.session.rollback()
         flash(str(exc) if isinstance(exc, fees.BillingBridgeUnavailable) else 'Billing link conflict. No duplicate was created.', 'warning')
         return redirect(url_for('admin.admin_consultations'), 303)
-    return redirect(target, 303)
+    return handoff.navigation_response(target)

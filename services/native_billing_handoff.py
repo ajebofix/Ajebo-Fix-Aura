@@ -5,8 +5,9 @@ documents. The signed service call performs idempotent native provisioning.
 """
 import os
 from decimal import Decimal, InvalidOperation
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from uuid import UUID
+from flask import abort, make_response, render_template
 
 from services.billing_client_bridge import BillingBridgeUnavailable, signed_advisor_request
 from models_professional_assessment import AssessmentFinding, AssessmentEntry, ConsultationBillingReference, AssessmentEstimateReference
@@ -151,6 +152,16 @@ def open_consultation(consultation, ownership, advisor_id, purpose):
     else:
         target = ("job", _uuid(result.get("job_id")))
     return BILLING_URL + "?" + urlencode({"aura_open": target[0], "id": target[1]})
+
+
+def navigation_response(target):
+    """Complete a same-origin POST, then navigate without relaxing form-action CSP."""
+    url = urlsplit(target)
+    if (url.scheme, url.netloc, url.path) != ("https", "ajebo-fix-billing.vercel.app", "/"):
+        abort(400)
+    response = make_response(render_template("billing/native_redirect.html", target=target))
+    response.headers["Cache-Control"] = "private, no-store"
+    return response
 
 
 def vehicle_link(result):

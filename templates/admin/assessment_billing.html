@@ -11,7 +11,7 @@
 {% if payment.invoice %}<p>{{ payment.invoice.number }} · {{ payment.invoice.currency }} {{ payment.invoice.amount }}</p>
 {% for receipt in payment.receipts %}<p>Native receipt reference: {{ receipt }}</p>{% endfor %}{% endif %}
 <p class="muted">Billing connects this vehicle and client automatically. Recording an assessment payment does not authorize repairs.</p>
-<form method="post" action="{{ url_for('.assessment_workspace', consultation_id=consultation.id) }}">
+<form method="post" action="{{ url_for('professional_assessment.assessment_workspace', consultation_id=consultation.id) }}">
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="action" value="open">
   <button class="btn btn-primary">Open native Billing workspace</button>

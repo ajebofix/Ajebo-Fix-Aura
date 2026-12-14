@@ -15,24 +15,18 @@
 <p>{{ finding.evidence_kind }} · {{ finding.measurement or '' }} · {{ finding.visibility }} · {{ finding.priority }}</p>
 <p>{{ finding.recommendation or '' }} {{ finding.restoration_options or '' }}</p>
 <p>Recorded {{ finding.created_at }} · Professional #{{ finding.created_by }}{% if finding.evidence_id %} · Evidence #{{ finding.evidence_id }}{% endif %}</p>
+{% for link in links if link.finding_id == finding.id %}
+<p>Image #{{ link.evidence_id }} · {{ link.payload.caption }} {{ link.payload.annotation }} {{ link.payload.captured }}</p>
+{% endfor %}
 </article>
 {% endfor %}
 </section>
 {% if not assessment.is_finalized %}
-<section class="card">
-<h2>Upload private supporting image</h2>
-<form id="assessment-image-upload" action="{{ url_for('evidence.upload_vehicle_image', car_id=assessment.car_id) }}" method="post" enctype="multipart/form-data">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-<input type="hidden" name="purpose" value="assessment_evidence">
-<input type="hidden" name="visibility" value="advisor">
-<label>Capture or select photograph / scanner screenshot<input name="image" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" required></label>
-<label><input type="checkbox" name="consent_confirmed" value="true" required> Consent to store for vehicle-care purpose confirmed.</label>
-<button type="submit" class="btn btn-secondary">Upload for review</button>
-<p role="status" id="assessment-image-status"></p>
-</form>
-</section>
-<section class="card">
-<form method="post">
+<link rel="stylesheet" href="{{ url_for('static',filename='css/assessment-field.css') }}">
+<section class="card af-field">
+<form method="post" id="af-finding" data-saved="{{ saved|tojson|forceescape }}" data-upload="{{ url_for('professional_assessment.capture',assessment_id=assessment.id) }}" data-compose="{{ url_for('professional_assessment.compose',assessment_id=assessment.id) }}">
+<input type="hidden" name="revision" value="{{ revision }}">
+<p role="status" id="af-sync">Private draft · save each finding before finalizing</p>
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 <label>Vehicle system<select name="system" required>{% for key,label in systems.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
 <label>Bodywork area (only for bodywork)<select name="body_area"><option value="">Not applicable</option>{% for area in areas %}<option>{{ area }}</option>{% endfor %}</select></label>
@@ -40,12 +34,25 @@
 <label>Evidence type<select name="evidence_kind">{% for kind in kinds %}<option value="{{ kind }}">{{ kind|replace('_',' ')|title }}</option>{% endfor %}</select></label>
 <label>Observation / finding<textarea name="statement" required maxlength="4000"></textarea></label>
 <label>Measurement, units, test conditions / DTC<input name="measurement" maxlength="200"></label>
-<label>Supporting private evidence<select id="assessment-evidence-select" name="evidence_id"><option value="">None</option>{% for item in evidence %}<option value="{{ item.id }}">#{{ item.id }} · {{ item.safe_display_name }} · {{ item.visibility }} · {{ item.review_status }}</option>{% endfor %}</select></label>
+<fieldset><legend>Private evidence</legend>
+<p>Up to 16 photos or scanner screenshots, 16 MB each. JPEG, HEIC, HEIF, PNG or WebP. Keep the originals.</p>
+<label><input type="checkbox" id="af-consent"> Consent confirmed for private vehicle-care storage</label>
+<div class="af-choices">
+{% for source,label in [('camera','Take Photo'),('library','Photo Library'),('files','Browse Files')] %}
+<label class="btn btn-secondary">{{ label }}<input type="file" data-source="{{ source }}" {% if source=='camera' %}capture="environment" accept="image/*"{% else %}multiple accept="{% if source=='library' %}image/*{% else %}.jpg,.jpeg,.png,.webp,.heic,.heif{% endif %}"{% endif %}></label>
+{% endfor %}
+</div>
+<p role="status" id="af-message"></p>
+<label>Reuse private evidence<select id="af-existing"><option value="">Select saved evidence</option>{% for item in evidence %}<option value="{{ item.id }}">#{{ item.id }} · {{ item.uploaded_at }} · {{ item.visibility }} · {{ item.review_status }}</option>{% endfor %}</select></label>
+<div id="af-images"></div>
+<p>Private attachments stay internal. For a client finding, use only reviewed client-visible evidence or save the observation separately.</p>
+</fieldset>
 <label>Recommendation<textarea name="recommendation" maxlength="4000"></textarea></label>
-<label>Restoration alternatives (materials, finish, durability, indicative cost; not a quote)<textarea name="restoration_options" maxlength="4000"></textarea></label>
+<label>Restoration alternatives (materials, finish, durability, limitations)<textarea name="restoration_options" maxlength="4000"></textarea></label>
 <label>Service provider<select name="provider"><option value="ajebo_fix">Ajebo Fix</option><option value="collaborator">Approved collaborating specialist</option></select></label>
 <label>Priority<select name="priority"><option value="investigation">Further investigation</option><option value="essential">Essential repair</option><option value="optional">Optional restoration</option><option value="monitoring">Monitoring</option></select></label>
 <label><input type="checkbox" name="disclosure_confirmed" value="yes"> I confirm this exact finding is authorized for client disclosure.</label>
+<button type="button" id="af-retry" class="btn btn-secondary" hidden>Retry draft</button>
 <button class="btn btn-primary" type="submit">Save finding</button>
 </form>
 </section>

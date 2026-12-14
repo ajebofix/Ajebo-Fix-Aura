@@ -92,3 +92,71 @@ def test_assessment_payment_requires_native_payment_record():
     inventory["payments"] = [{"invoice_id":"invoice-1","amount":"50000","has_receipt":True,"receipt_document_id":"receipt-1"}]
     assert derive_assessment_payment(ref, inventory)["state"] == "confirmed"
     assert derive_assessment_payment(ref, {"state":"unavailable"})["state"] == "unverified"
+
+
+def test_field_photos_and_resume(app, monkeypatch):
+    from io import BytesIO
+    from PIL import Image
+    from evidence.storage import StoredEvidenceObject
+    from models_professional_assessment import AssessmentEntry
+    from test_assessment_draft_persistence import _assessment_fixture, _login, _csrf
+
+    class Store:
+        provider_name = "r2"
+        writes = 0
+
+        def put_bytes(self, object_key, payload, content_type):
+            self.writes += 1
+            with Image.open(BytesIO(payload)) as image:
+                assert not image.getexif()
+            return StoredEvidenceObject("r2", object_key, len(payload))
+
+    storage = Store()
+    monkeypatch.setitem(app.config, "EVIDENCE_IMAGE_INTAKE_ENABLED", True)
+    monkeypatch.setitem(app.config, "EVIDENCE_RETENTION_DAYS", "30")
+    monkeypatch.setitem(app.extensions, "evidence_storage_provider", storage)
+    with app.app_context():
+        email, aid = _assessment_fixture(suffix=97)
+        a = db.session.get(VehicleAssessment, aid)
+        a.car.brand, a.car.model = 'Lexus', 'GS'
+        owner = a.consultation.client.email
+        db.session.commit()
+    c = app.test_client()
+    _login(c, email)
+    path = f"/admin/assessments/{aid}"
+    token = _csrf(c)
+
+    def upload(raw, fmt, consent="true"):
+        return c.post(path + "/capture", data=dict(image=(BytesIO(raw), "test." + fmt, "image/" + fmt),
+            csrf_token=token, consent_confirmed=consent, source="library"))
+
+    ids = []
+    for i, fmt in enumerate(("jpeg", "png", "webp", "heif")):
+        buf = BytesIO()
+        Image.new("RGB", (160, 120), (30*i, 80, 10)).save(buf, format=fmt.upper())
+        raw = buf.getvalue()
+        if not i:
+            raw += bytes(2200000)
+        result = upload(raw, fmt)
+        assert result.status_code == 201, result.data[:200]
+        ids.append(str(result.json["id"]))
+        assert str(upload(raw, fmt).json["id"]) == ids[-1]
+    assert storage.writes == 4
+    assert upload(raw, fmt, "false").status_code == 403
+    assert upload(b"junk", "jpeg").status_code == 400
+    assert upload(bytes(16777217), "jpeg").status_code == 400
+    headers = {"X-CSRF-Token": token}
+    draft = dict(statement="Heavy steering reported", media=",".join(ids))
+    assert c.post(path+"/compose", json=dict(version=0, fields=draft), headers=headers).json["version"] == 1
+    assert c.post(path+"/compose", json=dict(version=0, fields={}), headers=headers).status_code == 409
+    assert b"Heavy steering reported" in c.get(path+"/findings").data
+    data = dict(csrf_token=token, evidence_id=ids, classification="pending", system="suspension_status",
+                statement="Heavy steering reported", evidence_kind="photo", revision="1")
+    assert c.post(path+"/findings", data={**data, "disclosure_confirmed":"yes"}).status_code == 400
+    assert c.post(path+"/findings", data=data).status_code == 302
+    assert c.post(path+"/findings", data=data).status_code == 409
+    with app.app_context():
+        assert AssessmentEntry.query.filter_by(kind="attachment", assessment_id=aid).count() == 4
+    other = app.test_client()
+    _login(other, owner)
+    assert other.post(path+"/capture", data={"csrf_token":_csrf(other)}).status_code in (302,403)

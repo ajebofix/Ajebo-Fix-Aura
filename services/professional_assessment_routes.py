@@ -6,11 +6,15 @@ from extensions import db
 from models import VehicleAssessment
 from models_professional_assessment import AssessmentFinding
 from evidence.models import VehicleEvidence
-from evidence.stewardship import current_stewardship_allows
+from services.assessment_field import Entry, editable, available, capture, compose, draft
 from security.access import resolve_vehicle_authority
 from services.assessment_systems import SYSTEMS, BODY_AREAS, FINDING_TYPES, EVIDENCE_KINDS, STATES, system_states
 
 professional_assessment_bp = Blueprint('professional_assessment', __name__)
+
+
+professional_assessment_bp.post('/admin/assessments/<int:assessment_id>/capture')(capture)
+professional_assessment_bp.post('/admin/assessments/<int:assessment_id>/compose')(compose)
 
 
 @professional_assessment_bp.route('/admin/assessments/<int:assessment_id>/findings', methods=['GET', 'POST'])
@@ -19,7 +23,11 @@ def findings(assessment_id):
     assessment = VehicleAssessment.query.filter_by(id=assessment_id).with_for_update().first_or_404()
     if resolve_vehicle_authority(current_user.id, assessment.car_id) != 'advisor':
         abort(403)
+    composer = draft(assessment_id)
     if request.method == 'POST':
+        editable(assessment_id)
+        if (composer.version if composer else 0) != request.form.get('revision', 0, type=int):
+            abort(409)
         if assessment.is_finalized or assessment.status != 'draft' or assessment.consultation.status != 'in_progress':
             abort(409)
         form = request.form
@@ -37,28 +45,41 @@ def findings(assessment_id):
             abort(400, 'A code or unverified symptom alone cannot confirm diagnosis.')
         if provider not in {'ajebo_fix', 'collaborator'} or priority not in {'essential', 'optional', 'investigation', 'monitoring'}:
             abort(400)
-        evidence_id = form.get('evidence_id', type=int)
-        if evidence_id:
-            evidence = db.session.get(VehicleEvidence, evidence_id)
-            if not evidence or evidence.car_id != assessment.car_id or evidence.storage_state != 'available' or evidence.deleted_at:
-                abort(400, 'Evidence is not available for this vehicle.')
-            if visibility == 'client' and (evidence.visibility != 'client' or evidence.review_status != 'accepted' or not current_stewardship_allows(evidence)):
-                abort(400, 'Client disclosure requires accepted client-visible evidence.')
-        elif form.get('evidence_id'):
+        ids = list(dict.fromkeys(x for x in form.getlist('evidence_id') if x))
+        if len(ids) > 16 or any(not x.isascii() or not x.isdigit() or len(x) > 9 or str(int(x)) != x for x in ids):
             abort(400)
-        db.session.add(AssessmentFinding(
+        for value in ids:
+            media = VehicleEvidence.query.filter_by(id=int(value)).with_for_update().first()
+            if not available(media, assessment.car_id):
+                abort(400, 'Attachment unavailable for this vehicle.')
+            if visibility == 'client' and (media.visibility != 'client' or media.review_status != 'accepted'):
+                abort(400, 'Client disclosure requires accepted client-visible evidence.')
+        evidence_id = int(ids[0]) if ids else None
+        finding = AssessmentFinding(
             assessment_id=assessment.id, system=system, body_area=area, classification=classification,
             evidence_kind=kind, statement=statement, measurement=form.get('measurement', '')[:200],
             recommendation=form.get('recommendation', '')[:4000], restoration_options=form.get('restoration_options', '')[:4000],
             provider=provider, priority=priority, visibility=visibility, evidence_id=evidence_id,
-            created_by=current_user.id, disclosure_confirmed=visibility == 'client'))
+            created_by=current_user.id, disclosure_confirmed=visibility == 'client')
+        db.session.add(finding)
+        db.session.flush()
+        for value in ids:
+            db.session.add(Entry(assessment_id=assessment.id, kind='attachment',
+                key=f'link:{finding.id}:{value}', author_id=current_user.id,
+                evidence_id=int(value), finding_id=finding.id,
+                payload={field: form.get(field+'_'+value, '')[:400] for field in ('caption', 'annotation', 'captured')}))
+        if composer:
+            composer.payload = {}
+            composer.version += 1
         db.session.commit()
         flash('Finding recorded.', 'success')
         return redirect(url_for('.findings', assessment_id=assessment.id))
     rows = AssessmentFinding.query.filter_by(assessment_id=assessment.id).order_by(AssessmentFinding.id).all()
     evidence = VehicleEvidence.query.filter_by(car_id=assessment.car_id, storage_state='available', deleted_at=None).all()
     return render_template('admin/professional_findings.html', assessment=assessment, findings=rows,
-                           systems=SYSTEMS, areas=BODY_AREAS, types=FINDING_TYPES, kinds=EVIDENCE_KINDS, evidence=evidence)
+                           systems=SYSTEMS, areas=BODY_AREAS, types=FINDING_TYPES, kinds=EVIDENCE_KINDS, evidence=[e for e in evidence if available(e, assessment.car_id)],
+                           links=Entry.query.filter_by(assessment_id=assessment.id, kind='attachment').all(),
+                           revision=composer.version if composer else 0, saved=composer.payload if composer else {})
 
 @professional_assessment_bp.post('/admin/assessments/<int:assessment_id>/system-draft')
 @login_required

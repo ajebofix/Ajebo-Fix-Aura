@@ -48,12 +48,12 @@ class SanitizedEvidenceImage:
     detected_format: str
 
 
-def _read_bounded(stream) -> bytes:
-    raw = stream.read(MAX_INPUT_BYTES + 1)
+def _read_bounded(stream, limit=MAX_INPUT_BYTES) -> bytes:
+    raw = stream.read(limit + 1)
     if not raw:
         raise EvidenceImageValidationError("Select a non-empty image file.")
-    if len(raw) > MAX_INPUT_BYTES:
-        raise EvidenceImageValidationError("Image exceeds Aura's 2 MB intake limit.")
+    if len(raw) > limit:
+        raise EvidenceImageValidationError(f"Image exceeds Aura's {limit // 1048576} MB intake limit.")
     return raw
 
 

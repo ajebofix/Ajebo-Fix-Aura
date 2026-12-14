@@ -121,6 +121,11 @@ def assessment_billing(consultation_id):
     inventory = consultation_inventory(consultation, current_user.id)
     reference = db.session.get(ConsultationBillingReference, consultation.id)
     assessment = consultation.assessment
+    items = []
+    if assessment and assessment.is_finalized and inventory.get('state') == 'linked':
+        for item in Entry.query.filter_by(assessment_id=assessment.id,kind='protocol'):
+            if item.key.startswith('handoff-'):
+                items.append(item.payload)
     if request.method == 'POST':
         action = request.form.get('action')
         if request.form.get('confirmed') != 'yes':
@@ -150,4 +155,4 @@ def assessment_billing(consultation_id):
         return redirect(url_for('.assessment_billing', consultation_id=consultation.id))
     findings = AssessmentFinding.query.filter_by(assessment_id=assessment.id, visibility='client', disclosure_confirmed=True).all() if assessment and assessment.is_finalized else []
     links = AssessmentEstimateReference.query.filter_by(assessment_id=assessment.id).all() if assessment else []
-    return render_template('admin/assessment_billing.html', consultation=consultation, payment=derive_assessment_payment(reference, inventory), inventory=inventory, findings=findings, links=links, categories=CATEGORIES)
+    return render_template('admin/assessment_billing.html', consultation=consultation, payment=derive_assessment_payment(reference, inventory), inventory=inventory, findings=findings, links=links, categories=CATEGORIES, items=items)

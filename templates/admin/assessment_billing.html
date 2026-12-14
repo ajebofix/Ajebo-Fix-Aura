@@ -20,6 +20,13 @@
 <section class="card"><h2>Repair estimate handoff</h2>
 <p class="muted">Create the financial draft in Ajebo Fix Billing. Use these disclosed technical recommendations as scope, then associate a native estimate here. No price or financial record is duplicated in Aura.</p>
 {% for finding in findings if finding.recommendation %}<div class="list-item"><strong>Finding #{{ finding.id }} · {{ finding.priority }}</strong><p>{{ finding.recommendation }}</p></div>{% endfor %}
+{% for item in items %}
+<article class="list-item"><strong>Internal draft · finding #{{ item.Finding }} · option {{ item['Treatment option'] }}</strong>
+<p>{{ item.Priority }} · {{ item.Category }} · {{ item.Description }} × {{ item.Quantity }} · {{ item.Specialist }}</p>
+{% for link in links if link.finding_id|string==item.Finding and link.option_code==item['Treatment option'] %}
+{% for doc in inventory.documents if doc.id==link.estimate_id %}<p>Billing · {{ doc.number }} · {{ doc.status }}</p>{% endfor %}
+{% endfor %}</article>
+{% endfor %}
 {% for link in links %}<p>Finding #{{ link.finding_id }} · Option {{ link.option_code }} · {{ link.category }} · Estimate {{ link.estimate_id }}</p>{% endfor %}
 {% if findings and inventory.state == "linked" %}
 <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="action" value="link_estimate">

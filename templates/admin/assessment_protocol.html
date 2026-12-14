@@ -1,4 +1,6 @@
 {% extends 'base.html' %}
+{% block aura_area %}Advisor operations{% endblock %}
+{% block aura_layout %}form{% endblock %}
 {% block title %}Assessment protocol{% endblock %}
 {% block page_title %}Field assessment{% endblock %}
 {% block content %}
@@ -39,6 +41,7 @@
 {% else %}<textarea name="{{ name }}" maxlength="2000" rows="2">{{ row.get(name,'') }}</textarea>{% endif %}
 </label>
 {% endfor %}
+{% if kind=='scan' %}<label><input type="checkbox" name="Seal" {% if row.Seal=='yes' %}checked disabled{% endif %}> Preserve original code, phase, freeze frame, live data and scan time</label>{% endif %}
 {% if kind=='measurement' %}<p>Interpretation requires a reference and its source.</p>{% endif %}
 {% if evidence %}<label>Link existing evidence<select name="Evidence" multiple>{% for e in evidence %}<option value="{{ e.id }}" {% if e.id|string in row.get('Evidence','').split(',') %}selected{% endif %}>#{{ e.id }} · {{ e.uploaded_at }} · {{ e.review_status }}</option>{% endfor %}</select></label>{% endif %}
 {% if kind!='handoff' %}
@@ -48,6 +51,9 @@
 <button type="button" class="btn btn-secondary" data-save>Save entry</button><p role="status"></p>
 </details>
 {% endmacro %}
+{% if focus %}<section class="card"><h2>Visit priorities</h2>
+{% for key,label in titles.items() if key in focus %}<a class="btn btn-secondary" href="#{{ key }}">{{ label }}</a>{% endfor %}
+{% if values.scope.Facilities=='Mobile' %}<p>Document access limits. Leave lift-dependent checks unassessed until a workshop review.</p>{% endif %}</section>{% endif %}
 <div id="scope" class="card">{{ record('scope','scope','Visit & safety') }}</div>
 {% for kind,title in titles.items() if kind!='scope' %}
 <section class="card" id="{{ kind }}">
@@ -57,7 +63,7 @@
 <div class="af-map">
 {% for label in options.Panel %}<button type="button" class="btn btn-secondary" data-panel="{{ label }}">{{ label }}</button>{% endfor %}
 </div>
-{% elif kind=='scan' %}<p>Save the original scan before any authorized clearing. A code alone does not establish failure.</p>
+{% elif kind=='scan' %}<p><a href="{{ url_for('historical_ingestion.import_document',car_id=a.car_id,source_type='standalone_document',purpose='diagnostic_document') }}">Import diagnostic PDF for private review</a> · Review consent and processing before import. Return here and select the stored evidence. Save the original scan before any authorized clearing. A code alone does not establish failure.</p>
 {% elif kind=='handoff' %}<p>Internal working items only. Create pricing and request approval in Ajebo Fix Billing.</p>
 {% elif kind=='concern' %}<p>Customer-reported history. Record corroboration separately in an investigation.</p>
 {% endif %}
@@ -74,6 +80,7 @@
 </section>
 {% endfor %}
 <section class="card"><h2>Rina · documentation prompts</h2><p>Rules-based suggestions for review. Refresh after saving.</p>
+{% for change in changes %}<p>Change from last finalized assessment under this ownership · {{ change }}</p>{% endfor %}
 {% for key,row in values.items() %}
 {% if row.get('State') in ['attention','critical'] and not row.get('Evidence') %}<p>{{ key }} · consider attaching a supporting image.</p>{% endif %}
 {% if key.startswith('measurement-') and not (row.Reference and row.Source) %}<p>{{ row.Type }} · verify the manufacturer reference before interpreting.</p>{% endif %}

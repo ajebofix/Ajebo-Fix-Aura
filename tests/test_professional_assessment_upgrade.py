@@ -206,3 +206,39 @@ def test_apvap_protocol_lexus(app):
         text=' '.join(p.extract_text() for p in PdfReader(BytesIO(pdf)).pages)
         assert 'Steering concern reported' in text and 'PRIVATE_MARKER' not in text
     assert post('pt-2-1',{'State':'healthy'},1).status_code==409
+
+
+def test_apvap_draft_estimate_link_is_idempotent(app, monkeypatch):
+    from test_assessment_draft_persistence import _assessment_fixture, _login, _csrf
+    from models_professional_assessment import AssessmentEstimateReference
+    from services import assessment_billing
+    import uuid
+    with app.app_context():
+        email, aid = _assessment_fixture(suffix=99)
+        a = db.session.get(VehicleAssessment, aid)
+        cid = a.consultation_id
+        f = AssessmentFinding(assessment_id=aid,system='bodywork_status',classification='verified',
+            evidence_kind='observation',statement='Synthetic paint mark',recommendation='Review finish',
+            provider='collaborator',priority='optional',visibility='client',disclosure_confirmed=True,created_by=a.advisor_id)
+        db.session.add(f)
+        db.session.commit()
+        fid = f.id
+    c=app.test_client()
+    _login(c,email)
+    token=_csrf(c)
+    fields={'Finding':str(fid),'Category':'Labour','Treatment option':'A','Description':'Panel restoration','Quantity':'1'}
+    assert c.post(f'/admin/assessments/{aid}/protocol',json={'key':'handoff-1111111111111111','fields':fields,'version':0},
+                  headers={'X-CSRF-Token':token}).status_code==200
+    with app.app_context():
+        a=db.session.get(VehicleAssessment,aid)
+        AssessmentLifecycleService.finalize(assessment_id=aid,actor_user_id=a.advisor_id)
+        db.session.commit()
+    doc={'kind':'estimate','status':'draft','native_created':True,'number':'SYNTHETIC','id':str(uuid.uuid4())}
+    monkeypatch.setattr(assessment_billing,'advisor_billing_inventory',lambda **kwargs:dict(state='linked',documents=[doc],payments=[]))
+    path=f'/admin/consultations/{cid}/assessment-billing'
+    data=dict(csrf_token=token,confirmed='yes',action='link_estimate',document_id=doc['id'],finding_id=fid,option='A',category='labour')
+    for _ in range(2):
+        assert c.post(path,data=data).status_code==302
+    assert b'Panel restoration' in c.get(path).data
+    with app.app_context():
+        assert AssessmentEstimateReference.query.filter_by(assessment_id=aid).count()==1

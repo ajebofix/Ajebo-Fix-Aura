@@ -121,7 +121,24 @@ def protocol(assessment_id):
                     if available(v,a.car_id)]
         from models_professional_assessment import AssessmentFinding
         findings = AssessmentFinding.query.filter_by(assessment_id=a.id).all()
-        return render_template('admin/assessment_protocol.html', a=a, grid=grid, values=values, versions=versions,
+        from models import Consultation, VehicleAssessment
+        prior = (VehicleAssessment.query.join(Consultation, Consultation.id==VehicleAssessment.consultation_id)
+                 .filter(VehicleAssessment.car_id==a.car_id, Consultation.ownership_id==a.consultation.ownership_id,
+                         VehicleAssessment.is_finalized.is_(True),VehicleAssessment.id!=a.id)
+                 .order_by(VehicleAssessment.finalized_at.desc()).first())
+        from services.assessment_systems import SYSTEMS, system_states
+        changes = []
+        if prior:
+            before, now = system_states(prior),system_states(a)
+            changes = [f'{name} · {STATES[before[key]]} → {STATES[now[key]]}' for key,name in SYSTEMS.items()
+                       if before[key]!=now[key] and now[key] not in UNKNOWN and before[key] not in UNKNOWN]
+        scope = values.get('scope',{})
+        focus = set()
+        for index,names in enumerate([['concern','risk'],list(TITLES)[1:-1],['investigation','measurement','scan'],
+                ['panel'],['concern','panel','scan','road'],['verification','scan','road'],['measurement','risk']]):
+            if scope.get(TYPES[index])=='yes':
+                focus.update(names)
+        return render_template('admin/assessment_protocol.html', a=a, changes=changes, focus=focus, grid=grid, values=values, versions=versions,
             types=TYPES, fields=STEPS, titles=TITLES, options=OPTIONS, states=ITEMS, counts=summary(values),
             evidence=evidence, findings=findings)
     obj = request.get_json(silent=True)
@@ -146,6 +163,8 @@ def protocol(assessment_id):
         if group not in STEPS or (key!='scope' and not re.fullmatch(r'[a-z]+-[a-f0-9]{16}',key)):
             abort(400)
         allowed = STEPS[group].split('|')
+        if group=='scan':
+            allowed += ['Seal']
         if key=='scope':
             allowed += TYPES
     allowed += ['Evidence','Client summary','Release','Related']
@@ -169,6 +188,11 @@ def protocol(assessment_id):
         if not AssessmentFinding.query.filter_by(assessment_id=a.id,id=request_id(data.get('Finding'))).first():
             return jsonify(message='Select the related finding.'),422
         data.pop('Release',None)
+    if group=='scan' and key in values and values[key].get('Seal')=='yes' and any(
+            data.get(f,'') != values[key].get(f,'') for f in (*STEPS['scan'].split('|')[:-1],'Evidence')):
+        return jsonify(message='Original scan preserved. Start a separate comparison scan.'),409
+    if group=='scan' and key in values and values[key].get('Seal')=='yes':
+        data['Seal']='yes'
     if group=='measurement' and not all(data.get(f,'').strip() for f in ('Reference','Source')):
         data['Interpretation']='Requires verification'
     row = next((r for r in rows if r.key==key),None)

@@ -1,6 +1,20 @@
 -- Additive, service-only identity and commercial handoff.
 -- No payment, invoice issue, estimate issue or client publication occurs here.
 begin;
+-- Reconcile existing numbering without renumbering any issued records.
+-- Serialize against the normal counter updates during the short migration.
+lock table public.billing_workflow_counters in share row exclusive mode;
+insert into public.billing_workflow_counters(kind,counter_year,current_value)
+select kind, number_year, max(number_suffix) from (
+    select 'job'::text as kind, split_part(job_number,'-',2)::int as number_year,
+           split_part(job_number,'-',3)::int as number_suffix
+      from public.billing_jobs where job_number ~ '^JOB-[0-9]{4}-[0-9]{1,9}$'
+    union all
+    select 'sow', split_part(sow_number,'-',2)::int, split_part(sow_number,'-',3)::int
+      from public.billing_jobs where sow_number ~ '^SOW-[0-9]{4}-[0-9]{1,9}$'
+) existing_numbers group by kind,number_year
+on conflict(kind,counter_year) do update set current_value=greatest(
+    public.billing_workflow_counters.current_value,excluded.current_value);
 create table if not exists public.aura_billing_client_links (
     aura_owner_user_id integer primary key check (aura_owner_user_id > 0),
     billing_client_id uuid not null unique references public.billing_clients(id),
@@ -33,7 +47,7 @@ declare
     client uuid;
     ids uuid[];
     full_vin text := p_request->>'vin';
-    phone text := regexp_replace(coalesce(p_request->>'phone',''),'[^0-9]','','g');
+    phone_value text := regexp_replace(coalesce(p_request->>'phone',''),'[^0-9]','','g');
     nm text := trim(coalesce(p_request->>'name',''));
     email_value text := nullif(lower(trim(p_request->>'email')),'');
     binding public.aura_billing_publication_grants%rowtype;
@@ -78,21 +92,21 @@ begin
     if cardinality(ids)>1 then raise sqlstate 'AF001'; end if;
     client := ids[1];
     if client is null then
-       if length(nm) not between 1 and 120 or length(phone) not between 7 and 20 then raise sqlstate 'AF001'; end if;
-       if phone ~ '^(0|234)?[789][0-9]{9}$' then phone:=right(phone,10); end if;
-       perform pg_advisory_xact_lock(4704,hashtext(phone));
+       if length(nm) not between 1 and 120 or length(phone_value) not between 7 and 20 then raise sqlstate 'AF001'; end if;
+       if phone_value ~ '^(0|234)?[789][0-9]{9}$' then phone_value:=right(phone_value,10); end if;
+       perform pg_advisory_xact_lock(4704,hashtext(phone_value));
        if email_value is not null then perform pg_advisory_xact_lock(4710,hashtext(email_value)); end if;
        select array_agg(c.id) into ids from billing_clients c
-        where regexp_replace(coalesce(c.phone,''),'[^0-9]','','g')=phone
-           or (phone ~ '^[789][0-9]{9}$' and regexp_replace(coalesce(c.phone,''),'[^0-9]','','g') in ('0'||phone,'234'||phone))
+        where regexp_replace(coalesce(c.phone,''),'[^0-9]','','g')=phone_value
+           or (phone_value ~ '^[789][0-9]{9}$' and regexp_replace(coalesce(c.phone,''),'[^0-9]','','g') in ('0'||phone_value,'234'||phone_value))
            or (email_value is not null and lower(trim(c.email))=email_value);
        if cardinality(ids)>1 then raise sqlstate 'AF001'; end if;
        client:=ids[1];
        if client is not null and not exists(select 1 from billing_clients c where c.id=client
           and lower(trim(c.name))=lower(nm)
           and (email_value is null or nullif(trim(c.email),'') is null or lower(trim(c.email))=email_value)
-          and (regexp_replace(coalesce(c.phone,''),'[^0-9]','','g')=phone or
-              (phone ~ '^[789][0-9]{9}$' and regexp_replace(coalesce(c.phone,''),'[^0-9]','','g') in ('0'||phone,'234'||phone)))) then
+          and (regexp_replace(coalesce(c.phone,''),'[^0-9]','','g')=phone_value or
+              (phone_value ~ '^[789][0-9]{9}$' and regexp_replace(coalesce(c.phone,''),'[^0-9]','','g') in ('0'||phone_value,'234'||phone_value)))) then
           raise sqlstate 'AF001';
        end if;
        if vehicle.id is not null and vehicle.client_id is distinct from client then raise sqlstate 'AF001'; end if;

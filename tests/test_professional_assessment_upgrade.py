@@ -160,3 +160,49 @@ def test_field_photos_and_resume(app, monkeypatch):
     other = app.test_client()
     _login(other, owner)
     assert other.post(path+"/capture", data={"csrf_token":_csrf(other)}).status_code in (302,403)
+
+
+def test_apvap_protocol_lexus(app):
+    from test_assessment_draft_persistence import _assessment_fixture, _login, _csrf
+    from pypdf import PdfReader
+    from io import BytesIO
+    with app.app_context():
+        email, aid = _assessment_fixture(suffix=98)
+        a = db.session.get(VehicleAssessment, aid)
+        a.car.brand, a.car.model = 'Lexus','GS'
+        advisor = a.advisor_id
+        db.session.commit()
+    c = app.test_client()
+    _login(c,email)
+    base = f'/admin/assessments/{aid}'
+    headers = {'X-CSRF-Token':_csrf(c)}
+
+    def post(key, fields, version=0):
+        return c.post(base+'/protocol',json=dict(key=key,fields=fields,version=version),headers=headers)
+
+    assert c.get(base+'/protocol').status_code == 200
+    assert post('scope',{'Preliminary':'yes','Bodywork & restoration':'yes','Powertrain':'Hybrid'}).status_code==200
+    assert post('pt-0-0',{'State':'not_applicable'}).status_code==422
+    assert post('pt-13-0',{'State':'healthy'}).status_code==403
+    assert post('pt-2-1',{'State':'critical','Observation':'PRIVATE_MARKER'}).json['counts']['critical']
+    assert post('pt-2-1',{'State':'healthy'}).status_code==409
+    assert post('road-0000000000000000',{'Performed':'Yes'}).status_code==422
+    concern='concern-0000000000000001'
+    assert post(concern,{'Reported symptom':'Heavy steering','Release':'yes','Client summary':'Steering concern reported'}).status_code==200
+    assert post('concern-0000000000000002',{'Reported symptom':'Oil loss'}).status_code==200
+    assert post('investigation-0000000000000001',{'Related':concern,'Hypotheses':'Unresolved'}).status_code==200
+    assert post('measurement-0000000000000001',{'Type':'Synthetic test','Value':'11.9','Unit':'V'}).json['interpretation']=='Requires verification'
+    for n,method in enumerate(['Polishing','Panel replacement']):
+        assert post('panel-'+str(n)*16,{'Panel':'Bonnet','Method':method}).status_code==200
+    assert c.get(base+'/protocol').status_code==200
+    with app.app_context():
+        AssessmentLifecycleService.save_draft(assessment_id=aid, actor_user_id=advisor,scalar_updates={s:'healthy' for s in SYSTEMS})
+        AssessmentLifecycleService.finalize(assessment_id=aid,actor_user_id=advisor)
+        db.session.commit()
+        report=build_assessment_report(assessment=db.session.get(VehicleAssessment,aid))
+        assert report['risk']['level']=='critical' and report['risk']['score'] is None
+        assert report['protocol']['assessed']==1
+        pdf=db.session.get(AssessmentReportVersion,(aid,report['version'])).pdf
+        text=' '.join(p.extract_text() for p in PdfReader(BytesIO(pdf)).pages)
+        assert 'Steering concern reported' in text and 'PRIVATE_MARKER' not in text
+    assert post('pt-2-1',{'State':'healthy'},1).status_code==409

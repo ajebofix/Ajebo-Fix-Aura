@@ -125,7 +125,7 @@ SECTION 3
 </div>
 {% endfor %}
 {% else %}
-<p class="muted">No immediate risks identified at this time.</p>
+<p class="muted">No additional risks documented. Review inspection limits.</p>
 {% endif %}
 </section>
 
@@ -191,6 +191,13 @@ Advisor: {{ report.professional_recommendation.advisor }}
 <!-- ======================================
 SECTION 8 — IMMUTABLE ADDENDA
 ====================================== -->
+{% if report.protocol %}
+<section class="card"><h2>Inspection coverage & professional review</h2>
+<p>{{ report.protocol.assessed }} of {{ report.protocol.applicable }} applicable items assessed · {{ report.protocol.excluded }} excluded.</p>
+<p>Limited to documented checks. This report does not certify roadworthiness.</p>
+{% for line in report.protocol.lines %}<article><strong>{{ line.label }} · {{ line.date[:10] }} · Professional #{{ line.author }}</strong><p>{{ line.text }}</p></article>{% endfor %}
+</section>
+{% endif %}
 {% if report.findings %}
 <section class="card"><h2>Evidence-led findings & restoration</h2>
 {% for finding in report.findings %}

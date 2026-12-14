@@ -11,6 +11,8 @@ from security.access import resolve_vehicle_authority
 from services.assessment_systems import SYSTEMS, BODY_AREAS, FINDING_TYPES, EVIDENCE_KINDS, STATES, system_states
 
 professional_assessment_bp = Blueprint('professional_assessment', __name__)
+from services.assessment_protocol import protocol
+professional_assessment_bp.route("/admin/assessments/<int:assessment_id>/protocol", methods=["GET", "POST"])(protocol)
 
 
 professional_assessment_bp.post('/admin/assessments/<int:assessment_id>/capture')(capture)
@@ -101,7 +103,8 @@ def save_system(assessment_id):
     from services.assessment_lifecycle import AssessmentLifecycleService
     from services.assessment_risk_engine import calculate_assessment_risk
     AssessmentLifecycleService.save_draft(assessment_id=assessment.id, actor_user_id=current_user.id, scalar_updates={field: value})
-    risk = calculate_assessment_risk(assessment)
+    from services.assessment_protocol import safe_summary, incorporate_coverage
+    risk = incorporate_coverage(calculate_assessment_risk(assessment),safe_summary(assessment.id))
     db.session.commit()
     return jsonify(saved=value, risk=risk)
 

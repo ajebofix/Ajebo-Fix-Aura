@@ -239,11 +239,13 @@ def admin_edit_assessment_cutover(assessment_id: int):
                 url_for("admin.admin_edit_assessment", assessment_id=assessment.id)
             )
 
-    risk = calculate_assessment_risk(assessment)
+    from services.assessment_protocol import safe_summary, incorporate_coverage
+    protocol = safe_summary(assessment.id)
+    risk = incorporate_coverage(calculate_assessment_risk(assessment),protocol)
     return render_template(
         "admin/edit_assessment.html",
         assessment=assessment,
-        risk=risk,
+        risk=risk, protocol=protocol,
         systems=SYSTEMS, states=STATES, system_values=system_states(assessment),
     )
 

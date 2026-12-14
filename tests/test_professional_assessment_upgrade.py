@@ -294,7 +294,10 @@ def test_illustrated_copy_respects_retention_and_preserves_archive(app,monkeypat
         db.session.commit()
     pdf=f'/assessments/{aid}/report.pdf'
     other=app.test_client()
-    _login(other,owner)
+    from test_assessment_download_authorization import _login as login_owner
+    login_owner(other,owner)
+    with other.session_transaction() as session:
+        assert session.get("_user_id")
     archived=other.get(pdf).data
     assert archived.startswith(b'%PDF')
     copy=other.get(pdf+'?photos=approved')

@@ -158,8 +158,11 @@ def test_field_photos_and_resume(app, monkeypatch):
     with app.app_context():
         assert AssessmentEntry.query.filter_by(kind="attachment", assessment_id=aid).count() == 4
     other = app.test_client()
-    _login(other, owner)
-    assert other.post(path+"/capture", data={"csrf_token":_csrf(other)}).status_code in (302,403)
+    with app.app_context():
+        _login(other, owner)
+        with other.session_transaction() as session:
+            assert int(session["_user_id"]) == db.session.get(VehicleAssessment,aid).consultation.client_id
+        assert other.post(path+"/capture", data={"csrf_token":_csrf(other)}).status_code == 403
 
 
 def test_apvap_protocol_lexus(app):
@@ -294,19 +297,22 @@ def test_illustrated_copy_respects_retention_and_preserves_archive(app,monkeypat
         db.session.commit()
     pdf=f'/assessments/{aid}/report.pdf'
     other=app.test_client()
-    from test_assessment_download_authorization import _login as login_owner
-    login_owner(other,owner)
-    with other.session_transaction() as session:
-        assert session.get("_user_id")
-    archived=other.get(pdf).data
-    assert archived.startswith(b'%PDF')
-    copy=other.get(pdf+'?photos=approved')
-    assert copy.status_code==200
-    pages=PdfReader(BytesIO(copy.data)).pages
-    assert any(len(page.images)>0 for page in pages)
-    assert any('Example approved panel' in page.extract_text() for page in pages)
+    # conftest keeps a Flask app context alive. Give the owner a separate
+    # context so Flask-Login cannot reuse the advisor cached on g.
     with app.app_context():
-        db.session.get(VehicleEvidence,eid).retention_until=datetime.utcnow()-timedelta(days=1)
-        db.session.commit()
-    assert other.get(pdf+'?photos=approved').status_code==410
-    assert other.get(pdf).data==archived
+        from test_assessment_download_authorization import _login as login_owner
+        login_owner(other,owner)
+        with other.session_transaction() as session:
+            assert int(session["_user_id"]) == db.session.get(VehicleAssessment,aid).consultation.client_id
+        archived=other.get(pdf).data
+        assert archived.startswith(b'%PDF')
+        copy=other.get(pdf+'?photos=approved')
+        assert copy.status_code==200
+        pages=PdfReader(BytesIO(copy.data)).pages
+        assert any(len(page.images)>0 for page in pages)
+        assert any('Example approved panel' in page.extract_text() for page in pages)
+        with app.app_context():
+            db.session.get(VehicleEvidence,eid).retention_until=datetime.utcnow()-timedelta(days=1)
+            db.session.commit()
+        assert other.get(pdf+'?photos=approved').status_code==410
+        assert other.get(pdf).data==archived

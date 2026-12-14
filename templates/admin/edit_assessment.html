@@ -48,7 +48,15 @@ Professional inspection record, risk profiling, and treatment planning.
     </div>
 
 </div>
-
+{% if saved_counts is defined %}
+<p>{{ saved_counts.findings }} findings · {{ saved_counts.protocol }} inspection entries · {{ saved_counts.uploads }} upload records saved</p>
+{% endif %}
+<div class="button-grid">
+<a class="btn btn-primary" href="{{ url_for('professional_assessment.findings',assessment_id=assessment.id) }}">+ Record finding & photos</a>
+<a class="btn btn-secondary" href="{{ url_for('professional_assessment.protocol',assessment_id=assessment.id) }}">Inspection checklist</a>
+<a class="btn btn-secondary" href="#assessment-review">Review & finalize</a>
+{% if native_billing_enabled %}<form method="post" action="{{ url_for('professional_assessment.native_billing',consultation_id=assessment.consultation_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-secondary" name="purpose" value="assessment_fee">Assessment fee · Billing</button><button class="btn btn-secondary" name="purpose" value="repair_estimate">Prepare estimate · Billing</button></form>{% endif %}
+</div>
 </section>
 
 
@@ -69,6 +77,7 @@ Professional inspection record, risk profiling, and treatment planning.
 
 <h2>Risk Summary</h2>
 {% if protocol %}
+<p><strong>{{ protocol.observations }} saved checkpoint observations</strong> · {{ protocol.investigating }} awaiting investigation</p>
 <p>{{ protocol.assessed }} of {{ protocol.applicable }} applicable checkpoints assessed. {{ protocol.excluded }} excluded.</p>
 <details><summary>Review APVAP client wording before finalization</summary>
 {% for line in protocol.lines %}<p><strong>{{ line.label }}</strong> · {{ line.text }}</p>{% else %}No field summaries marked for release.{% endfor %}
@@ -98,8 +107,7 @@ Professional inspection record, risk profiling, and treatment planning.
 
 
 
-<a class="btn btn-primary btn-block" href="{{ url_for('professional_assessment.protocol',assessment_id=assessment.id) }}">Open field assessment · APVAP</a>
-<form method="post">
+<form method="post" id="assessment-main-draft">
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
 
@@ -110,14 +118,15 @@ Professional inspection record, risk profiling, and treatment planning.
 
 <section class="card">
 
-<h2>Assessment scope (client-facing)</h2>
+<details><summary>Visit scope and limitations</summary>
 <label>Location (use workshop or broad service area; no private address unless authorized)</label>
 <input name="assessment_location" maxlength="200" value="{{ assessment.assessment_location or '' }}">
 <label>Inspection scope</label><textarea name="assessment_scope" maxlength="4000">{{ assessment.assessment_scope or '' }}</textarea>
 <label>Limitations and unfinished investigations</label><textarea name="assessment_limitations" maxlength="4000">{{ assessment.assessment_limitations or '' }}</textarea>
+</details>
 <h2>System Health</h2>
 <p class="muted">{{ risk.assessed }} of {{ risk.total }} systems assessed with a known status. Unknown systems are not healthy.</p>
-<a class="btn btn-secondary" href="{{ url_for('professional_assessment.findings', assessment_id=assessment.id) }}">Open evidence-led findings & bodywork</a>
+
 <div id="system-draft" class="form-grid" data-save-url="{{ url_for('professional_assessment.save_system', assessment_id=assessment.id) }}">
 {% for field, label in systems.items() %}
 <div><label for="{{ field }}">{{ label }}</label>
@@ -139,7 +148,7 @@ Professional inspection record, risk profiling, and treatment planning.
 
 <section class="card">
 
-<h2>Identified Risks</h2>
+<details><summary>Identified Risks</summary>
 
 {% if assessment.risks %}
 {% for risk in assessment.risks %}
@@ -189,6 +198,7 @@ Professional inspection record, risk profiling, and treatment planning.
 
 {% endif %}
 
+</details>
 </section>
 
 
@@ -199,7 +209,7 @@ Professional inspection record, risk profiling, and treatment planning.
 
 <section class="card">
 
-<h2>Treatment Paths</h2>
+<details><summary>Treatment Paths</summary>
 
 {% set options = assessment.treatment_options|sort(attribute='option_code') %}
 
@@ -221,6 +231,7 @@ Professional inspection record, risk profiling, and treatment planning.
 
 {% endfor %}
 
+</details>
 </section>
 
 
@@ -231,13 +242,14 @@ Professional inspection record, risk profiling, and treatment planning.
 
 <section class="card">
 
-<h2>Professional Recommendation</h2>
+<details><summary>Professional Recommendation</summary>
 <label>Cost versus consequence</label>
 <textarea name="cost_vs_consequence_analysis">{{ assessment.cost_consequence_analysis or "" }}</textarea>
 <label>Recommendation</label>
 
 <textarea name="professional_recommendation">{{ assessment.professional_recommendation or "" }}</textarea>
 
+</details>
 </section>
 
 
@@ -248,7 +260,8 @@ Professional inspection record, risk profiling, and treatment planning.
 
 {% if not assessment.is_finalized %}
 
-<section class="card">
+<section class="card" id="assessment-review">
+<p id="main-draft-status" role="status" aria-live="polite">Notes and recommendations: save draft after editing.</p>
 <div class="button-grid">
 
 <button type="submit" class="btn btn-primary btn-block">

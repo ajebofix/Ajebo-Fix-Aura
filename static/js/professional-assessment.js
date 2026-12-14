@@ -6,6 +6,15 @@
     const status = document.getElementById('system-save-status');
     const retry = document.getElementById('system-save-retry');
     const finalize = document.getElementById('assessment-finalize');
+    const main=panel.closest('form');
+    const mainStatus=document.getElementById('main-draft-status');
+    let notesDirty=false, submitting=false;
+    main.addEventListener('input',event=>{
+        if(panel.contains(event.target))return;
+        notesDirty=true;
+        if(mainStatus)mainStatus.textContent='Unsaved notes · Save Draft before leaving or finalizing.';
+        if(finalize)finalize.disabled=true;
+    });
     let busy = false;
     let blocked = false;
     const pending = () => controls.filter(c => c.value !== c.dataset.previous);
@@ -40,19 +49,19 @@
             retry.hidden = blocked;
         } finally {
             busy = false;
-            if (finalize) finalize.disabled = blocked || pending().length > 0;
+            if (finalize) finalize.disabled = blocked || pending().length > 0 || notesDirty;
         }
     }
     for (const control of controls) control.addEventListener('change', save);
     retry.addEventListener('click', save);
     window.addEventListener('online', save);
     window.addEventListener('beforeunload', event => {
-        if (pending().length) { event.preventDefault(); event.returnValue = ''; }
+        if (!submitting && (pending().length || notesDirty)) { event.preventDefault(); event.returnValue = ''; }
     });
-    panel.closest('form').addEventListener('submit', event => {
+    main.addEventListener('submit', event => {
         if (blocked || busy || pending().length) {
             event.preventDefault();
             status.textContent = 'Wait until selections are saved before saving the full draft.';
-        }
+        } else { submitting=true; }
     });
 })();

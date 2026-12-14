@@ -10,12 +10,16 @@
 <a href="{{ url_for('admin.admin_edit_assessment',assessment_id=a.id) }}">← Systems & final review</a>
 <strong>{{ a.car.brand }} {{ a.car.model }} · #{{ a.id }}</strong>
 <p id="coverage" role="status"></p>
+<p id="observation-count">{{ counts.observations }} observations saved · {{ counts.investigating }} awaiting investigation</p>
+<p id="protocol-save-state" role="status" aria-live="polite">{{ values|length }} saved entries · Ready</p>
 <select id="jump" aria-label="Jump to section">
 <option value="scope">Visit & safety</option>
 {% for k,v in titles.items() if k!='scope' %}<option value="{{ k }}">{{ v }}</option>{% endfor %}
 {% for area in grid %}<option value="area{{ loop.index }}">{{ area }}</option>{% endfor %}
 </select>
 <a class="btn btn-secondary" href="{{ url_for('professional_assessment.findings',assessment_id=a.id) }}">+ Finding & photos</a>
+<a href="{{ url_for('admin.admin_edit_assessment',assessment_id=a.id) }}">Review & finalize</a>
+{% if native_billing_enabled %}<form method="post" action="{{ url_for('professional_assessment.native_billing',consultation_id=a.consultation_id) }}" id="protocol-billing"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-secondary" name="purpose" value="repair_estimate">Prepare estimate · Billing</button></form>{% endif %}
 </div>
 {% macro select(name, choices, val) %}
 <select name="{{ name }}"><option value="">Unrecorded</option>{% for choice in choices %}<option {% if choice==val %}selected{% endif %}>{{ choice }}</option>{% endfor %}</select>
@@ -48,15 +52,15 @@
 <label>Client summary only<textarea name="Client summary" maxlength="2000">{{ row.get('Client summary','') }}</textarea></label>
 <label><input type="checkbox" name="Release" {% if row.get('Release')=='yes' %}checked{% endif %}> Include this reviewed wording in the final report</label>
 {% endif %}
-<button type="button" class="btn btn-secondary" data-save>Save entry</button><p role="status"></p>
+<button type="button" class="btn btn-secondary" data-save>Save entry</button><p role="status">{{ "Saved · revision " ~ versions[key] if key in versions else "" }}</p>
 </details>
 {% endmacro %}
 {% if focus %}<section class="card"><h2>Visit priorities</h2>
 {% for key,label in titles.items() if key in focus %}<a class="btn btn-secondary" href="#{{ key }}">{{ label }}</a>{% endfor %}
 {% if values.scope.Facilities=='Mobile' %}<p>Document access limits. Leave lift-dependent checks unassessed until a workshop review.</p>{% endif %}</section>{% endif %}
-<div id="scope" class="card">{{ record('scope','scope','Visit & safety') }}</div>
+<div id="scope" class="card af-section">{{ record('scope','scope','Visit & safety') }}</div>
 {% for kind,title in titles.items() if kind!='scope' %}
-<section class="card" id="{{ kind }}">
+<section class="card af-section" id="{{ kind }}">
 <h2>{{ title }}</h2>
 {% if kind=='panel' %}
 <p>Front at top · select an area to record a restoration option.</p>
@@ -64,7 +68,7 @@
 {% for label in options.Panel %}<button type="button" class="btn btn-secondary" data-panel="{{ label }}">{{ label }}</button>{% endfor %}
 </div>
 {% elif kind=='scan' %}<p><a href="{{ url_for('historical_ingestion.import_document',car_id=a.car_id,source_type='standalone_document',purpose='diagnostic_document') }}">Import diagnostic PDF for private review</a> · Review consent and processing before import. Return here and select the stored evidence. Save the original scan before any authorized clearing. A code alone does not establish failure.</p>
-{% elif kind=='handoff' %}<p>Internal working items only. Create pricing and request approval in Ajebo Fix Billing.</p>
+{% elif kind=='handoff' %}<p>Record repair scope only. Pricing and commercial approval belong in Ajebo Fix Billing.</p>
 {% elif kind=='concern' %}<p>Customer-reported history. Record corroboration separately in an investigation.</p>
 {% endif %}
 {% for key in values if key.startswith(kind+'-') %}{{ record(key,kind,title) }}{% endfor %}
@@ -73,19 +77,19 @@
 </section>
 {% endfor %}
 {% for area,points in grid.items() %}
-<section class="card" id="area{{ loop.index }}">
+<section class="card af-section" id="area{{ loop.index }}">
 <h2>{{ area }} <small data-total="{{ area }}">{{ counts.sections[area] }}</small></h2>
 {% if area=='Electric drive' %}<p>Specialist work locked pending qualification and equipment verification.</p>{% endif %}
 {% for key,name in points.items() %}{{ record(key,'pt',name) }}{% endfor %}
 </section>
 {% endfor %}
-<section class="card"><h2>Rina · documentation prompts</h2><p>Rules-based suggestions for review. Refresh after saving.</p>
+<details class="card"><summary>Documentation review prompts</summary>
 {% for change in changes %}<p>Change from last finalized assessment under this ownership · {{ change }}</p>{% endfor %}
 {% for key,row in values.items() %}
 {% if row.get('State') in ['attention','critical'] and not row.get('Evidence') %}<p>{{ key }} · consider attaching a supporting image.</p>{% endif %}
 {% if key.startswith('measurement-') and not (row.Reference and row.Source) %}<p>{{ row.Type }} · verify the manufacturer reference before interpreting.</p>{% endif %}
 {% if key.startswith('scan-') and not row.Related %}<p>{{ row.Code }} · link the investigation and preserve the original scan.</p>{% endif %}
-{% endfor %}</section>
+{% endfor %}</details>
 </div>
 <script id="initial-counts" type="application/json">{{ counts|tojson }}</script>
 <script src="{{ url_for('static',filename='js/assessment-protocol.js') }}" defer></script>

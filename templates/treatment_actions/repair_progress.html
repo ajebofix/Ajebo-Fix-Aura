@@ -46,7 +46,7 @@
     <div class="button-grid">
         <a class="btn btn-primary" href="{{ url_for('admin.admin_add_concern', car_id=car.id) }}">Record new concern</a>
         <a class="btn btn-secondary" href="{{ url_for('admin.admin_reported_concerns', car_id=car.id) }}">Review concerns</a>
-        <a class="btn btn-secondary" href="{{ url_for('client_billing.advisor_billing_workspace', car_id=car.id) }}">Open separate Billing ledger</a>
+        {% if native_billing_enabled %}<form method="post" action="{{ url_for('client_billing.advisor_native_billing',car_id=car.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-secondary">Open Billing</button></form>{% else %}<a class="btn btn-secondary" href="{{ url_for('client_billing.advisor_billing_workspace', car_id=car.id) }}">Open separate Billing ledger</a>{% endif %}
     </div>
     <p class="muted">To reconcile an earlier handover, select <strong>Delivered</strong> below
        only when evidence supports custody transfer. Enter its actual occurrence date and

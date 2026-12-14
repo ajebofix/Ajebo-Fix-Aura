@@ -88,7 +88,10 @@ def summary(rows):
                 done += 1
         sections[area] = f'{done}/{len(parts)}'
     critical = any(r.get('State') == 'critical' or r.get('Severity') == 'Critical' for r in rows.values())
-    return dict(assessed=assessed, applicable=applicable, excluded=excluded, critical=critical, sections=sections)
+    observations = sum(bool(v.get('Observation', '').strip()) for k,v in rows.items() if k.startswith('pt-'))
+    investigating = sum(v.get('State') == 'investigation_required' for k,v in rows.items() if k.startswith('pt-'))
+    return dict(assessed=assessed, applicable=applicable, excluded=excluded, critical=critical, sections=sections,
+                observations=observations, investigating=investigating)
 
 
 def records(aid):
@@ -103,7 +106,8 @@ def safe_summary(aid):
     result = summary(values)
     result['attention'] = any(v.get('State')=='attention' or v.get('Severity')=='Attention' for v in values.values())
     result['monitoring'] = any(v.get('State')=='monitoring' or v.get('Severity')=='Monitoring' for v in values.values())
-    result['lines'] = [dict(label=TITLES.get(r.key.split('-')[0], 'Component observation'), text=r.payload['Client summary'],
+    labels = {key: f'{area} · {label}' for area,points in catalogue(values.get('scope', {})).items() for key,label in points.items()}
+    result['lines'] = [dict(label=labels.get(r.key, TITLES.get(r.key.split('-')[0], 'Component observation')), text=r.payload['Client summary'],
                             date=r.updated_at.isoformat(), author=r.author_id)
                        for r in rows if r.payload.get('Client summary') and r.payload.get('Release') == 'yes']
     return result

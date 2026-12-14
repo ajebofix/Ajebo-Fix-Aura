@@ -56,11 +56,13 @@ def test_professional_assessment_mobile(app, tmp_path, engine):
                 response=page.goto(f"http://aura.test/admin/assessments/{assessment_id}/protocol")
                 assert response and response.status==200
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
+                page.locator("#jump").select_option("area3")
                 box=page.locator('[data-item="pt-2-1"]')
                 box.locator('summary').click()
                 box.locator('[name=State]').select_option('monitoring' if width==375 else 'attention')
                 box.locator('[role=status]').filter(has_text='Saved').wait_for(timeout=8000)
                 page.reload()
+                page.locator("#jump").select_option("area3")
                 assert box.locator('[name=State]').input_value()==('monitoring' if width==375 else 'attention')
                 page.close()
         finally:

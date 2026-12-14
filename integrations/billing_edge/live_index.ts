@@ -94,11 +94,27 @@ function money(n: unknown): number {
 Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method !== "POST") return respond(405, { error: "Method not allowed" });
   try {
-    if (Number(req.headers.get("content-length") || 0) > 2048) return respond(413, { error: "Payload too large" });
+    if (Number(req.headers.get("content-length") || 0) > 32768) return respond(413, { error: "Payload too large" });
     const rawBody = await req.text();
-    if (rawBody.length > 2048) return respond(413, { error: "Payload too large" });
+    if (rawBody.length > 32768) return respond(413, { error: "Payload too large" });
     if (!(await signedRequestValid(req, rawBody))) return respond(401, { error: "Unauthorized" });
     const payload = JSON.parse(rawBody);
+    if (["sync_client","sync_vehicle","open_native_billing"].includes(payload?.action)) {
+      if (![payload.owner_user_id,payload.advisor_user_id].every(id=>Number.isSafeInteger(id)&&id>0) ||
+          (payload.action!=="sync_client" &&
+           (![payload.car_id,payload.ownership_id].every(id=>Number.isSafeInteger(id)&&id>0) ||
+           !/^[A-Z0-9]{17}$/.test(payload.vin))) ||
+          (payload.action==="open_native_billing" &&
+           (!Number.isSafeInteger(payload.consultation_id)||payload.consultation_id<1||
+            !["assessment_fee","repair_estimate"].includes(payload.purpose)))) return respond(400,{error:"Invalid handoff context"});
+      const r=await fetch(`${PROJECT_URL}/rest/v1/rpc/aura_native_handoff`, {
+        method:"POST",redirect:"error",signal:AbortSignal.timeout(7000),
+        headers:{"apikey":SERVICE_KEY,"authorization":`Bearer ${SERVICE_KEY}`,"content-type":"application/json"},
+        body:JSON.stringify({p_request:payload}),
+      });
+      if(!r.ok)throw new Error("Billing handoff unavailable");
+      return respond(200,await r.json());
+    }
     const carId = payload?.car_id;
     const ownerUserId = payload?.owner_user_id;
     const vin = normaliseVin(payload?.vin);

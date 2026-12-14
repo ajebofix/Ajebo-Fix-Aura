@@ -226,3 +226,32 @@ def assessment_workspace(consultation_id):
         db.session.rollback()
         flash('Billing could not verify the result. Reopen the workspace to check before retrying.', 'warning')
     return redirect(back, 303)
+
+
+@professional_assessment_bp.post('/admin/consultations/<int:consultation_id>/native-billing')
+@login_required
+def native_billing(consultation_id):
+    from models import Consultation
+    from services import native_billing_handoff as handoff
+    consultation = Consultation.query.filter_by(id=consultation_id).first_or_404()
+    if resolve_vehicle_authority(current_user.id, consultation.car_id) != 'advisor':
+        abort(403)
+    if not handoff.enabled():
+        return redirect(url_for('.assessment_billing', consultation_id=consultation_id), 303)
+    if consultation.status not in ('scheduled', 'in_progress', 'completed'):
+        flash('Confirm the consultation before opening a commercial job.', 'warning')
+        return redirect(url_for('admin.admin_consultations'), 303)
+    purpose = request.form.get('purpose')
+    if purpose not in ('assessment_fee', 'repair_estimate'):
+        abort(400)
+    try:
+        ownership = fees.current_ownership(consultation, lock=True)
+        if not ownership:
+            raise fees.BillingBridgeUnavailable('Confirm active vehicle ownership.')
+        target = handoff.open_consultation(consultation, ownership, current_user.id, purpose)
+        db.session.commit()
+    except (fees.BillingBridgeUnavailable, IntegrityError) as exc:
+        db.session.rollback()
+        flash(str(exc) if isinstance(exc, fees.BillingBridgeUnavailable) else 'Billing link conflict. No duplicate was created.', 'warning')
+        return redirect(url_for('admin.admin_consultations'), 303)
+    return redirect(target, 303)

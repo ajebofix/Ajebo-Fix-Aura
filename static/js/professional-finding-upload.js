@@ -5,7 +5,7 @@
   const sync = byId('sync'), retry = byId('retry'), images = byId('images');
   const token = form.elements.csrf_token.value, rev = form.elements.revision;
   const saved = JSON.parse(form.dataset.saved);
-  const fields = () => [...form.querySelectorAll('select[name],textarea[name],input[name]:not([type=hidden]):not([type=checkbox])')];
+  const fields = () => [...form.querySelectorAll('select[name],textarea[name],input[name]:not([type=hidden])')];
   const cards = new Map();
   let dirty = false, busy = false, timer, tail = Promise.resolve(), submitting = false;
   function changed() {
@@ -20,7 +20,7 @@
     dirty = false;
     retry.hidden = true;
     sync.textContent = 'Saving private draft…';
-    const data = Object.fromEntries(fields().map(el => [el.name,el.value]));
+    const data = Object.fromEntries(fields().map(el => [el.name,el.type==='checkbox'?(el.checked?'yes':'no'):el.value]));
     data.media = [...cards.keys()].join(',');
     try {
       const r = await fetch(form.dataset.compose,{method:'POST', headers:{'Content-Type':'application/json','X-CSRF-Token':token},
@@ -30,7 +30,7 @@
       const result = await r.json();
       if (!Number.isInteger(result.version)) throw Error('Draft unconfirmed');
       rev.value = result.version;
-      sync.textContent = 'Draft saved · pending photos must finish separately';
+      sync.textContent = 'Draft saved on Aura · tap Save finding to add it to the record';
       if (dirty) changed();
     } catch(e) {
       dirty = true;
@@ -147,7 +147,20 @@
     if(existing)linked(existing);else enqueue();
   }
   for(const id of (saved.media||'').split(',').filter(Boolean))card(null,null,id);
-  for(const el of fields())if(Object.hasOwn(saved,el.name))el.value=saved[el.name];
+  for(const el of fields())if(Object.hasOwn(saved,el.name)){
+    if(el.type==='checkbox')el.checked=saved[el.name]==='yes';
+    else el.value=saved[el.name];
+  }
+  function bodyArea(){
+    const visible=form.elements.system.value==='bodywork_status';
+    byId('body-area').hidden=!visible;
+    if(!visible)form.elements.body_area.value='';
+  }
+  bodyArea();
+  form.elements.system.addEventListener('change',bodyArea);
+  for(const detail of form.querySelectorAll('details')){
+    if([...detail.querySelectorAll('[name]')].some(el=>el.type==='checkbox'?el.checked:!!saved[el.name] && el.value!=='ajebo_fix'))detail.open=true;
+  }
   for(const picker of form.querySelectorAll('[data-source]'))picker.onchange=()=>{
     byId('message').textContent='';
     for(const file of picker.files){
@@ -157,7 +170,7 @@
     picker.value='';
   };
   byId('existing').onchange=e=>{if(e.target.value){card(null,null,e.target.value);changed();e.target.value='';}};
-  form.addEventListener('input',e=>{if(e.target.name && e.target.type!=='checkbox')changed();});
+  form.addEventListener('input',e=>{if(e.target.name)changed();});
   retry.onclick=save;
   window.addEventListener('online',save);
   form.addEventListener('submit',e=>{

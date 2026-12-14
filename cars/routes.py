@@ -210,6 +210,8 @@ def add_car():
                     commit=False,
                 )
 
+            from services.native_billing_handoff import enqueue_identity
+            enqueue_identity(current_user, ownership)
             db.session.commit()
 
             if mileage is not None:

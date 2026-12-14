@@ -1272,14 +1272,14 @@
 
     <div class="button-stack">
 
-        <form
-            method="POST"
-            action="{{ url_for('admin.admin_start_assessment', consultation_id=active_consultation.id) }}"
-        >
-            <button class="btn btn-primary">
-                Start / Continue Assessment
-            </button>
+        {% if active_consultation.assessment and active_consultation.assessment.status == 'draft' and not active_consultation.assessment.is_finalized %}
+        <a class="btn btn-primary" href="{{ url_for('admin.admin_edit_assessment', assessment_id=active_consultation.assessment.id) }}">Continue saved assessment</a>
+        {% elif not active_consultation.assessment %}
+        <form method="POST" action="{{ url_for('admin.admin_start_assessment', consultation_id=active_consultation.id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-primary">Start assessment</button>
         </form>
+        {% endif %}
 
         <form
             method="POST"

@@ -10,6 +10,7 @@
 <a href="{{ url_for('admin.admin_edit_assessment',assessment_id=a.id) }}">← Systems & final review</a>
 <strong>{{ a.car.brand }} {{ a.car.model }} · #{{ a.id }}</strong>
 <p id="coverage" role="status"></p>
+<p id="observation-count">{{ counts.observations }} observations saved · {{ counts.investigating }} awaiting investigation</p>
 <p id="protocol-save-state" role="status" aria-live="polite">{{ values|length }} saved entries · Ready</p>
 <select id="jump" aria-label="Jump to section">
 <option value="scope">Visit & safety</option>
@@ -18,6 +19,7 @@
 </select>
 <a class="btn btn-secondary" href="{{ url_for('professional_assessment.findings',assessment_id=a.id) }}">+ Finding & photos</a>
 <a href="{{ url_for('admin.admin_edit_assessment',assessment_id=a.id) }}">Review & finalize</a>
+{% if native_billing_enabled %}<form method="post" action="{{ url_for('professional_assessment.native_billing',consultation_id=a.consultation_id) }}" id="protocol-billing"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-secondary" name="purpose" value="repair_estimate">Prepare estimate · Billing</button></form>{% endif %}
 </div>
 {% macro select(name, choices, val) %}
 <select name="{{ name }}"><option value="">Unrecorded</option>{% for choice in choices %}<option {% if choice==val %}selected{% endif %}>{{ choice }}</option>{% endfor %}</select>

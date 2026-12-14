@@ -89,3 +89,37 @@ def test_mismatch_fails_closed(app, monkeypatch):
     import pytest
     with pytest.raises(BillingBridgeUnavailable):
         handoff.sync_identity(a.consultation.client,a.advisor_id)
+
+
+def test_reviewed_checkpoint_context_opens_draft_without_inventing_repairs(app, client, monkeypatch):
+    monkeypatch.setenv('AURA_NATIVE_BILLING_HANDOFF_ENABLED', 'true')
+    email, aid = _assessment_fixture(suffix=69)
+    a = db.session.get(VehicleAssessment, aid)
+    cid, car_id = a.consultation_id, a.car_id
+    for key, payload in (
+        ('pt-0-0', {'State':'critical','Observation':'PRIVATE INTERNAL OIL NOTE','Release':'yes','Client summary':'Oil level requires review'}),
+        ('pt-2-1', {'State':'investigation_required','Observation':'PRIVATE INTERNAL STEERING NOTE','Release':'no','Client summary':'UNREVIEWED WORDING'}),
+    ):
+        db.session.add(AssessmentEntry(assessment_id=aid,kind='protocol',key=key,author_id=a.advisor_id,payload=payload))
+    db.session.commit()
+    scope, options = handoff.repair_scope(a)
+    assert 'Engine & lubrication · Oil level: Oil level requires review' in scope
+    assert 'PRIVATE INTERNAL' not in scope and 'UNREVIEWED WORDING' not in scope
+    assert options == [{'key':'A','title':'Proposed repair scope','items':[]}]
+    _login(client, email)
+    edit = client.get(f'/admin/assessments/{aid}/edit')
+    assert edit.status_code == 200 and b'2 saved checkpoint observations' in edit.data
+    assert b'1 awaiting investigation' in edit.data
+    vehicle = client.get(f'/admin/cars/{car_id}')
+    assert vehicle.status_code == 200 and b'Continue saved assessment' in vehicle.data
+    queue = client.get('/admin/consultations')
+    assert queue.status_code == 200 and b'Continue saved assessment' in queue.data
+    def gateway(payload):
+        assert payload['purpose'] == 'repair_estimate'
+        assert payload['options'] == options and payload['scope'] == scope
+        return dict(state='ready', owner_user_id=payload['owner_user_id'], car_id=car_id,
+                    consultation_id=cid, client_id=str(uuid4()), vehicle_id=str(uuid4()), job_id=str(uuid4()))
+    monkeypatch.setattr(handoff,'signed_advisor_request',gateway)
+    result = client.post(f'/admin/consultations/{cid}/native-billing', data={'purpose':'repair_estimate','csrf_token':_csrf(client)})
+    assert result.status_code == 303 and parse_qs(urlsplit(result.location).query)['aura_open'] == ['job']
+    assert db.session.get(VehicleAssessment,aid).status == 'draft'

@@ -1,6 +1,7 @@
 (() => {
  const root=document.querySelector('#protocol'), pending=new Set();
  function progress(c){
+   document.querySelector('#observation-count').textContent=c.observations+' observations saved · '+c.investigating+' awaiting investigation';
    document.querySelector('#coverage').textContent=(c.critical?'Critical · ':'')+c.assessed+' of '+c.applicable+' assessed · '+c.excluded+' N/A';
    for(const el of root.querySelectorAll('[data-total]'))el.textContent=c.sections[el.dataset.total]||'Reopen to refresh';
  }
@@ -84,6 +85,7 @@
      changed(box);
    }
  });
+ document.querySelector('#protocol-billing')?.addEventListener('submit',e=>{if(pending.size){e.preventDefault();document.querySelector('#protocol-save-state').textContent='Save pending entries before opening Billing.';}});
  window.addEventListener('online',()=>pending.forEach(save));
  globalStatus();
  window.addEventListener('beforeunload',e=>{if(pending.size){e.preventDefault();e.returnValue='';}});

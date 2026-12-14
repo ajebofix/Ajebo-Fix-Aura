@@ -66,8 +66,8 @@ def sync_identity(owner, advisor_id, ownership=None):
 
 
 def repair_scope(assessment):
-    if not assessment or not assessment.is_finalized:
-        raise BillingBridgeUnavailable("Review and finalize the assessment before preparing a repair estimate.")
+    if not assessment or assessment.status not in ("draft", "finalized"):
+        raise BillingBridgeUnavailable("Open an existing professional assessment before preparing a repair estimate.")
     findings = {str(f.id): f for f in AssessmentFinding.query.filter_by(
         assessment_id=assessment.id, visibility="client", disclosure_confirmed=True).order_by(AssessmentFinding.id).all()
         if f.recommendation}
@@ -100,7 +100,18 @@ def repair_scope(assessment):
                                                    qty=float(qty), unit_price=0))
     # Categories and quantities are only taken from explicitly saved commercial
     # scope. Keep unpriced alternatives separate. No diagnosis or price guessed.
-    scope = "\n".join(f.recommendation for f in findings.values())
+    # Checkpoint observations belong to a separate clinical workspace. Only
+    # explicitly reviewed client wording is copied as context, not a repair
+    # recommendation, diagnosis, price or automatic estimate line item.
+    from services.assessment_protocol import safe_summary
+    protocol = safe_summary(assessment.id) or {}
+    summaries = [f"{line['label']}: {line['text']}" for line in protocol.get('lines', [])]
+    parts = []
+    if summaries:
+        parts.append("Reviewed inspection observations (not approved repairs):\n" + "\n".join(summaries))
+    if findings:
+        parts.append("Proposed technical recommendations:\n" + "\n".join(f.recommendation for f in findings.values()))
+    scope = "\n\n".join(parts)
     if not scope or len(scope) > 12000 or sum(map(len, groups.values())) > 20:
         raise BillingBridgeUnavailable("Review the client-disclosed estimate scope before opening Billing.")
     options = [dict(key=option, title="Treatment option "+option, items=items) for option,items in sorted(groups.items())]

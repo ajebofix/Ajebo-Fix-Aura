@@ -52,9 +52,10 @@ Professional inspection record, risk profiling, and treatment planning.
 <p>{{ saved_counts.findings }} findings · {{ saved_counts.protocol }} inspection entries · {{ saved_counts.uploads }} upload records saved</p>
 {% endif %}
 <div class="button-grid">
-<a class="btn btn-primary" href="{{ url_for('professional_assessment.findings',assessment_id=assessment.id) }}">+ Record finding & photos</a>
+<a class="btn btn-primary" href="{{ url_for('professional_assessment.findings',assessment_id=assessment.id) }}">+ Findings, photos & videos</a>
 <a class="btn btn-secondary" href="{{ url_for('professional_assessment.protocol',assessment_id=assessment.id) }}">Inspection checklist</a>
 <a class="btn btn-secondary" href="#assessment-review">Review & finalize</a>
+<a class="btn btn-secondary" href="{{ url_for('professional_assessment.export_preview',assessment_id=assessment.id) }}">Preview client report</a>
 {% if native_billing_enabled %}<form method="post" action="{{ url_for('professional_assessment.native_billing',consultation_id=assessment.consultation_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-secondary" name="purpose" value="assessment_fee">Assessment fee · Billing</button><button class="btn btn-secondary" name="purpose" value="repair_estimate">Prepare estimate · Billing</button></form>{% endif %}
 </div>
 </section>
@@ -291,9 +292,9 @@ Professional inspection record, risk profiling, and treatment planning.
 >
 
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-<p>Save your draft before finalizing. This does not authorize repair work.</p>
+<p><strong>Export workflow:</strong> Save findings and review client-visible photos/videos, save the assessment draft, then preview the report. Finalize only after reviewing the report; Aura opens the PDF download page. Pending investigations can be reported as pending. This does not authorize repair work.</p>
 <button type="submit" id="assessment-finalize" class="btn btn-success btn-block">
-    Finalize Assessment
+    Finalize & open report
 </button>
 
 </form>
@@ -313,7 +314,7 @@ Professional inspection record, risk profiling, and treatment planning.
 <section class="card">
 
 <a
-href="{{ url_for('admin_assessments.admin_download_assessment_pdf', assessment_id=assessment.id) }}"
+href="{{ url_for('assessment_reports.assessment_report_pdf', assessment_id=assessment.id) }}"
 class="btn btn-secondary"
 >
 Download Official Health Report (PDF)

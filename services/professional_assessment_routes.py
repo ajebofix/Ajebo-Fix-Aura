@@ -11,9 +11,9 @@ from evidence.models import VehicleEvidence
 from services.assessment_field import Entry, editable, available, capture, compose, draft
 from security.access import resolve_vehicle_authority
 from services.assessment_systems import SYSTEMS, BODY_AREAS, FINDING_TYPES, EVIDENCE_KINDS, STATES, system_states
+from services.assessment_protocol import protocol
 
 professional_assessment_bp = Blueprint('professional_assessment', __name__)
-from services.assessment_protocol import protocol
 professional_assessment_bp.route("/admin/assessments/<int:assessment_id>/protocol", methods=["GET", "POST"])(protocol)
 
 
@@ -35,49 +35,92 @@ def findings(assessment_id):
         if assessment.is_finalized or assessment.status != 'draft' or assessment.consultation.status != 'in_progress':
             abort(409)
         form = request.form
-        system, classification, kind = (form.get(k, '') for k in ('system', 'classification', 'evidence_kind'))
-        area = form.get('body_area') or None
-        statement = form.get('statement', '').strip()
-        provider = form.get('provider', 'ajebo_fix')
-        priority = form.get('priority', 'investigation')
-        visibility = 'client' if form.get('disclosure_confirmed') == 'yes' else 'advisor'
-        if system not in SYSTEMS or classification not in FINDING_TYPES or kind not in EVIDENCE_KINDS:
-            abort(400)
-        if not statement or len(statement) > 4000 or (area and (system != 'bodywork_status' or area not in BODY_AREAS)):
-            abort(400)
-        if classification == 'confirmed' and kind in {'dtc', 'customer_symptom', 'limitation'}:
-            abort(400, 'A code or unverified symptom alone cannot confirm diagnosis.')
-        if provider not in {'ajebo_fix', 'collaborator'} or priority not in {'essential', 'optional', 'investigation', 'monitoring'}:
-            abort(400)
+        target = form.get('target_finding_id', '').strip()
+        finding = None
+        if target:
+            if not target.isascii() or not target.isdigit() or len(target) > 9:
+                abort(400)
+            finding = AssessmentFinding.query.filter_by(id=int(target), assessment_id=assessment.id).with_for_update().first_or_404()
+        visibility = 'client' if form.get('disclosure_confirmed') == 'yes' or (finding and finding.visibility == 'client' and finding.disclosure_confirmed) else 'advisor'
+        if not finding:
+            system, classification, kind = (form.get(k, '') for k in ('system', 'classification', 'evidence_kind'))
+            area = form.get('body_area') or None
+            statement = form.get('statement', '').strip()
+            provider = form.get('provider', 'ajebo_fix')
+            priority = form.get('priority', 'investigation')
+            if system not in SYSTEMS or classification not in FINDING_TYPES or kind not in EVIDENCE_KINDS:
+                abort(400)
+            if not statement or len(statement) > 4000 or (area and (system != 'bodywork_status' or area not in BODY_AREAS)):
+                abort(400)
+            if classification == 'confirmed' and kind in {'dtc', 'customer_symptom', 'limitation'}:
+                abort(400, 'A code or unverified symptom alone cannot confirm diagnosis.')
+            if provider not in {'ajebo_fix', 'collaborator'} or priority not in {'essential', 'optional', 'investigation', 'monitoring'}:
+                abort(400)
         ids = list(dict.fromkeys(x for x in form.getlist('evidence_id') if x))
         if len(ids) > 16 or any(not x.isascii() or not x.isdigit() or len(x) > 9 or str(int(x)) != x for x in ids):
             abort(400)
+        # Keep already-linked attachments and limit each finding to 16 distinct files.
+        current_links = {str(row.evidence_id): row for row in Entry.query.filter_by(
+            assessment_id=assessment.id, kind='attachment', finding_id=finding.id).all()} if finding else {}
+        if len(set(current_links) | set(ids)) > 16:
+            abort(400, 'A finding can contain at most 16 attachments.')
+        approved = []
         for value in ids:
             media = VehicleEvidence.query.filter_by(id=int(value)).with_for_update().first()
             if not available(media, assessment.car_id):
                 abort(400, 'Attachment unavailable for this vehicle.')
             if visibility == 'client' and (media.visibility != 'client' or media.review_status != 'accepted'):
-                abort(400, 'Client disclosure requires accepted client-visible evidence.')
-        evidence_id = int(ids[0]) if ids else None
-        finding = AssessmentFinding(
-            assessment_id=assessment.id, system=system, body_area=area, classification=classification,
-            evidence_kind=kind, statement=statement, measurement=form.get('measurement', '')[:200],
-            recommendation=form.get('recommendation', '')[:4000], restoration_options=form.get('restoration_options', '')[:4000],
-            provider=provider, priority=priority, visibility=visibility, evidence_id=evidence_id,
-            created_by=current_user.id, disclosure_confirmed=visibility == 'client')
-        db.session.add(finding)
-        db.session.flush()
+                # Only an advisor's own pending uploads in this exact assessment may
+                # be released here, and only through an explicit per-file review.
+                release = form.get('release_'+value) == 'yes' and form.get('disclosure_confirmed') == 'yes'
+                own_upload = Entry.query.filter_by(assessment_id=assessment.id, kind='upload',
+                    author_id=current_user.id, evidence_id=media.id).first()
+                if not (release and own_upload and media.uploaded_by_user_id == current_user.id
+                        and media.purpose == 'assessment_evidence' and media.review_status == 'pending_review'
+                        and media.visibility == 'advisor' and media.evidence_type in ('image','video')):
+                    abort(400, 'Client report attachments require reviewed client-visible evidence. Confirm each file or save privately.')
+                approved.append(media)
+        if approved:
+            from evidence.review import review_evidence, EvidenceReviewError
+            try:
+                for media in approved:
+                    media.visibility = 'client'
+                    review_evidence(reviewer_user_id=current_user.id, evidence_id=media.id,
+                                    decision='accepted', reason_code='advisor_verified', commit=False)
+            except EvidenceReviewError:
+                db.session.rollback()
+                abort(409, 'Evidence review could not be saved. Retry without publishing.')
+        if finding:
+            # Existing finding wording is preserved. Disclosure is explicit and never automatic.
+            if form.get('disclosure_confirmed') == 'yes':
+                finding.visibility = 'client'
+                finding.disclosure_confirmed = True
+            if ids and finding.evidence_id is None:
+                finding.evidence_id = int(ids[0])
+        else:
+            finding = AssessmentFinding(
+                assessment_id=assessment.id, system=system, body_area=area, classification=classification,
+                evidence_kind=kind, statement=statement, measurement=form.get('measurement', '')[:200],
+                recommendation=form.get('recommendation', '')[:4000], restoration_options=form.get('restoration_options', '')[:4000],
+                provider=provider, priority=priority, visibility=visibility, evidence_id=int(ids[0]) if ids else None,
+                created_by=current_user.id, disclosure_confirmed=visibility == 'client')
+            db.session.add(finding)
+            db.session.flush()
         for value in ids:
-            db.session.add(Entry(assessment_id=assessment.id, kind='attachment',
-                key=f'link:{finding.id}:{value}', author_id=current_user.id,
-                evidence_id=int(value), finding_id=finding.id,
-                payload=dict({field: form.get(field+'_'+value, '')[:400] for field in ('caption', 'annotation', 'captured')},
-                    illustrate='yes' if visibility=='client' and form.get('illustrate')=='yes' else 'no')))
+            row = current_links.get(value)
+            payload = dict({field: form.get(field+'_'+value, '')[:400] for field in ('caption', 'annotation', 'captured')},
+                illustrate='yes' if visibility=='client' and (form.get('illustrate')=='yes' or form.get('release_'+value)=='yes') else 'no')
+            if row:
+                row.payload = dict(row.payload, **{k:v for k,v in payload.items() if v and v!='no'})
+            else:
+                db.session.add(Entry(assessment_id=assessment.id, kind='attachment',
+                    key=f'link:{finding.id}:{value}', author_id=current_user.id,
+                    evidence_id=int(value), finding_id=finding.id, payload=payload))
         if composer:
             composer.payload = {}
             composer.version += 1
         db.session.commit()
-        flash('Finding recorded.', 'success')
+        flash('Finding and evidence saved.' if not target else 'Existing finding updated without changing its wording.', 'success')
         return redirect(url_for('.findings', assessment_id=assessment.id))
     rows = AssessmentFinding.query.filter_by(assessment_id=assessment.id).order_by(AssessmentFinding.id).all()
     evidence = VehicleEvidence.query.filter_by(car_id=assessment.car_id, storage_state='available', deleted_at=None).all()
@@ -255,3 +298,20 @@ def native_billing(consultation_id):
         flash(str(exc) if isinstance(exc, fees.BillingBridgeUnavailable) else 'Billing link conflict. No duplicate was created.', 'warning')
         return redirect(url_for('admin.admin_consultations'), 303)
     return handoff.navigation_response(target)
+
+
+@professional_assessment_bp.get('/admin/assessments/<int:assessment_id>/export-preview')
+@login_required
+def export_preview(assessment_id):
+    assessment = VehicleAssessment.query.get_or_404(assessment_id)
+    if resolve_vehicle_authority(current_user.id, assessment.car_id) != 'advisor':
+        abort(403)
+    if assessment.is_finalized:
+        return redirect(url_for('assessment_reports.assessment_report', assessment_id=assessment.id))
+    editable(assessment.id)
+    from services.assessment_report_builder import build_assessment_report
+    report = build_assessment_report(assessment=assessment, draft_preview=True)
+    response = make_response(render_template('reports/assessment_report.html',
+        report=report, car=assessment.car, print_mode=False, draft_preview=True, frozen_report=False, archived_versions=[]))
+    response.headers['Cache-Control'] = 'private, no-store'
+    return response

@@ -49,7 +49,9 @@ def test_professional_assessment_mobile(app, tmp_path, engine):
                 response=page.goto(f"http://aura.test/admin/assessments/{assessment_id}/findings")
                 assert response and response.status == 200
                 assert page.locator("select[name=body_area]").count()==1
-                assert page.locator("input[capture]").count()==1
+                assert page.locator("input[capture]").count()==2
+                assert page.locator('input[capture][accept="video/*"]').count()==1
+                assert page.get_by_text("Preview client report",exact=True).count()==1
                 assert page.locator("input[type=file][multiple]:not([capture])").count()==2
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")
                 page.screenshot(path=str(output/f"professional-findings-{width}.png"),full_page=True)

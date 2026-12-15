@@ -4,7 +4,7 @@
 .af-field :is(button,select,input:not([type=checkbox]),textarea,summary,.btn){font-size:16px;min-height:48px;max-width:100%;touch-action:manipulation}
 .af-field :is(input:not([type=checkbox]),textarea,select){width:100%;box-sizing:border-box}
 .af-field textarea{min-height:88px}
-.af-field :is(img,progress){width:100%;max-height:360px;object-fit:contain}
+.af-field :is(img,video,progress){width:100%;max-height:360px;object-fit:contain}
 .af-field [hidden]{display:none!important}
 .af-choices{display:flex;gap:6px;flex-wrap:wrap}
 .af-choices label{position:relative;overflow:hidden;flex:1 1 112px;text-align:center;align-content:center}

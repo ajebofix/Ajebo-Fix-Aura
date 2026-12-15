@@ -13,6 +13,13 @@ Professional assessment summary for informed ownership decisions.
 {% endblock %}
 
 {% block content %}
+{% if draft_preview %}
+<section class="card"><strong>Draft preview — not issued</strong><p>Only saved client-authorized content is shown. Private findings and unapproved files are excluded. Return to the assessment to add evidence or edit wording, then finalize to export the official PDF.</p><a class="btn btn-primary" href="{{ url_for('admin.admin_edit_assessment',assessment_id=report.meta.assessment_id) }}#assessment-review">Return to assessment</a><a class="btn btn-secondary" href="{{ url_for('professional_assessment.findings',assessment_id=report.meta.assessment_id) }}">Review findings & evidence</a></section>
+{% elif print_mode %}
+<section class="card"><a class="btn btn-primary btn-block" href="{{ url_for('assessment_reports.assessment_report_pdf',assessment_id=report.meta.assessment_id) }}">Download official assessment PDF</a>
+{% if report.illustration_count and report.illustration_count <= 16 %}<a class="btn btn-secondary" href="{{ url_for('assessment_reports.assessment_report_pdf',assessment_id=report.meta.assessment_id,version=report.version,photos='approved') }}">Download PDF with approved photos</a>{% endif %}
+{% if current_user.role == 'admin' %}<a class="btn btn-secondary" href="{{ url_for('professional_assessment.findings',assessment_id=report.meta.assessment_id) }}">View / download evidence clips separately</a>{% endif %}</section>
+{% endif %}
 
 <!-- ======================================
 TITLE PAGE
@@ -22,6 +29,7 @@ TITLE PAGE
 <p class="muted">
 Powered by <strong>Ajebo Fix</strong><br>
 Report reference: {{ report.reference }} · Version {{ report.version }}<br>
+{% if report.title_page.assessment_date %}Assessment recorded: {{ report.title_page.assessment_date }}<br>{% endif %}
 Issued on
 {{ report.title_page.issued_date.strftime("%Y-%m-%d") if report.title_page.issued_date else "—" }}
 </p>
@@ -231,7 +239,7 @@ Recorded {{ addendum.created_at.strftime("%Y-%m-%d %H:%M") if addendum.created_a
 </section>
 {% endif %}
 
-{% if current_user.is_authenticated and current_user.role == "admin" %}
+{% if not draft_preview and current_user.is_authenticated and current_user.role == "admin" %}
 <section class="admin-actions">
 <strong>Professional record controls</strong>
 <a

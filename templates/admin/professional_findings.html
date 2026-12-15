@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="{{ url_for('static',filename='css/assessment-field.css') }}">
 <section class="card af-work-nav">
 <a href="{{ url_for('admin.admin_edit_assessment', assessment_id=assessment.id) }}">← Assessment</a>
+{% if assessment.is_finalized %}<a href="{{ url_for('assessment_reports.assessment_report', assessment_id=assessment.id) }}">Download report</a>{% else %}<a href="{{ url_for('professional_assessment.export_preview',assessment_id=assessment.id) }}">Preview client report</a>{% endif %}
 <a href="{{ url_for('professional_assessment.protocol', assessment_id=assessment.id) }}">Inspection checklist</a>
 <strong>{{ assessment.car.brand }} {{ assessment.car.model }} · {{ findings|length }} saved findings</strong>
 </section>
@@ -16,37 +17,43 @@
 <input type="hidden" name="revision" value="{{ revision }}">
 <p role="status" id="af-sync">Private draft · save each finding before finalizing</p>
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<label>Record evidence against<select name="target_finding_id"><option value="">New finding</option>{% for item in findings %}<option value="{{ item.id }}" data-statement="{{ item.statement }}">{{ systems[item.system] }} · {{ item.statement|truncate(90) }}</option>{% endfor %}</select></label>
+<p id="af-target-note" hidden role="status">The recorded wording is preserved. Add photos or videos and review the wording for client disclosure.</p>
+<div id="af-finding-fields">
 <label>Vehicle system<select name="system" required>{% for key,label in systems.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
 <label id="af-body-area">Bodywork area<select name="body_area"><option value="">Not applicable</option>{% for area in areas %}<option>{{ area }}</option>{% endfor %}</select></label>
 <label>Finding classification<select name="classification">{% for key,label in types.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
 <label>Evidence type<select name="evidence_kind">{% for kind in kinds %}<option value="{{ kind }}">{{ kind|replace('_',' ')|title }}</option>{% endfor %}</select></label>
 <label>Observation / finding<textarea name="statement" required maxlength="4000"></textarea></label>
 <details><summary>Measurement / diagnostic code</summary><label>Measurement, units, test conditions / DTC<input name="measurement" maxlength="200"></label></details>
-<fieldset><legend>Photos & evidence</legend>
-<p>Up to 16 photos or scanner screenshots, 16 MB each. JPEG, HEIC, HEIF, PNG or WebP. Keep the originals.</p>
+</div>
+<fieldset><legend>Photos & videos</legend>
+<p>Up to 16 attachments per finding. Photos: JPEG, HEIC, HEIF, PNG, WebP (16 MB). Clips: MOV or MP4 (up to 32 MB and 60 seconds). Keep the originals.
+Aura automatically tries a compatible optimized phone copy if photo decoding fails.</p>
 <label><input type="checkbox" id="af-consent"> Consent confirmed for private vehicle-care storage</label>
 <div class="af-choices">
-{% for source,label in [('camera','Take Photo'),('library','Photo Library'),('files','Browse Files')] %}
-<label class="btn btn-secondary">{{ label }}<input type="file" data-source="{{ source }}" {% if source=='camera' %}capture="environment" accept="image/*"{% else %}multiple accept="{% if source=='library' %}image/*{% else %}.jpg,.jpeg,.png,.webp,.heic,.heif{% endif %}"{% endif %}></label>
-{% endfor %}
+<label class="btn btn-secondary">Take photo<input type="file" data-source="camera" capture="environment" accept="image/*"></label>
+<label class="btn btn-secondary">Record video<input type="file" data-source="camera" capture="environment" accept="video/*"></label>
+<label class="btn btn-secondary">Photo & video library<input type="file" data-source="library" multiple accept="image/*,video/mp4,video/quicktime,video/x-m4v,.mov,.mp4,.heic,.heif"></label>
+<label class="btn btn-secondary">Browse files<input type="file" data-source="files" multiple accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.avif,.mov,.mp4,.m4v"></label>
 </div>
 <p role="status" id="af-message"></p>
-<label>Reuse private evidence<select id="af-existing"><option value="">Select saved evidence</option>{% for item in evidence %}<option value="{{ item.id }}">#{{ item.id }} · {{ item.uploaded_at }} · {{ item.visibility }} · {{ item.review_status }}</option>{% endfor %}</select></label>
+<label>Reuse private evidence<select id="af-existing"><option value="">Select saved evidence</option>{% for item in evidence %}<option value="{{ item.id }}" data-type="{{ item.content_type }}">#{{ item.id }} · {{ item.evidence_type|title }} · {{ item.uploaded_at }} · {{ item.visibility }} · {{ item.review_status }}</option>{% endfor %}</select></label>
 <div id="af-images"></div>
-<p>Private attachments stay internal. For a client finding, use only reviewed client-visible evidence or save the observation separately.</p>
+<p>Files are private until you explicitly review and approve them for the client. Reviewed photos can appear in the illustrated PDF. Clips are referenced in the report and downloaded separately.</p>
 </fieldset>
-<label>Recommendation<textarea name="recommendation" maxlength="4000"></textarea></label>
+<div id="af-recommendation-fields"><label>Recommendation<textarea name="recommendation" maxlength="4000"></textarea></label>
 <details><summary>Restoration alternatives & provider</summary><label>Restoration alternatives (materials, finish, durability, limitations)<textarea name="restoration_options" maxlength="4000"></textarea></label>
 <label>Service provider<select name="provider"><option value="ajebo_fix">Ajebo Fix</option><option value="collaborator">Approved collaborating specialist</option></select></label></details>
 <label>Priority<select name="priority"><option value="investigation">Further investigation</option><option value="essential">Essential repair</option><option value="optional">Optional restoration</option><option value="monitoring">Monitoring</option></select></label>
-<details><summary>Client report visibility (internal by default)</summary><label><input type="checkbox" name="disclosure_confirmed" value="yes"> I confirm this exact finding is authorized for client disclosure.</label>
+</div><details open><summary>Client report visibility (internal by default)</summary><label><input type="checkbox" name="disclosure_confirmed" value="yes"> I confirm this exact finding is authorized for client disclosure.</label>
 <label><input type="checkbox" name="illustrate" value="yes"> Consent verified for including these reviewed client photographs in an illustrated download. Captions and annotations remain internal.</label></details>
 <button type="button" id="af-retry" class="btn btn-secondary" hidden>Retry draft</button>
-<button class="btn btn-primary" type="submit">Save finding & add next</button>
+<button class="btn btn-primary" type="submit">Save finding & evidence</button>
 </form>
 </section>
 {% endif %}
-<details class="card af-field" {% if assessment.is_finalized %}open{% endif %}><summary>Saved findings ({{ findings|length }})</summary>
+<details class="card af-field" open><summary>Saved findings ({{ findings|length }})</summary>
 
 
 
@@ -58,10 +65,13 @@
 <p>{{ finding.recommendation or '' }} {{ finding.restoration_options or '' }}</p>
 <p>Recorded {{ finding.created_at }} · Professional #{{ finding.created_by }}{% if finding.evidence_id %} · Evidence #{{ finding.evidence_id }}{% endif %}</p>
 {% for link in links if link.finding_id == finding.id %}
-<p>Image #{{ link.evidence_id }} · {{ link.payload.caption }} {{ link.payload.annotation }} {{ link.payload.captured }}</p>
+<p>Evidence #{{ link.evidence_id }} · {{ link.payload.caption }} {{ link.payload.annotation }} {{ link.payload.captured }}</p>
+{% set media = evidence|selectattr('id','equalto',link.evidence_id)|first %}
+{% if media %}<button type="button" class="btn btn-secondary" data-evidence-download="{{ media.id }}">Download {{ media.evidence_type }} · {{ 'client-approved' if media.visibility=='client' and media.review_status=='accepted' else 'private' }}</button>{% endif %}
 {% endfor %}
 </article>
 {% endfor %}
 </details>
-<script src="{{ url_for('static', filename='js/professional-finding-upload.js') }}" defer></script>
+<input type="hidden" id="af-page-csrf" value="{{ csrf_token() }}">
+<script src="{{ url_for('static', filename='js/professional-finding-upload.js', v='20261215-media') }}" defer></script>
 {% endblock %}

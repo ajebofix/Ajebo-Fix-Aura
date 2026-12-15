@@ -189,6 +189,7 @@ def build_assessment_pdf(*, report: dict) -> bytes:
                 ("Powered by", title.get("powered_by", "Ajebo Fix")),
                 ("Report reference", report.get("reference")),
                 ("Version", report.get("version")),
+                *( [("Assessment recorded", title["assessment_date"])] if title.get("assessment_date") else [] ),
                 (
                     "Issued on",
                     title["issued_date"].strftime("%Y-%m-%d")

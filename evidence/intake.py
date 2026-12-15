@@ -153,6 +153,7 @@ def create_image_evidence(
     storage_provider: EvidenceStorageProvider | None = None,
     storage_config: Mapping[str, object] | None = None,
     assessment_upload=None,
+    assessment_video=False,
 ) -> EvidenceIntakeResult:
     """Persist one sanitized image while preserving DB/object compensation rules."""
 
@@ -202,9 +203,17 @@ def create_image_evidence(
             ) from exc
 
     sanitizer = sanitize_evidence_image
+    evidence_type = "image"
     if assessment_upload is not None:
-        from evidence.assessment_media import sanitize_field_image
+        from evidence.assessment_media import sanitize_field_image, sanitize_field_video
         sanitizer = sanitize_field_image
+        if assessment_video:
+            if authority != "advisor" or normalized_purpose != "assessment_evidence":
+                raise EvidenceIntakeAccessError("Professional assessment video requires advisor authority.")
+            sanitizer = sanitize_field_video
+            evidence_type = "video"
+    elif assessment_video:
+        raise EvidenceIntakeAccessError("Video capture is limited to professional assessments.")
     sanitized: SanitizedEvidenceImage = sanitizer(
         file_stream,
         declared_content_type=declared_content_type,
@@ -214,7 +223,7 @@ def create_image_evidence(
     evidence = VehicleEvidence(
         car_id=car_id,
         uploaded_by_user_id=user_id,
-        evidence_type="image",
+        evidence_type=evidence_type,
         purpose=normalized_purpose,
         source_channel="web",
         visibility=visibility,
@@ -301,7 +310,7 @@ def create_image_evidence(
         ) from exc
 
     logger.info(
-        "evidence_image_accepted evidence_id=%s car_id=%s uploader_id=%s authority=%s visibility=%s content_type=%s byte_size=%s",
+        "evidence_media_accepted evidence_id=%s car_id=%s uploader_id=%s authority=%s visibility=%s content_type=%s byte_size=%s",
         evidence.id,
         car_id,
         user_id,
@@ -314,7 +323,7 @@ def create_image_evidence(
     return EvidenceIntakeResult(
         evidence_id=evidence.id,
         car_id=car_id,
-        evidence_type="image",
+        evidence_type=evidence_type,
         purpose=normalized_purpose,
         visibility=visibility,
         review_status="pending_review",

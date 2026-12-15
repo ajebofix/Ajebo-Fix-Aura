@@ -37,7 +37,7 @@ def _advisor_display(user):
     )
 
 
-def build_assessment_report(*, assessment, use_snapshot=True):
+def build_assessment_report(*, assessment, use_snapshot=True, draft_preview=False):
     """Build the owner-safe report for one finalized VehicleAssessment.
 
     Client-visible corrections/addenda are appended after the original report.
@@ -45,7 +45,7 @@ def build_assessment_report(*, assessment, use_snapshot=True):
     surface so owner authorization cannot expose restricted professional notes.
     """
 
-    if not assessment.is_finalized:
+    if not assessment.is_finalized and not draft_preview:
         raise AssessmentNotFinalizedError(
             "Assessment must be finalized before generating report."
         )
@@ -60,16 +60,18 @@ def build_assessment_report(*, assessment, use_snapshot=True):
     consultation = assessment.consultation
 
     advisor = None
-    if assessment.finalized_by:
-        advisor = User.query.get(assessment.finalized_by)
+    if assessment.finalized_by or (draft_preview and assessment.advisor_id):
+        advisor = User.query.get(assessment.finalized_by or assessment.advisor_id)
 
     from services.assessment_protocol import safe_summary, incorporate_coverage
     protocol = safe_summary(assessment.id)
     risk = incorporate_coverage(calculate_assessment_risk(assessment),protocol)
 
+    recorded_on = assessment.created_at
     title_page = {
         "powered_by": "Ajebo Fix",
         "issued_date": assessment.finalized_at,
+        "assessment_date": recorded_on.date().isoformat() if recorded_on else None,
         "location": assessment.assessment_location,
         "scope": assessment.assessment_scope,
         "limitations": assessment.assessment_limitations,
@@ -175,10 +177,16 @@ def build_assessment_report(*, assessment, use_snapshot=True):
 
     findings = []
     for row in AssessmentFinding.query.filter_by(assessment_id=assessment.id, visibility="client", disclosure_confirmed=True).order_by(AssessmentFinding.id):
-        evidence = db.session.get(VehicleEvidence, row.evidence_id) if row.evidence_id else None
-        evidence_ref = None
-        if evidence and evidence.car_id == assessment.car_id and evidence.visibility == "client" and evidence.review_status == "accepted" and evidence.storage_state == "available" and not evidence.deleted_at:
-            evidence_ref = f"Evidence #{evidence.id} ({evidence.evidence_type})"
+        from models_professional_assessment import AssessmentEntry
+        from services.assessment_field import available
+        evidence_ids = list(dict.fromkeys(([row.evidence_id] if row.evidence_id else []) +
+            [link.evidence_id for link in AssessmentEntry.query.filter_by(assessment_id=assessment.id, kind='attachment', finding_id=row.id).all() if link.evidence_id]))
+        refs = []
+        for evidence_id in evidence_ids:
+            evidence = db.session.get(VehicleEvidence, evidence_id)
+            if available(evidence, assessment.car_id) and evidence.visibility == "client" and evidence.review_status == "accepted":
+                refs.append(f"Evidence #{evidence.id} ({evidence.evidence_type})")
+        evidence_ref = ", ".join(refs) or None
         from services.assessment_illustrations import references
         findings.append({"photos":references(assessment,row), "system": SYSTEMS[row.system], "classification": FINDING_TYPES[row.classification], "area": row.body_area, "statement": row.statement, "kind": row.evidence_kind, "measurement": row.measurement, "recommendation": row.recommendation, "restoration_options": row.restoration_options, "provider": row.provider, "priority": row.priority, "recorded_at": row.created_at.isoformat(), "evidence": evidence_ref})
     report = {

@@ -285,8 +285,8 @@ def admin_finalize_assessment_cutover(assessment_id: int):
         db.session.rollback()
         raise
 
-    flash("Assessment finalized. This document is now locked.", "success")
-    return redirect(url_for("admin.view_vehicle", car_id=assessment.car_id))
+    flash("Assessment finalized. Review and download the client report below.", "success")
+    return redirect(url_for("assessment_reports.assessment_report", assessment_id=assessment.id))
 
 
 @admin_bp.record_once

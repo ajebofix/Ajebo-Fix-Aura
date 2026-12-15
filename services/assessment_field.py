@@ -12,7 +12,7 @@ from evidence.models import VehicleEvidence
 from evidence.stewardship import current_stewardship_allows
 from evidence.intake import create_image_evidence, EvidenceIntakeError, EvidenceIntakeAccessError
 from evidence.image_sanitizer import EvidenceImageValidationError, _read_bounded
-from evidence.assessment_media import LIMIT
+from evidence.assessment_media import LIMIT, VIDEO_LIMIT, is_field_video
 
 
 def editable(aid):
@@ -38,7 +38,7 @@ def capture(assessment_id):
     a = editable(assessment_id)
     config = current_app.config
     if not config.get('EVIDENCE_IMAGE_INTAKE_ENABLED'):
-        return jsonify(message='Image storage unavailable. Keep your original.'), 503
+        return jsonify(message='Evidence storage unavailable. Keep your original.'), 503
     if not current_user.email_verified_at or request.form.get('consent_confirmed') != 'true':
         abort(403)
     file = request.files.get('image')
@@ -46,14 +46,15 @@ def capture(assessment_id):
     if not file or source not in ('camera', 'library', 'files'):
         abort(400)
     try:
-        raw = _read_bounded(file.stream, LIMIT)
+        video = is_field_video(file.filename, file.mimetype)
+        raw = _read_bounded(file.stream, VIDEO_LIMIT if video else LIMIT)
         key = f'media:{current_user.id}:' + sha256(raw).hexdigest()
         row = Entry.query.filter_by(assessment_id=a.id, key=key).first()
         now = datetime.utcnow()
         if row and row.evidence_id:
             old = db.session.get(VehicleEvidence, row.evidence_id)
             if available(old, a.car_id):
-                return jsonify(id=old.id, duplicate=True)
+                return jsonify(id=old.id, content_type=old.content_type, duplicate=True)
             if old and old.storage_state == 'pending' and row.updated_at > now - timedelta(minutes=10):
                 return jsonify(message='Upload still processing. Retry shortly.'), 409
         if not row:
@@ -63,8 +64,8 @@ def capture(assessment_id):
             declared_content_type=file.mimetype, purpose='assessment_evidence', consent_confirmed=True,
             requested_visibility='advisor', retention_days=config.get('EVIDENCE_RETENTION_DAYS'),
             storage_provider=current_app.extensions.get('evidence_storage_provider'),
-            storage_config=config, assessment_upload=row)
-        return jsonify(id=result.evidence_id), 201
+            storage_config=config, assessment_upload=row, assessment_video=video)
+        return jsonify(id=result.evidence_id, content_type=result.content_type), 201
     except EvidenceImageValidationError as exc:
         return jsonify(message=str(exc)), 400
     except EvidenceIntakeAccessError:
@@ -84,7 +85,7 @@ def compose(assessment_id):
     if not isinstance(data, dict) or not isinstance(data.get('fields'), dict):
         abort(400)
     fields = data['fields']
-    if len(fields) > 80 or any(len(k) > 60 or not isinstance(v, str) or len(v) > 4000 for k, v in fields.items()):
+    if len(fields) > 100 or any(len(k) > 60 or not isinstance(v, str) or len(v) > 4000 for k, v in fields.items()):
         abort(400)
     row = draft(a.id)
     if (row.version if row else 0) != data.get('version'):

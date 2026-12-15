@@ -287,6 +287,10 @@ def create_app():
             "form-action 'self'"
         )
 
+        if request.endpoint == "professional_assessment.findings":
+            # Private same-page blob previews of verified media; no remote media sources.
+            response.headers["Content-Security-Policy"] += "; media-src 'self' blob:"
+
         if request.path == "/sharing" or request.path.startswith("/sharing/"):
             response.headers["Referrer-Policy"] = "no-referrer"
             response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"

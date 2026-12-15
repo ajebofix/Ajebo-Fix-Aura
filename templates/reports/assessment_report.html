@@ -14,7 +14,15 @@ Professional assessment summary for informed ownership decisions.
 
 {% block content %}
 {% if draft_preview %}
-<section class="card"><strong>Draft preview — not issued</strong><p>Only saved client-authorized content is shown. Private findings and unapproved files are excluded. Return to the assessment to add evidence or edit wording, then finalize to export the official PDF.</p><a class="btn btn-primary" href="{{ url_for('admin.admin_edit_assessment',assessment_id=report.meta.assessment_id) }}#assessment-review">Return to assessment</a><a class="btn btn-secondary" href="{{ url_for('professional_assessment.findings',assessment_id=report.meta.assessment_id) }}">Review findings & evidence</a></section>
+<section class="card"><strong>Draft preview — not finalized</strong><p>Only saved client-authorized findings and approved report content are shown. You may share or download this preliminary report while investigations continue.</p>
+<a class="btn btn-primary" href="{{ url_for('professional_assessment.share_report',assessment_id=report.meta.assessment_id) }}">Share assessment with client</a>
+<a class="btn btn-secondary" href="{{ url_for('professional_assessment.preliminary_pdf',assessment_id=report.meta.assessment_id) }}">Download preliminary PDF</a>
+{% if report.illustration_count and report.illustration_count <= 16 %}<a class="btn btn-secondary" href="{{ url_for('professional_assessment.preliminary_pdf',assessment_id=report.meta.assessment_id,photos='approved') }}">Download preliminary PDF with approved photos</a>{% endif %}
+<a class="btn btn-secondary" href="{{ url_for('admin.admin_assessment_addenda',assessment_id=report.meta.assessment_id) }}">Record addendum</a>
+<a class="btn btn-secondary" href="{{ url_for('admin.admin_edit_assessment',assessment_id=report.meta.assessment_id) }}#assessment-review">Return to assessment</a><a class="btn btn-secondary" href="{{ url_for('professional_assessment.findings',assessment_id=report.meta.assessment_id) }}">Review findings & evidence</a></section>
+{% elif client_share %}<section class="card"><h2>{{ "Preliminary assessment — in progress" if report.preliminary else "Finalized assessment" }}</h2>
+{% if report.preliminary %}<p>This assessment is not yet finalized. Findings and recommendations may change as investigations continue. Unassessed systems are not cleared. This same link will reflect saved updates and the final assessment.</p>{% else %}<p>This is the finalized assessment, including dated client-visible addenda.</p><a class="btn btn-secondary" href="{{ url_for('assessment_reports.assessment_report_pdf',assessment_id=report.meta.assessment_id) }}">Download official PDF</a>{% endif %}
+<a class="btn btn-primary" href="{{ url_for('client_billing.owner_vehicle_billing',car_id=report.meta.car_id) }}">View vehicle estimates & invoices</a></section>
 {% elif print_mode %}
 <section class="card"><a class="btn btn-primary btn-block" href="{{ url_for('assessment_reports.assessment_report_pdf',assessment_id=report.meta.assessment_id) }}">Download official assessment PDF</a>
 {% if report.illustration_count and report.illustration_count <= 16 %}<a class="btn btn-secondary" href="{{ url_for('assessment_reports.assessment_report_pdf',assessment_id=report.meta.assessment_id,version=report.version,photos='approved') }}">Download PDF with approved photos</a>{% endif %}
@@ -25,15 +33,15 @@ Professional assessment summary for informed ownership decisions.
 TITLE PAGE
 ====================================== -->
 <section class="card">
-<h1>Vehicle Health & Risk Assessment</h1>
+<h1>{{ "Preliminary Vehicle Health & Risk Assessment" if report.preliminary else "Vehicle Health & Risk Assessment" }}</h1>
 <p class="muted">
 Powered by <strong>Ajebo Fix</strong><br>
 Report reference: {{ report.reference }} · Version {{ report.version }}<br>
 {% if report.title_page.assessment_date %}Assessment recorded: {{ report.title_page.assessment_date }}<br>{% endif %}
-Issued on
-{{ report.title_page.issued_date.strftime("%Y-%m-%d") if report.title_page.issued_date else "—" }}
+{{ "Report viewed/exported on" if report.preliminary else "Issued on" }}
+{{ report.title_page.issued_date.strftime("%Y-%m-%d %H:%M WAT" if report.preliminary else "%Y-%m-%d") if report.title_page.issued_date else "—" }}
 </p>
-<p>Location: {{ report.title_page.location or "Not recorded" }} · Finalized by: {{ report.title_page.professional or "Not recorded" }}</p>
+<p>Location: {{ report.title_page.location or "Not recorded" }} · {{ "Advisor" if report.preliminary else "Finalized by" }}: {{ report.title_page.professional or "Not recorded" }}</p>
 <p>Scope: {{ report.title_page.scope or "Not recorded" }}</p>
 <p>Limitations: {{ report.title_page.limitations or "Not recorded" }}</p>
 <div class="dashboard-grid">
@@ -221,7 +229,7 @@ SECTION 8 — IMMUTABLE ADDENDA
 <section class="card">
 <h2>8. Corrections & Addenda</h2>
 <p class="muted">
-The original finalized assessment above remains unchanged. The entries below are later, dated professional additions to that record.
+Dated professional additions to the assessment record. Later entries may clarify or supersede earlier observations.
 </p>
 <div class="list-stack">
 {% for addendum in report.addenda %}
@@ -242,6 +250,7 @@ Recorded {{ addendum.created_at.strftime("%Y-%m-%d %H:%M") if addendum.created_a
 {% if not draft_preview and current_user.is_authenticated and current_user.role == "admin" %}
 <section class="admin-actions">
 <strong>Professional record controls</strong>
+<a class="btn btn-primary" href="{{ url_for('professional_assessment.share_report',assessment_id=report.meta.assessment_id) }}">Share assessment with client</a>
 <a
 href="{{ url_for('admin.admin_assessment_addenda', assessment_id=report.meta.assessment_id) }}"
 class="btn btn-secondary"

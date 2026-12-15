@@ -5,24 +5,25 @@
 {% block title %}Assessment Addenda{% endblock %}
 {% block page_title %}Assessment Corrections & Addenda{% endblock %}
 {% block page_subtitle %}
-Append-only professional corrections for finalized Vehicle Assessment #{{ assessment.id }}.
+Dated professional additions for Vehicle Assessment #{{ assessment.id }}.
 {% endblock %}
 
 {% block content %}
 <section class="card" data-aura-panel="lead">
-    <h2>Finalized Assessment</h2>
+    <h2>{{ "Assessment in progress" if preliminary else "Finalized Assessment" }}</h2>
     <p>
         <strong>{{ assessment.car.display_name }}</strong><br>
         VIN {{ assessment.vin }}<br>
-        Finalized {{ assessment.finalized_at.strftime("%Y-%m-%d %H:%M") if assessment.finalized_at else "—" }}
+        {% if preliminary %}Preliminary · not finalized{% else %}Finalized {{ assessment.finalized_at.strftime("%Y-%m-%d %H:%M") if assessment.finalized_at else "—" }}{% endif %}
     </p>
+    {% if preliminary %}<p>Record further observations or investigation results. Client-visible entries will be included in the shared report and the final report.</p><a class="btn btn-secondary" href="{{ url_for('professional_assessment.export_preview',assessment_id=assessment.id) }}">Preview client report</a>{% else %}
     <p class="muted">
         The original assessment is locked. Nothing entered here rewrites the finalized document.
         Any later correction is another dated, attributed addendum.
     </p>
     <a class="btn btn-secondary" href="{{ url_for('admin_assessments.admin_download_assessment_pdf', assessment_id=assessment.id) }}">
         View Finalized Report
-    </a>
+    </a>{% endif %}
 </section>
 
 <section class="card">
@@ -53,7 +54,7 @@ Append-only professional corrections for finalized Vehicle Assessment #{{ assess
                 <option value="internal">Internal</option>
             </select>
             <p class="muted">
-                Client-visible addenda appear after the original finalized report. Advisor-only and internal text never appears on the owner report.
+                Client-visible addenda appear in preliminary and finalized client reports. Advisor-only and internal text never appears on the owner report.
             </p>
         </div>
 

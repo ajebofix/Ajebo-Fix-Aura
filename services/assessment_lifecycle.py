@@ -453,10 +453,20 @@ class AssessmentLifecycleService:
         idempotency_key: str,
         occurred_at: datetime | None = None,
         source: str = "assessment.correction",
+        allow_draft: bool = False,
     ) -> VehicleAssessmentAddendum:
         assessment = _load_assessment(assessment_id)
         _require_advisor(actor_user_id, assessment.car_id)
-        if assessment.status != ASSESSMENT_FINALIZED or not assessment.is_finalized:
+        preliminary = allow_draft and assessment.status == ASSESSMENT_DRAFT and not assessment.is_finalized
+        if preliminary:
+            consultation = _load_consultation(assessment.consultation_id)
+            _require_scope_consistency(assessment, consultation)
+            _require_active_consultation(consultation)
+            from models import CarOwnership
+            if not CarOwnership.query.filter_by(id=consultation.ownership_id, car_id=assessment.car_id,
+                                               user_id=consultation.client_id, is_active=True).first():
+                raise AssessmentLifecycleError("Confirm active vehicle ownership before recording an addendum")
+        elif assessment.status != ASSESSMENT_FINALIZED or not assessment.is_finalized:
             raise AssessmentLifecycleError(
                 "Corrections can only be added to a finalized Vehicle Assessment"
             )
@@ -525,6 +535,10 @@ class AssessmentLifecycleService:
         )
         db.session.add(addendum)
         db.session.flush()
+
+        # Draft addenda are attributed immutable records, not finalized lifecycle events.
+        if preliminary:
+            return addendum
 
         finalized_event = _finalization_event_for(assessment)
         emit_vehicle_event(

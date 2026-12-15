@@ -28,8 +28,11 @@ from services.assessment_lifecycle import (
 def admin_assessment_addenda(assessment_id: int):
     assessment = VehicleAssessment.query.get_or_404(assessment_id)
 
-    if not assessment.is_finalized or assessment.status != "finalized":
-        flash("Assessment must be finalized before recording an addendum.", "error")
+    preliminary = not assessment.is_finalized
+    if preliminary:
+        from services.assessment_field import editable
+        assessment = editable(assessment.id)
+    elif assessment.status != "finalized":
         return redirect(url_for("admin.view_vehicle", car_id=assessment.car_id))
 
     if request.method == "POST":
@@ -44,6 +47,7 @@ def admin_assessment_addenda(assessment_id: int):
                 internal_text=request.form.get("internal_text"),
                 idempotency_key=request.form.get("idempotency_key", ""),
                 source="admin.assessment_addendum",
+                allow_draft=preliminary,
             )
             db.session.commit()
         except AssessmentLifecycleError as exc:
@@ -54,6 +58,7 @@ def admin_assessment_addenda(assessment_id: int):
             raise
         else:
             flash(
+                "Assessment addendum recorded. The assessment remains in progress." if preliminary else
                 "Assessment addendum recorded. The finalized assessment remains unchanged.",
                 "success",
             )
@@ -76,6 +81,7 @@ def admin_assessment_addenda(assessment_id: int):
     return render_template(
         "admin/assessment_addenda.html",
         assessment=assessment,
+        preliminary=preliminary,
         addenda=addenda,
         idempotency_key=uuid.uuid4().hex,
     )

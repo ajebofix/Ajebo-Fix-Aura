@@ -209,6 +209,7 @@ Review incoming requests, manage confirmed sessions, and follow active consultat
 
         {% if c.assessment and c.assessment.status == 'draft' and not c.assessment.is_finalized %}
         <a class="btn btn-primary btn-block" href="{{ url_for('admin.admin_edit_assessment', assessment_id=c.assessment.id) }}">Continue saved assessment</a>
+        <a class="btn btn-secondary btn-block" href="{{ url_for('professional_assessment.share_report',assessment_id=c.assessment.id) }}">Share assessment</a>
         {% elif not c.assessment %}
         <form method="POST" action="{{ url_for('admin.admin_start_assessment', consultation_id=c.id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

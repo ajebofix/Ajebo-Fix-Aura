@@ -56,6 +56,9 @@ Professional inspection record, risk profiling, and treatment planning.
 <a class="btn btn-secondary" href="{{ url_for('professional_assessment.protocol',assessment_id=assessment.id) }}">Inspection checklist</a>
 <a class="btn btn-secondary" href="#assessment-review">Review & finalize</a>
 <a class="btn btn-secondary" href="{{ url_for('professional_assessment.export_preview',assessment_id=assessment.id) }}">Preview client report</a>
+<a class="btn btn-primary" href="{{ url_for('professional_assessment.share_report',assessment_id=assessment.id) }}">Share assessment with client</a>
+<a class="btn btn-secondary" href="{{ url_for('professional_assessment.preliminary_pdf',assessment_id=assessment.id) }}">Download preliminary PDF</a>
+<a class="btn btn-secondary" href="{{ url_for('admin.admin_assessment_addenda',assessment_id=assessment.id) }}">Record addendum</a>
 {% if native_billing_enabled %}<form method="post" action="{{ url_for('professional_assessment.native_billing',consultation_id=assessment.consultation_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-secondary" name="purpose" value="assessment_fee">Assessment fee · Billing</button><button class="btn btn-secondary" name="purpose" value="repair_estimate">Prepare estimate · Billing</button></form>{% endif %}
 </div>
 </section>

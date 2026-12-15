@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block aura_area %}Advisor operations{% endblock %}
+{% block aura_layout %}form{% endblock %}
+{% block title %}Share assessment{% endblock %}
+{% block page_title %}Share assessment{% endblock %}
+{% block page_subtitle %}{{ assessment.car.brand }} {{ assessment.car.model }} {{ assessment.car.year }} · {{ ownership.user.name }}{% endblock %}
+{% block content %}
+<section class="card" data-aura-panel="lead">
+  <h2>{{ "Finalized assessment" if assessment.is_finalized else "Preliminary assessment · not finalized" }}</h2>
+  <p>The client opens the link with their own Aura account. Only the registered current owner can view the report. Private findings, unapproved evidence and internal addenda are excluded.</p>
+  <p>The link shows the latest saved report, including client-visible addenda. Once finalized, it shows the official report automatically.</p>
+  <a class="btn btn-secondary" href="{{ url_for('professional_assessment.export_preview', assessment_id=assessment.id) }}">Review report before sharing</a>
+  {% if share_active %}
+    <h3>Client link ready</h3>
+    <label for="assessment-share-url">Copy and send this link to the client</label>
+    <input id="assessment-share-url" type="url" readonly value="{{ share_url }}" style="width:100%;margin:8px 0">
+    <button type="button" class="btn btn-primary btn-block" id="copy-share-url">Copy client link</button>
+    <p id="share-copy-status" role="status" aria-live="polite"></p>
+    <script>
+      document.getElementById('copy-share-url').addEventListener('click', async function () {
+        const field = document.getElementById('assessment-share-url');
+        const status = document.getElementById('share-copy-status');
+        try { await navigator.clipboard.writeText(field.value); status.textContent = 'Link copied. Send it to the client.'; }
+        catch (error) { field.focus(); field.select(); status.textContent = 'Select and copy the link manually.'; }
+      });
+    </script>
+    <form method="post" style="margin-top:16px">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-secondary" name="action" value="revoke" type="submit">Revoke client link</button>
+    </form>
+  {% else %}
+    <form method="post">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="btn btn-primary btn-block" name="action" value="enable" type="submit">Generate client link</button>
+    </form>
+  {% endif %}
+  {% if not assessment.is_finalized %}<a class="btn btn-secondary" href="{{ url_for('professional_assessment.preliminary_pdf',assessment_id=assessment.id) }}">Download preliminary PDF</a>{% endif %}
+</section>
+{% endblock %}

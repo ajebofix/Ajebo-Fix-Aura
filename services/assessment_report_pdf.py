@@ -71,14 +71,14 @@ def _info_table(rows, styles, *, widths=None):
     return table
 
 
-def _draw_page_footer(canvas, doc):
+def _draw_page_footer(canvas, doc, *, preliminary=False):
     canvas.saveState()
     canvas.setStrokeColor(colors.HexColor("#D1D5DB"))
     canvas.setLineWidth(0.4)
     canvas.line(18 * mm, 14 * mm, A4[0] - 18 * mm, 14 * mm)
     canvas.setFont("Helvetica", 8)
     canvas.setFillColor(colors.HexColor("#6B7280"))
-    canvas.drawString(18 * mm, 9 * mm, "Ajebo Fix - Confidential Vehicle Health Record")
+    canvas.drawString(18 * mm, 9 * mm, "PRELIMINARY - NOT FINALIZED" if preliminary else "Ajebo Fix - Confidential Vehicle Health Record")
     canvas.drawRightString(A4[0] - 18 * mm, 9 * mm, f"Page {doc.page}")
     canvas.restoreState()
 
@@ -86,6 +86,7 @@ def _draw_page_footer(canvas, doc):
 def build_assessment_pdf(*, report: dict) -> bytes:
     """Render one owner-safe finalized assessment report as a real PDF file."""
 
+    preliminary = report.get("preliminary", False)
     buffer = BytesIO()
     document = SimpleDocTemplate(
         buffer,
@@ -94,9 +95,9 @@ def build_assessment_pdf(*, report: dict) -> bytes:
         leftMargin=18 * mm,
         topMargin=18 * mm,
         bottomMargin=22 * mm,
-        title="Vehicle Health & Risk Report",
+        title="Preliminary Vehicle Health & Risk Report" if preliminary else "Vehicle Health & Risk Report",
         author="Ajebo Fix",
-        subject="Finalized professional vehicle assessment",
+        subject="Preliminary, incomplete assessment" if preliminary else "Finalized professional vehicle assessment",
     )
 
     base = getSampleStyleSheet()
@@ -176,7 +177,9 @@ def build_assessment_pdf(*, report: dict) -> bytes:
     story.append(_paragraph("AJEBO FIX   /   AURA", styles["section"]))
     if report.get("illustrated"):
         story.append(_paragraph("ILLUSTRATED COPY · Current approved photographs", styles["table_label"]))
-    story.append(_paragraph("Vehicle Health & Risk Report", styles["title"]))
+    story.append(_paragraph("Preliminary Vehicle Health & Risk Report" if preliminary else "Vehicle Health & Risk Report", styles["title"]))
+    if preliminary:
+        story.append(_paragraph("PRELIMINARY - NOT FINALIZED. Assessment and investigations are still in progress. Findings and recommendations may change. This is not a clearance or repair authorization.", styles["table_value"]))
     story.append(
         _paragraph(
             "Professional assessment summary for informed ownership decisions.",
@@ -192,13 +195,13 @@ def build_assessment_pdf(*, report: dict) -> bytes:
                 *( [("Assessment recorded", title["assessment_date"])] if title.get("assessment_date") else [] ),
                 (
                     "Issued on",
-                    title["issued_date"].strftime("%Y-%m-%d")
+                    title["issued_date"].strftime("%Y-%m-%d %H:%M WAT" if preliminary else "%Y-%m-%d")
                     if title.get("issued_date")
                     else "-",
                 ),
                 ("Vehicle VIN", title.get("vehicle_vin")),
                 ("Location", title.get("location")),
-                ("Finalized by", title.get("professional")),
+                ("Advisor" if preliminary else "Finalized by", title.get("professional")),
                 ("Engine", title.get("engine_number")),
                 ("Mileage", title.get("current_mileage")),
             ],
@@ -351,7 +354,7 @@ def build_assessment_pdf(*, report: dict) -> bytes:
         story.append(_section_title("8. Corrections & Addenda", styles["section"]))
         story.append(
             _paragraph(
-                "The original finalized assessment remains unchanged. The entries below are later, dated professional additions to that record.",
+                "Dated professional additions to the assessment record. Later entries may clarify or supersede earlier observations.",
                 styles["muted"],
             )
         )
@@ -387,7 +390,7 @@ def build_assessment_pdf(*, report: dict) -> bytes:
 
     document.build(
         story,
-        onFirstPage=_draw_page_footer,
-        onLaterPages=_draw_page_footer,
+        onFirstPage=lambda canvas, doc: _draw_page_footer(canvas, doc, preliminary=preliminary),
+        onLaterPages=lambda canvas, doc: _draw_page_footer(canvas, doc, preliminary=preliminary),
     )
     return buffer.getvalue()

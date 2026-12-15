@@ -60,7 +60,7 @@ Your vehicles, history and care — in one place.
         <!-- FORM -->
         <form
             method="POST"
-            action="{{ url_for('auth.login') }}"
+            action="{{ url_for('auth.login', next=request.args.get('next')) }}"
             class="login-form"
             id="aura-login-form"
         >

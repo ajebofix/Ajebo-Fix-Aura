@@ -1,11 +1,11 @@
 """Professional field findings; no new media store or financial ledger."""
-from flask import Blueprint, abort, flash, jsonify, make_response, redirect, render_template, request, url_for
+from flask import Blueprint, Response, abort, flash, jsonify, make_response, redirect, render_template, request, url_for
 from flask_login import login_required, current_user
 
 from sqlalchemy.exc import IntegrityError
 from services import assessment_billing as fees
 from extensions import db
-from models import VehicleAssessment
+from models import CarOwnership, VehicleAssessment
 from models_professional_assessment import AssessmentFinding
 from evidence.models import VehicleEvidence
 from services.assessment_field import Entry, editable, available, capture, compose, draft
@@ -315,3 +315,112 @@ def export_preview(assessment_id):
         report=report, car=assessment.car, print_mode=False, draft_preview=True, frozen_report=False, archived_versions=[]))
     response.headers['Cache-Control'] = 'private, no-store'
     return response
+
+
+# A share is an explicit advisor release. The URL is an authenticated deep link,
+# never a bearer credential. It stays valid through finalization, but not a
+# change of ownership or revocation.
+_REPORT_SHARE_KEY = "client-report-share"
+
+
+def _report_owner(assessment):
+    consultation = assessment.consultation
+    if not consultation or consultation.car_id != assessment.car_id:
+        return None
+    return CarOwnership.query.filter_by(
+        id=consultation.ownership_id, car_id=assessment.car_id,
+        user_id=consultation.client_id, is_active=True,
+    ).first()
+
+
+def _report_share(assessment):
+    return Entry.query.filter_by(assessment_id=assessment.id, key=_REPORT_SHARE_KEY,
+                                  kind="share").first()
+
+
+def _share_active(row, ownership):
+    return bool(row and ownership and row.payload.get("active") is True
+                and row.payload.get("ownership_id") == ownership.id
+                and row.payload.get("owner_id") == ownership.user_id)
+
+
+def _private_report_response(response):
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+    return response
+
+
+@professional_assessment_bp.route('/admin/assessments/<int:assessment_id>/share', methods=['GET', 'POST'])
+@login_required
+def share_report(assessment_id):
+    assessment = VehicleAssessment.query.filter_by(id=assessment_id).with_for_update().first_or_404()
+    if resolve_vehicle_authority(current_user.id, assessment.car_id) != 'advisor':
+        abort(403)
+    ownership = _report_owner(assessment)
+    if not ownership or not ownership.user or not ownership.user.is_active:
+        abort(409, "Confirm the current client and vehicle ownership before sharing.")
+    if not (assessment.is_finalized and assessment.status == 'finalized'):
+        editable(assessment.id)
+    row = _report_share(assessment)
+    if request.method == 'POST':
+        action = request.form.get('action')
+        if action not in ('enable', 'revoke'):
+            abort(400)
+        if row is None:
+            if action == 'revoke':
+                return redirect(url_for('.share_report', assessment_id=assessment.id), 303)
+            row = Entry(assessment_id=assessment.id, key=_REPORT_SHARE_KEY,
+                        kind='share', author_id=current_user.id, version=0)
+            db.session.add(row)
+        row.author_id = current_user.id
+        row.version += 1
+        row.payload = {"active": action == 'enable', "ownership_id": ownership.id,
+                       "owner_id": ownership.user_id}
+        db.session.commit()
+        flash("Client link enabled." if action == 'enable' else "Client link revoked.", "success")
+        return redirect(url_for('.share_report', assessment_id=assessment.id), 303)
+    active = _share_active(row, ownership)
+    # Use the configured HTTPS site in production; tests and local development
+    # retain their own host. The link contains no credential or private data.
+    link = url_for('.client_report', assessment_id=assessment.id, _external=True)
+    return _private_report_response(make_response(render_template(
+        'admin/assessment_share.html', assessment=assessment, ownership=ownership,
+        share_active=active, share_url=link)))
+
+
+@professional_assessment_bp.get('/assessments/<int:assessment_id>/client-view')
+@login_required
+def client_report(assessment_id):
+    assessment = VehicleAssessment.query.get_or_404(assessment_id)
+    ownership = _report_owner(assessment)
+    if (not ownership or current_user.id != ownership.user_id
+            or resolve_vehicle_authority(current_user.id, assessment.car_id) != 'owner'
+            or not _share_active(_report_share(assessment), ownership)):
+        abort(404)
+    if not assessment.is_finalized and (assessment.status != 'draft'
+                                        or assessment.consultation.status != 'in_progress'):
+        abort(404)
+    from services.assessment_report_builder import build_assessment_report
+    preliminary = not assessment.is_finalized
+    report = build_assessment_report(assessment=assessment, draft_preview=preliminary)
+    return _private_report_response(make_response(render_template(
+        'reports/assessment_report.html', report=report, car=assessment.car,
+        client_share=True, draft_preview=False, print_mode=False,
+        frozen_report=False, archived_versions=[])))
+
+
+@professional_assessment_bp.get('/admin/assessments/<int:assessment_id>/preliminary.pdf')
+@login_required
+def preliminary_pdf(assessment_id):
+    assessment = editable(assessment_id)
+    from services.assessment_report_builder import build_assessment_report
+    from services.assessment_report_pdf import build_assessment_pdf
+    report = build_assessment_report(assessment=assessment, draft_preview=True)
+    if request.args.get('photos') == 'approved':
+        from services.assessment_illustrations import illustrated_copy
+        pdf = illustrated_copy(assessment, report)
+    else:
+        pdf = build_assessment_pdf(report=report)
+    return _private_report_response(Response(pdf, mimetype='application/pdf', headers={
+        "Content-Disposition": f'attachment; filename="Ajebo_Fix_{report["version"]}.pdf"'
+    }))

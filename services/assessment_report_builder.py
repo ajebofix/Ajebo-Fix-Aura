@@ -1,4 +1,5 @@
 from datetime import datetime
+from zoneinfo import ZoneInfo
 import json
 import hashlib
 from extensions import db
@@ -50,6 +51,7 @@ def build_assessment_report(*, assessment, use_snapshot=True, draft_preview=Fals
             "Assessment must be finalized before generating report."
         )
 
+    preliminary = not assessment.is_finalized and draft_preview
     car = assessment.car
 
     ownership = CarOwnership.query.filter_by(
@@ -67,10 +69,13 @@ def build_assessment_report(*, assessment, use_snapshot=True, draft_preview=Fals
     protocol = safe_summary(assessment.id)
     risk = incorporate_coverage(calculate_assessment_risk(assessment),protocol)
 
+    if preliminary:
+        risk = dict(risk, score=None, label=("PROVISIONAL - " + risk["label"] if risk["level"] != "healthy" else "ASSESSMENT IN PROGRESS"))
+
     recorded_on = assessment.created_at
     title_page = {
         "powered_by": "Ajebo Fix",
-        "issued_date": assessment.finalized_at,
+        "issued_date": datetime.now(ZoneInfo("Africa/Lagos")) if preliminary else assessment.finalized_at,
         "assessment_date": recorded_on.date().isoformat() if recorded_on else None,
         "location": assessment.assessment_location,
         "scope": assessment.assessment_scope,
@@ -192,7 +197,8 @@ def build_assessment_report(*, assessment, use_snapshot=True, draft_preview=Fals
     report = {
         "illustration_count": sum(len(f.get("photos",[])) for f in findings),
         "protocol": protocol,
-        "reference": f"AF-VHR-{assessment.id:08d}-V1",
+        "reference": f"AF-VHR-{assessment.id:08d}-" + ("PRELIM" if preliminary else "V1"),
+        "preliminary": preliminary,
         "systems": {SYSTEMS[key]: STATES[value] for key, value in system_states(assessment).items()},
         "findings": findings,
         "meta": {
@@ -212,7 +218,7 @@ def build_assessment_report(*, assessment, use_snapshot=True, draft_preview=Fals
         "addenda": addenda,
     }
 
-    if use_snapshot:
+    if use_snapshot and not preliminary:
         snapshot = db.session.get(AssessmentReportSnapshot, assessment.id)
         if snapshot:
             report = dict(snapshot.payload)
@@ -220,6 +226,9 @@ def build_assessment_report(*, assessment, use_snapshot=True, draft_preview=Fals
             issued = report["title_page"].get("issued_date")
             report["title_page"]["issued_date"] = datetime.fromisoformat(issued) if issued else None
             report["addenda"] = addenda
+    if preliminary:
+        report["version"] = report["reference"] + "-" + title_page["issued_date"].strftime("%Y%m%d-%H%M%S-%f")
+        return report
     report["version"] = report["reference"] + "-A" + hashlib.sha256(",".join(str(item["id"]) for item in addenda).encode()).hexdigest()[:12]
     return report
 

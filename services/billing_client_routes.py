@@ -342,9 +342,12 @@ def advisor_invoice_receipt_delivery(car_id: int, document_id: str):
         abort(404)
     link = ownerships[0]
     owner = link.user
-    if (owner.role != "user" or not owner.is_active
-        or not getattr(owner, "email_verified_at", None) or not owner.email):
-        abort(409)
+    if owner.role != "user" or not owner.is_active:
+        flash("The linked owner account is inactive or has an incompatible role. Review the client profile before delivery.", "error")
+        return redirect(url_for("client_billing.advisor_billing_workspace", car_id=car_id))
+    email_eligible = bool(getattr(owner, "email_verified_at", None) and owner.email)
+    if not email_eligible:
+        flash("The owner has not verified an email address. You can review this document and publish it to the linked account; owner access and email delivery still require verification.", "warning")
     try:
         inventory = advisor_billing_inventory(
             car_id=car_id, owner_user_id=owner.id,
@@ -407,11 +410,12 @@ def advisor_invoice_receipt_delivery(car_id: int, document_id: str):
                     advisor_user_id=current_user.id,
                     vin=link.car.vin, document_id=doc["id"],
                 )
-                published = client_billing_document(
+                refreshed = advisor_billing_inventory(
                     car_id=car_id, owner_user_id=owner.id,
-                    vin=link.car.vin, document_id=doc["id"],
+                    advisor_user_id=current_user.id, vin=link.car.vin,
                 )
-                if not published or published["document"]["id"] != doc["id"]:
+                if not any(item["id"] == doc["id"] and item["published"]
+                           for item in refreshed.get("documents", [])):
                     raise BillingBridgeUnavailable("Owner publication not confirmed")
                 flash(
                     f"{doc['kind'].title()} published in Aura. No email sent.",
@@ -419,6 +423,10 @@ def advisor_invoice_receipt_delivery(car_id: int, document_id: str):
                 )
             except BillingBridgeUnavailable as exc:
                 flash(str(exc), "error")
+            return redirect(request.path)
+
+        if not email_eligible:
+            flash("Email delivery requires the linked owner to verify their email address. No email was sent.", "error")
             return redirect(request.path)
 
         if requested == "statement":

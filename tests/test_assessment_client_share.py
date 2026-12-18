@@ -1,6 +1,5 @@
 """Private live owner links, preliminary exports, and addenda across finalization."""
 from io import BytesIO
-from urllib.parse import urlsplit
 from test_assessment_draft_persistence import PASSWORD
 from pypdf import PdfReader
 

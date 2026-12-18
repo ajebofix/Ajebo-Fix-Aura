@@ -143,12 +143,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const isAdvisorPreview = payload?.action === "advisor_preview";
     const isAdvisorInventory = payload?.action === "advisor_documents";
     const isAdvisorIssue = payload?.action === "issue_document";
-    if ((isAdvisorPreview || isAdvisorInventory || isAdvisorIssue) && (
+    const isOwnerApproval = payload?.action === "approve_owner_publication";
+    if ((isAdvisorPreview || isAdvisorInventory || isAdvisorIssue || isOwnerApproval) && (
       !Number.isSafeInteger(payload?.advisor_user_id) ||
       payload.advisor_user_id < 1
     )) return respond(400, { error: "Invalid advisor request" });
     const grants = await fromBilling("aura_billing_publication_grants",
-      `select=billing_vehicle_id,billing_client_id&revoked_at=is.null&aura_car_id=eq.${carId}&aura_owner_user_id=eq.${ownerUserId}${(isAdvisorPreview || isAdvisorInventory || isAdvisorIssue) ? "" : "&published=eq.true"}&limit=2`);
+      `select=id,published,billing_vehicle_id,billing_client_id&revoked_at=is.null&aura_car_id=eq.${carId}&aura_owner_user_id=eq.${ownerUserId}${(isAdvisorPreview || isAdvisorInventory || isAdvisorIssue || isOwnerApproval) ? "" : "&published=eq.true"}&limit=2`);
     if (grants.length !== 1) return respond(200, empty("not_published"));
     const { billing_vehicle_id: vehicleId, billing_client_id: clientId } = grants[0];
     if (!uuid(vehicleId) || !uuid(clientId)) throw new Error("Invalid link");
@@ -158,6 +159,32 @@ Deno.serve(async (req: Request): Promise<Response> => {
         String(vehicles[0].aura_vehicle_ref || "") !== String(carId) ||
         normaliseVin(vehicles[0].vin) !== vin) return respond(200, empty("not_linked"));
 
+    if (isOwnerApproval) {
+      // Explicit signed admin approval. Never reactivate historical bindings.
+      if (payload.confirmed !== true || !uuid(grants[0].id))
+        return respond(400, {error:"Invalid owner approval"});
+      if (grants[0].published === true)
+        return respond(200, {state:"owner_publication_approved"});
+      const history = await fromBilling("aura_billing_publication_grants",
+        `select=id&aura_car_id=eq.${carId}&limit=2`);
+      const prior = await fromBilling("aura_billing_published_documents",
+        `select=document_id&aura_car_id=eq.${carId}&limit=1`);
+      if (history.length !== 1 || history[0].id !== grants[0].id || prior.length)
+        return respond(409, {error:"Historical publication requires separate review"});
+      const approved = await fetch(
+        `${PROJECT_URL}/rest/v1/aura_billing_publication_grants?id=eq.${grants[0].id}&aura_car_id=eq.${carId}&aura_owner_user_id=eq.${ownerUserId}&billing_vehicle_id=eq.${vehicleId}&billing_client_id=eq.${clientId}&published=eq.false&revoked_at=is.null`, {
+        method:"PATCH", redirect:"error", signal:AbortSignal.timeout(7000),
+        headers:{apikey:SERVICE_KEY,authorization:`Bearer ${SERVICE_KEY}`,"content-type":"application/json",prefer:"return=representation"},
+        body:JSON.stringify({published:true,published_at:new Date().toISOString(),
+          verified_at:new Date().toISOString(),verified_by:`Aura authorised advisor ${payload.advisor_user_id} — explicit owner publication approval`}),
+      });
+      if (!approved.ok) return respond(409,{error:"Owner publication approval unavailable"});
+      const updated = await approved.json();
+      if (!Array.isArray(updated) || updated.length !== 1 || updated[0].id !== grants[0].id || updated[0].published !== true)
+        return respond(409,{error:"Owner publication approval changed"});
+      return respond(200,{state:"owner_publication_approved"});
+    }
+
     if (isAdvisorInventory) {
       if (payload.invoice_id !== undefined && !uuid(payload.invoice_id)) {
         return respond(400, {error: "Invalid invoice"});
@@ -166,7 +193,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       // Only authenticated advisors can request this signed inventory.
       // The same grant + exact full VIN + active owner binding has been checked.
       const rows = await fromBilling("billing_documents",
-        `select=id,doc_type,doc_number,status,issue_date,currency_symbol,total,job_id,receipt_kind,created_by,superseded_at,share_revoked_at&client_id=eq.${clientId}&vehicle_id=eq.${vehicleId}${feeFilter}&order=created_at.desc&limit=75`);
+        `select=id,doc_type,doc_number,status,issue_date,currency_symbol,total,job_id,receipt_kind,source_document_id,created_by,superseded_at,share_revoked_at&client_id=eq.${clientId}&vehicle_id=eq.${vehicleId}${feeFilter}&order=created_at.desc&limit=75`);
       const releases = await fromBilling("aura_billing_published_documents",
         `select=document_id&aura_car_id=eq.${carId}&revoked_at=is.null&limit=100`);
       const published = new Set(releases.map(p => p.document_id).filter(uuid));
@@ -184,6 +211,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
           amount:String(money(d.total)), currency:String(d.currency_symbol || "₦").slice(0,5),
           native_created:uuid(d.created_by), job_linked:uuid(d.job_id),
           published:published.has(d.id),
+          source_invoice_id:kind === "receipt" && uuid(d.source_document_id) ? d.source_document_id : null,
         });
       }
       // Each new recorded transfer is distinct from the invoice's previous
@@ -214,7 +242,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
           });
         }
       }
-      return respond(200, {state:"linked",documents,payments});
+      return respond(200, {state:"linked",documents,payments,owner_publication_approved:grants[0].published === true});
     }
 
     if (payload?.action === "issue_document") {

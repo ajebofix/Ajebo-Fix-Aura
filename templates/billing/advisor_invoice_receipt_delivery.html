@@ -13,7 +13,7 @@
   <p><strong>{{ document.number }}</strong> · {{ document.status|replace('_',' ')|title }} · {{ document.job_number }}</p>
   <div class="detail-grid">
     <div><span class="muted">Billing customer</span><p><strong>{{ document.billed_to }}</strong></p></div>
-    <div><span class="muted">Verified owner email</span><p><strong>{{ owner.email }}</strong></p></div>
+    <div><span class="muted">Owner email{% if not email_eligible %} (unverified){% endif %}</span><p><strong>{{ owner.email or 'Not recorded' }}</strong></p></div>
     <div><span class="muted">Vehicle</span><p><strong>{{ car.rina_display_name }}</strong></p></div>
     <div><span class="muted">{% if document.kind == 'receipt' %}Recorded payment acknowledged{% else %}Invoice total{% endif %}</span>
       <p><strong>{{ document.currency }}{{ "{:,.2f}".format(document.total|float) }}</strong></p></div>
@@ -40,7 +40,34 @@
   </div>
 </section>
 <section class="card">
-  {% if sent_before %}
+  {% if not email_eligible %}
+    <p class="banner banner-warn">Owner access and email delivery require email verification. You can still review and approve publication to the linked account.</p>
+  {% endif %}
+  {% if not owner_publication_approved %}
+    <h2>Approve client publication access</h2>
+    <p>This vehicle is linked to Billing, but the client publication permission is not approved. Verify the owner and vehicle above first. This approval alone does not publish any document or send email.</p>
+    <form method="POST">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="action" value="approve_owner">
+      <input type="hidden" name="expected_total" value="{{ document.total }}">
+      <input type="hidden" name="expected_paid" value="{{ document.paid }}">
+      <input type="hidden" name="expected_status" value="{{ document.status }}">
+      <input type="hidden" name="expected_updated_at" value="{{ document.updated_at }}">
+      <label style="display:block;margin:15px 0"><input type="checkbox" name="confirmed" value="yes" required> I verified the registered Aura owner and the Billing customer and vehicle are the same intended client and vehicle.</label>
+      <button class="btn btn-primary" type="submit">Approve client publication access</button>
+    </form>
+  {% elif document.kind == 'receipt' and not published and (not source_invoice or not source_invoice.published) %}
+    <h2>Publish source invoice first</h2>
+    <p>This receipt is linked to invoice {{ document.source_invoice_number }}. Publish that existing invoice before publishing this receipt. Do not create another payment.</p>
+    {% if source_invoice %}
+      <a class="btn btn-primary" href="{{ url_for('client_billing.advisor_invoice_receipt_delivery',car_id=car.id,document_id=source_invoice.id) }}">Review and publish source invoice</a>
+    {% else %}
+      <a class="btn btn-secondary" href="{{ url_for('client_billing.advisor_billing_workspace',car_id=car.id) }}">Find source invoice in vehicle workspace</a>
+    {% endif %}
+  {% elif published and not email_eligible %}
+    <h2>Published in Aura</h2>
+    <p>Email delivery is unavailable until the linked owner verifies their address. No new payment is needed.</p>
+  {% elif sent_before %}
     <h2>Already submitted</h2>
     <p class="banner banner-good">This exact {{ document.kind }} has already been submitted via Resend. Sending the same document again is blocked.</p>
     {% if document.kind == 'invoice' %}
@@ -70,7 +97,7 @@
     {% endif %}
   {% elif not published %}
     <h2>Review &amp; Publish {{ document.kind|title }}</h2>
-    <p>This approves visibility to the currently verified Aura vehicle owner. No email will be sent.</p>
+    <p>This approves publication to the linked Aura owner account. The owner must verify their email before accessing it. No email will be sent.</p>
     <form method="POST">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="action" value="publish">

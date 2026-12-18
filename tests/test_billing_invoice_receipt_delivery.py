@@ -53,9 +53,15 @@ def _setup(app, client, monkeypatch, *, kind="invoice", published=False):
         "job_linked": True, "status": document["status"],
         "published": published,
     }
+    docs = [entry]
+    if kind == "receipt":
+        entry["source_invoice_id"] = INVOICE_ID
+        docs.append({"id": INVOICE_ID, "kind": "invoice", "number": _invoice()["number"],
+                     "native_created": True, "job_linked": True,
+                     "status": "partially_paid", "published": True})
     monkeypatch.setattr(
         "services.billing_client_routes.advisor_billing_inventory",
-        lambda **kwargs: {"state": "linked", "documents": [entry]},
+        lambda **kwargs: {"state": "linked", "documents": docs, "owner_publication_approved": True},
     )
     monkeypatch.setattr(
         "services.billing_client_routes.client_billing_document",
@@ -228,7 +234,7 @@ def test_previously_emailed_invoice_shows_each_new_unreceipted_payment(
     monkeypatch.setattr(
         "services.billing_client_routes.advisor_billing_inventory",
         lambda **kwargs: {
-            "state": "linked", "documents": [entry], "payments": payments,
+            "state": "linked", "documents": [entry], "owner_publication_approved": True, "payments": payments,
         },
     )
     from models import AdvisorNote
@@ -275,7 +281,7 @@ def test_payment_receipt_status_does_not_unlock_original_invoice_resend(
                "receipt_document_id":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"}
     monkeypatch.setattr(
         "services.billing_client_routes.advisor_billing_inventory",
-        lambda **kwargs: {"state": "linked", "documents": [entry],
+        lambda **kwargs: {"state": "linked", "documents": [entry], "owner_publication_approved": True,
                           "payments": [payment]},
     )
     response = client.get(uri)
@@ -429,3 +435,48 @@ def test_balance_update_email_links_published_policy_without_reissuing_invoice(a
     assert "https://ajebofix.com/service-terms" in sent[0]["text"]
     assert "https://ajebofix.com/service-terms" in sent[0]["html"]
     assert "does not change agreed job terms or prove acceptance" in sent[0]["text"]
+
+
+def test_receipt_guides_owner_approval_and_source_invoice(app, client, monkeypatch):
+    uri, owner, advisor, car, doc, entry = _setup(
+        app, client, monkeypatch, kind="receipt", published=False,
+    )
+    invoice = {"id": INVOICE_ID, "kind": "invoice", "number": _invoice()["number"],
+               "native_created": True, "job_linked": True,
+               "status": "partially_paid", "published": False}
+    inventory = {"state": "linked", "documents": [entry, invoice],
+                 "owner_publication_approved": False}
+    monkeypatch.setattr("services.billing_client_routes.advisor_billing_inventory",
+                        lambda **kwargs: inventory)
+    approvals = []
+    publications = []
+
+    def approve(payload):
+        approvals.append(payload)
+        inventory["owner_publication_approved"] = True
+        return {"state": "owner_publication_approved"}
+
+    monkeypatch.setattr("services.billing_client_bridge.signed_advisor_request", approve)
+    monkeypatch.setattr("services.billing_client_routes.publish_native_billing_document",
+                        lambda **kwargs: publications.append(kwargs) or "published")
+    page = client.get(uri)
+    assert b"Approve client publication access" in page.data
+    assert not approvals and not publications
+    csrf = _csrf(page.data)
+    client.post(uri, data=_payload(doc, csrf, "publish"))
+    assert not publications
+    client.post(uri, data=_payload(doc, csrf, "approve_owner"))
+    assert len(approvals) == 1 and approvals[0]["confirmed"] is True
+    assert not publications
+    page = client.get(uri)
+    assert b"Review and publish source invoice" in page.data
+    assert f"/admin/cars/{car.id}/billing/documents/{INVOICE_ID}/delivery".encode() in page.data
+    assert b'name="action" value="publish"' not in page.data
+    client.post(uri, data=_payload(doc, csrf, "publish"))
+    assert not publications
+    invoice["published"] = True
+    page = client.get(uri)
+    assert b"Review &amp; Publish Receipt" in page.data
+    client.post(uri, data=_payload(doc, _csrf(page.data), "publish"))
+    assert len(publications) == 1
+    assert publications[0]["document_id"] == RECEIPT_ID

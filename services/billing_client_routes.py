@@ -346,8 +346,6 @@ def advisor_invoice_receipt_delivery(car_id: int, document_id: str):
         flash("The linked owner account is inactive or has an incompatible role. Review the client profile before delivery.", "error")
         return redirect(url_for("client_billing.advisor_billing_workspace", car_id=car_id))
     email_eligible = bool(getattr(owner, "email_verified_at", None) and owner.email)
-    if not email_eligible:
-        flash("The owner has not verified an email address. You can review this document and publish it to the linked account; owner access and email delivery still require verification.", "warning")
     try:
         inventory = advisor_billing_inventory(
             car_id=car_id, owner_user_id=owner.id,
@@ -379,6 +377,15 @@ def advisor_invoice_receipt_delivery(car_id: int, document_id: str):
     if doc["status"] not in eligible[doc["kind"]]:
         flash("This Billing document is not ready for publication.", "error")
         return redirect(url_for("client_billing.advisor_billing_workspace",car_id=car_id))
+    owner_publication_approved = inventory.get("owner_publication_approved") is True
+    source_invoice = None
+    if doc["kind"] == "receipt":
+        source_id = entry.get("source_invoice_id")
+        matches = [item for item in inventory.get("documents", [])
+                   if item["kind"] == "invoice" and item["id"] == source_id
+                   and item["native_created"] and item["job_linked"]]
+        if len(matches) == 1:
+            source_invoice = matches[0]
     was_sent = already_delivered(
         car_id=car_id,owner_user_id=owner.id,document_id=doc["id"],
     )
@@ -392,7 +399,7 @@ def advisor_invoice_receipt_delivery(car_id: int, document_id: str):
     )
     if request.method == "POST":
         requested = request.form.get("action")
-        if (requested not in {"publish", "send", "statement"} or
+        if (requested not in {"publish", "send", "statement", "approve_owner"} or
             request.form.get("confirmed") != "yes" or
             request.form.get("expected_updated_at") != doc["updated_at"] or
             request.form.get("expected_total") != doc["total"] or
@@ -400,7 +407,27 @@ def advisor_invoice_receipt_delivery(car_id: int, document_id: str):
             request.form.get("expected_status") != doc["status"]):
             flash("Document details changed. Review the current Billing record again.", "error")
             return redirect(request.path)
+        if requested == "approve_owner":
+            from services.billing_client_bridge import signed_advisor_request, _normalise_vin
+            try:
+                approved = signed_advisor_request({
+                    "action": "approve_owner_publication", "confirmed": True,
+                    "car_id": car_id, "owner_user_id": owner.id,
+                    "advisor_user_id": current_user.id, "vin": _normalise_vin(link.car.vin),
+                })
+                if approved.get("state") != "owner_publication_approved":
+                    raise BillingBridgeUnavailable("Owner publication approval not confirmed.")
+                flash("Client publication access approved. Review and publish each document separately.", "success")
+            except BillingBridgeUnavailable:
+                flash("Client publication access could not be approved. Historical or changed ownership requires separate review.", "error")
+            return redirect(request.path)
+        if not owner_publication_approved:
+            flash("Approve client publication access before publishing or sending documents.", "error")
+            return redirect(request.path)
         if requested == "publish":
+            if doc["kind"] == "receipt" and (not source_invoice or not source_invoice["published"]):
+                flash("Publish the linked source invoice before publishing this receipt.", "error")
+                return redirect(request.path)
             if entry["published"]:
                 flash("Document is already published. Use the separate send approval.", "error")
                 return redirect(request.path)
@@ -515,6 +542,8 @@ def advisor_invoice_receipt_delivery(car_id: int, document_id: str):
         car=link.car,owner=owner,document=doc,
         published=entry["published"],sent_before=was_sent,
         statement_sent=statement_sent,
+        email_eligible=email_eligible, owner_publication_approved=owner_publication_approved,
+        source_invoice=source_invoice,
         payment_receipts=[
             payment for payment in inventory.get("payments", [])
             if payment["invoice_id"] == doc["id"]

@@ -425,7 +425,14 @@ def _advisor_inventory_response(data: dict) -> dict:
             raise BillingBridgeUnavailable("Invalid inventory status")
         if type(item.get("native_created")) is not bool or type(item.get("published")) is not bool or type(item.get("job_linked")) is not bool:
             raise BillingBridgeUnavailable("Invalid document provenance")
+        source_invoice_id = None
+        if kind == "receipt" and item.get("source_invoice_id"):
+            try:
+                source_invoice_id = str(uuid.UUID(item["source_invoice_id"]))
+            except (TypeError, ValueError, AttributeError) as exc:
+                raise BillingBridgeUnavailable("Invalid source invoice identity") from exc
         clean_docs.append({
+            "source_invoice_id": source_invoice_id,
             "id": doc_id,
             "kind": kind,
             "receipt_kind": str(item.get("receipt_kind") or "") if kind == "receipt" and
@@ -475,4 +482,5 @@ def _advisor_inventory_response(data: dict) -> dict:
             "has_receipt": item["has_receipt"],
             "receipt_document_id": receipt_id,
         })
-    return {"state": "linked", "documents": clean_docs, "payments": clean_payments}
+    return {"state": "linked", "documents": clean_docs, "payments": clean_payments,
+            "owner_publication_approved": data.get("owner_publication_approved") is True}

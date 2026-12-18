@@ -471,7 +471,8 @@ def test_receipt_guides_owner_approval_and_source_invoice(app, client, monkeypat
     page = client.get(uri)
     assert b"Review and publish source invoice" in page.data
     assert f"/admin/cars/{car.id}/billing/documents/{INVOICE_ID}/delivery".encode() in page.data
-    client.post(uri, data=_payload(doc, _csrf(page.data), "publish"))
+    assert b'name="action" value="publish"' not in page.data
+    client.post(uri, data=_payload(doc, csrf, "publish"))
     assert not publications
     invoice["published"] = True
     page = client.get(uri)

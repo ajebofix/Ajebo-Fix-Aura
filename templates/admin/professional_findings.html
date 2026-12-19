@@ -9,6 +9,7 @@
 <a href="{{ url_for('admin.admin_edit_assessment', assessment_id=assessment.id) }}">← Assessment</a>
 {% if assessment.is_finalized %}<a href="{{ url_for('assessment_reports.assessment_report', assessment_id=assessment.id) }}">Download report</a>{% else %}<a href="{{ url_for('professional_assessment.export_preview',assessment_id=assessment.id) }}">Preview client report</a>{% endif %}
 <a href="{{ url_for('professional_assessment.protocol', assessment_id=assessment.id) }}">Inspection checklist</a>
+<a href="{{ url_for('admin.admin_edit_assessment', assessment_id=assessment.id, _anchor='assessment-reports') }}">Client report options</a>
 <strong>{{ assessment.car.brand }} {{ assessment.car.model }} · {{ findings|length }} saved findings</strong>
 </section>
 {% if not assessment.is_finalized %}

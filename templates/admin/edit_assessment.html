@@ -9,7 +9,7 @@
 {% block page_title %}Vehicle Assessment{% endblock %}
 
 {% block page_subtitle %}
-Professional inspection record, risk profiling, and treatment planning.
+Inspect the vehicle, record findings and prepare the client report.
 {% endblock %}
 
 {% block content %}
@@ -51,16 +51,32 @@ Professional inspection record, risk profiling, and treatment planning.
 {% if saved_counts is defined %}
 <p>{{ saved_counts.findings }} findings · {{ saved_counts.protocol }} inspection entries · {{ saved_counts.uploads }} upload records saved</p>
 {% endif %}
-<div class="button-grid">
-<a class="btn btn-primary" href="{{ url_for('professional_assessment.findings',assessment_id=assessment.id) }}">+ Findings, photos & videos</a>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/assessment-field.css') }}">
+<nav class="af-actions" aria-label="Assessment actions">
+  <section aria-labelledby="assessment-inspection-title">
+    <h3 id="assessment-inspection-title">1. Inspect &amp; record</h3><p>Check the vehicle and save what you found.</p>
 <a class="btn btn-secondary" href="{{ url_for('professional_assessment.protocol',assessment_id=assessment.id) }}">Inspection checklist</a>
-<a class="btn btn-secondary" href="#assessment-review">Review & finalize</a>
+<a class="btn btn-primary" href="{{ url_for('professional_assessment.findings',assessment_id=assessment.id) }}">Findings, photos &amp; videos</a>
+  </section>
+  <section id="assessment-reports" aria-labelledby="assessment-reports-title">
+    <h3 id="assessment-reports-title">2. Client report</h3><p>Preview what the owner will see before sharing.</p>
 <a class="btn btn-secondary" href="{{ url_for('professional_assessment.export_preview',assessment_id=assessment.id) }}">Preview client report</a>
-<a class="btn btn-primary" href="{{ url_for('professional_assessment.share_report',assessment_id=assessment.id) }}">Share assessment with client</a>
+<a class="btn btn-secondary" href="{{ url_for('professional_assessment.share_report',assessment_id=assessment.id) }}">Manage client link</a>
+    {% if assessment.is_finalized %}
+    <a class="btn btn-secondary" href="{{ url_for('assessment_reports.assessment_report_pdf', assessment_id=assessment.id) }}">Download final PDF</a>
+    {% else %}
 <a class="btn btn-secondary" href="{{ url_for('professional_assessment.preliminary_pdf',assessment_id=assessment.id) }}">Download preliminary PDF</a>
+<a class="btn btn-secondary" href="#assessment-review">Review & finalize</a>
+    {% endif %}
 <a class="btn btn-secondary" href="{{ url_for('admin.admin_assessment_addenda',assessment_id=assessment.id) }}">Record addendum</a>
-{% if native_billing_enabled %}<form method="post" action="{{ url_for('professional_assessment.native_billing',consultation_id=assessment.consultation_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-secondary" name="purpose" value="assessment_fee">Assessment fee · Billing</button><button class="btn btn-secondary" name="purpose" value="repair_estimate">Prepare estimate · Billing</button></form>{% endif %}
-</div>
+  </section>
+  {% if native_billing_enabled %}
+  <section aria-labelledby="assessment-billing-title">
+    <h3 id="assessment-billing-title">3. Billing</h3><p>Assessment fees and repair estimates stay separate.</p>
+    <form method="post" action="{{ url_for('professional_assessment.native_billing',consultation_id=assessment.consultation_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-secondary" name="purpose" value="assessment_fee">Assessment fee · Billing</button><button class="btn btn-secondary" name="purpose" value="repair_estimate">Prepare estimate · Billing</button></form>
+  </section>
+  {% endif %}
+</nav>
 </section>
 
 

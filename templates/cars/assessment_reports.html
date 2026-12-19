@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Reports{% endblock %}
+{% block aura_area %}Care reports{% endblock %}
+{% block page_title %}Reports{% endblock %}
+{% block page_subtitle %}{{ car.brand }} {{ car.model }}{% endblock %}
+{% block content %}
+<p><a class="btn btn-secondary" href="{{ url_for('cars.car_detail', car_id=car.id) }}">Back to vehicle</a></p>
+{% if not reports %}
+<section class="card">
+    <h2>No reports available yet</h2>
+    <p>When your advisor shares a preliminary assessment or finalizes a report, it will appear here.</p>
+</section>
+{% else %}
+<section class="card" aria-label="Available assessment reports">
+    {% for report in reports %}
+    <article class="list-item">
+        <h2>{{ 'Preliminary assessment' if report.preliminary else 'Finalized assessment' }}</h2>
+        {% if report.date %}<p class="muted">{{ report.date.strftime('%d %b %Y') }}</p>{% endif %}
+        {% if report.preliminary %}<p>Investigation is still in progress. Findings may change.</p>{% endif %}
+        <a class="btn btn-primary" href="{{ report.url }}">Open {{ 'preliminary assessment' if report.preliminary else 'final report' }}</a>
+    </article>
+    {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

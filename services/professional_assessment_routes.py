@@ -5,7 +5,7 @@ from flask_login import login_required, current_user
 from sqlalchemy.exc import IntegrityError
 from services import assessment_billing as fees
 from extensions import db
-from models import CarOwnership, VehicleAssessment
+from models import CarOwnership, Consultation, VehicleAssessment
 from models_professional_assessment import AssessmentFinding
 from evidence.models import VehicleEvidence
 from services.assessment_field import Entry, editable, available, capture, compose, draft
@@ -386,6 +386,46 @@ def share_report(assessment_id):
     return _private_report_response(make_response(render_template(
         'admin/assessment_share.html', assessment=assessment, ownership=ownership,
         share_active=active, share_url=link)))
+
+
+@professional_assessment_bp.get('/cars/<int:car_id>/assessment-reports')
+@login_required
+def owner_reports(car_id):
+    """List reports for this ownership, not the vehicle's prior owners."""
+    ownership = CarOwnership.query.filter_by(
+        car_id=car_id, user_id=current_user.id, is_active=True,
+    ).first_or_404()
+    if resolve_vehicle_authority(current_user.id, car_id) != 'owner':
+        abort(404)
+
+    assessments = VehicleAssessment.query.join(Consultation).filter(
+        VehicleAssessment.car_id == car_id, Consultation.car_id == car_id,
+        Consultation.ownership_id == ownership.id,
+        Consultation.client_id == current_user.id,
+    ).order_by(VehicleAssessment.created_at.desc(), VehicleAssessment.id.desc()).all()
+    shares = {
+        row.assessment_id: row for row in Entry.query.filter(
+            Entry.assessment_id.in_([assessment.id for assessment in assessments]),
+            Entry.key == _REPORT_SHARE_KEY, Entry.kind == 'share',
+        ).all()
+    } if assessments else {}
+    reports = []
+    for assessment in assessments:
+        if assessment.is_finalized and assessment.status == 'finalized' and assessment.finalized_at:
+            reports.append({
+                'preliminary': False, 'date': assessment.finalized_at,
+                'url': url_for('assessment_reports.assessment_report', assessment_id=assessment.id),
+            })
+        elif (not assessment.is_finalized and assessment.status == 'draft'
+              and assessment.consultation.status == 'in_progress'
+              and _share_active(shares.get(assessment.id), ownership)):
+            reports.append({
+                'preliminary': True, 'date': assessment.created_at,
+                'url': url_for('.client_report', assessment_id=assessment.id),
+            })
+    return _private_report_response(make_response(render_template(
+        'cars/assessment_reports.html', car=ownership.car, reports=reports,
+    )))
 
 
 @professional_assessment_bp.get('/assessments/<int:assessment_id>/client-view')

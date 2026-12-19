@@ -42,3 +42,9 @@
 #protocol .af-section>h2{margin-top:0}
 .af-field summary{cursor:pointer}
 .af-field summary::marker{color:#547e85}
+
+.af-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:12px}
+.af-actions>section{min-width:0;padding:12px;border:1px solid #82969b66;border-radius:12px}
+.af-actions :is(h3,p){margin:0 0 8px}
+.af-actions .btn{white-space:normal;max-width:100%;box-sizing:border-box;min-height:44px;margin:4px 4px 4px 0}
+#assessment-reports{scroll-margin-top:20px}

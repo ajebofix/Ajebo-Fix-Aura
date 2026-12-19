@@ -65,6 +65,7 @@
         <a class="btn btn-secondary" href="{{ url_for('vehicle_sharing.manage', car_id=car.id) }}">Share vehicle record</a>
     {% endif %}
     {% if not is_admin_view %}
+        <a class="btn btn-secondary" href="{{ url_for('professional_assessment.owner_reports', car_id=car.id) }}">Reports</a>
         <a class="btn btn-secondary"
            href="{{ url_for('client_billing.owner_repair_progress', car_id=car.id) }}">
             Repair journey
@@ -1385,6 +1386,7 @@
 <!-- RECORDS -->
 <!-- ========================= -->
 
+{% if is_admin_view %}
 <section class="card fade-up">
 
     <h2>Vehicle Assessments</h2>
@@ -1419,16 +1421,8 @@
 
     {% endfor %}
 
-    {% if current_user.role != 'admin' %}
-    <a
-        href="{{ url_for('cars.assessment_report', car_id=car.id) }}"
-        class="btn btn-primary"
-    >
-        View Vehicle Health Assessment
-    </a>
-    {% endif %}
-
 </section>
+{% endif %}
 
 
 

@@ -15,6 +15,7 @@ def test_private_client_link_and_preliminary_report_lifecycle(app):
         assessment = db.session.get(VehicleAssessment, aid)
         assessment.engine_status = None
         owner_email = assessment.consultation.client.email
+        car_id = assessment.car_id
         stranger_email = _user(suffix=998).email
         db.session.commit()
     # The fixture holds an application context; emulate separate real requests
@@ -35,7 +36,14 @@ def test_private_client_link_and_preliminary_report_lifecycle(app):
     stranger = IsolatedClient(stranger_email)
     base = f'/admin/assessments/{aid}'
     link = f'/assessments/{aid}/client-view'
+    index = f'/cars/{car_id}/assessment-reports'
+    assert b'Reports' in owner.get(f'/cars/{car_id}').data
     assert owner.get(link).status_code == 404
+    response = owner.get(index)
+    assert response.status_code == 200 and b'No reports available yet' in response.data
+    assert link.encode() not in response.data
+    assert 'no-store' in response.headers['Cache-Control']
+    assert stranger.get(index).status_code == 404
     assert stranger.get(base+'/share').status_code == 403
     # Explicit sharing and CSRF; a GET alone never issues access.
     assert admin.get(base+'/share').status_code == 200
@@ -45,6 +53,8 @@ def test_private_client_link_and_preliminary_report_lifecycle(app):
                           follow_redirects=True)
     assert response.status_code == 200 and b'Client link ready' in response.data
     assert link.encode() in response.data
+    response = owner.get(index)
+    assert b'Open preliminary assessment' in response.data and link.encode() in response.data
     anonymous = IsolatedClient()
     response = anonymous.get(link)
     assert response.status_code == 302
@@ -98,6 +108,8 @@ def test_private_client_link_and_preliminary_report_lifecycle(app):
     assert response.status_code == 200 and b'Finalized assessment' in response.data
     assert b'Additional investigation marker' in response.data
     assert b'Preliminary assessment' not in response.data
+    response = owner.get(index)
+    assert b'Open final report' in response.data and link.encode() not in response.data
     pdf = owner.get(f'/assessments/{aid}/report.pdf')
     assert pdf.status_code == 200
     text = ' '.join(p.extract_text() for p in PdfReader(BytesIO(pdf.data)).pages)
@@ -112,3 +124,4 @@ def test_private_client_link_and_preliminary_report_lifecycle(app):
         db.session.get(CarOwnership, a.consultation.ownership_id).is_active = False
         db.session.commit()
     assert owner.get(link).status_code == 404
+    assert owner.get(index).status_code == 404

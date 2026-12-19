@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="{{ url_for('static',filename='css/assessment-field.css') }}">
 <div id="protocol" class="af-field" data-csrf="{{ csrf_token() }}">
 <div class="af-top card">
-<a href="{{ url_for('admin.admin_edit_assessment',assessment_id=a.id) }}">← Systems & final review</a>
+<a href="{{ url_for('admin.admin_edit_assessment',assessment_id=a.id) }}">← Assessment overview</a>
 <strong>{{ a.car.brand }} {{ a.car.model }} · #{{ a.id }}</strong>
 <p id="coverage" role="status"></p>
 <p id="observation-count">{{ counts.observations }} observations saved · {{ counts.investigating }} awaiting investigation</p>
@@ -18,7 +18,7 @@
 {% for area in grid %}<option value="area{{ loop.index }}">{{ area }}</option>{% endfor %}
 </select>
 <a class="btn btn-secondary" href="{{ url_for('professional_assessment.findings',assessment_id=a.id) }}">+ Finding & photos</a>
-<a href="{{ url_for('admin.admin_edit_assessment',assessment_id=a.id) }}">Review & finalize</a>
+<a href="{{ url_for('admin.admin_edit_assessment',assessment_id=a.id, _anchor='assessment-reports') }}">Client report options</a>
 {% if native_billing_enabled %}<form method="post" action="{{ url_for('professional_assessment.native_billing',consultation_id=a.consultation_id) }}" id="protocol-billing"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn btn-secondary" name="purpose" value="repair_estimate">Prepare estimate · Billing</button></form>{% endif %}
 </div>
 {% macro select(name, choices, val) %}

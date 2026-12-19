@@ -134,7 +134,11 @@ def test_advisor_can_open_treatment_action_console_and_plan_detail(app):
     assert console.status_code == 200
     assert detail.status_code == 200
     assert "Treatment Action Console" in console.get_data(as_text=True)
-    assert "PLAN PRIVATE — OWNER MUST NOT SEE THIS" in detail.get_data(as_text=True)
+    html = detail.get_data(as_text=True)
+    assert "PLAN PRIVATE — OWNER MUST NOT SEE THIS" in html
+    assert "No outcome has been recorded" in html
+    assert 'href="#record-outcome"' in html and 'id="record-outcome"' in html
+    assert 'href="#outcome-history"' in html and 'id="outcome-history"' in html
 
 
 def test_non_advisors_cannot_open_treatment_action_console_or_plan_detail(app):
@@ -391,6 +395,31 @@ def test_advisor_outcome_route_links_accepted_evidence_and_emits_outcome_event(a
             {"type": "vehicle_evidence", "id": evidence_id}
         ]
         assert db.session.get(TreatmentPlan, plan_id).status == "in_progress"
+
+    # A late entry about an earlier observation must not displace latest outcome.
+    earlier = _post(
+        client,
+        f"/admin/treatment-plans/{plan_id}/outcomes",
+        {
+            "recording_key": "older-outcome-5",
+            "progression_direction": "stable",
+            "summary": "Earlier follow-up recorded after the newer observation.",
+            "provenance_kind": "reviewed_evidence",
+            "visibility": "advisor",
+            "observed_at": "2026-09-01T13:00",
+            "evidence_ids": [str(evidence_id)],
+        },
+    )
+    assert earlier.status_code in {302, 303}
+
+    detail = client.get(f"/admin/treatment-plans/{plan_id}/actions")
+    assert detail.status_code == 200
+    html = detail.get_data(as_text=True)
+    latest = html.split("Latest observation:", 1)[1].split("</p>", 1)[0]
+    assert "Improving" in latest and "Stable" not in latest
+    assert "Earlier follow-up recorded after the newer observation." in html
+    assert "Evidence-backed post-treatment behavior is improving." in html
+    assert "No outcome has been recorded" not in html
 
 
 def test_owner_cannot_post_treatment_action_mutations(app):

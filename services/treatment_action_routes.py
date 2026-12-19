@@ -292,7 +292,7 @@ def treatment_plan_actions(plan_id: int):
         plan=plan,
         vehicle=db.session.get(Car, plan.car_id),
         actions=list(plan.actions),
-        outcomes=list(plan.outcomes),
+        outcomes=sorted(plan.outcomes, key=lambda outcome: (outcome.observed_at, outcome.id), reverse=True),
         accepted_evidence=evidence,
         action_creation_key=secrets.token_urlsafe(18),
         outcome_recording_key=secrets.token_urlsafe(18),

@@ -4,7 +4,7 @@
 
 {% block title %}Treatment Record · Aura{% endblock %}
 {% block page_title %}Treatment Record{% endblock %}
-{% block page_subtitle %}Advisor-governed intervention and outcome history.{% endblock %}
+{% block page_subtitle %}See what was planned, what was done, and what was checked afterward.{% endblock %}
 
 {% block content %}
 <section class="card fade-up" data-aura-panel="lead">
@@ -27,6 +27,20 @@
         <span class="pill">{{ plan.status|replace("_", " ")|title }}</span>
     </div>
     {% if plan.client_summary %}<p>{{ plan.client_summary }}</p>{% endif %}
+    {% set can_record_outcome = plan.status in ["in_progress", "monitoring", "completed"] %}
+    <div class="list-item" aria-label="Post-repair verification and follow-up">
+        <h3>Post-repair verification &amp; follow-up</h3>
+        {% if outcomes %}
+        <p><strong>Latest observation:</strong>
+            {{ outcomes[0].progression_direction|replace("_", " ")|title }}
+            · {{ outcomes[0].observed_at.strftime("%d %b %Y") }}
+        </p>
+        {% else %}
+        <p>No outcome has been recorded. A completed action or historical attestation does not verify the result.</p>
+        {% endif %}
+        {% if can_record_outcome %}<a class="btn btn-primary" href="#record-outcome">Record a check or follow-up</a>{% endif %}
+        <a class="btn btn-secondary" href="#outcome-history">View outcome history</a>
+    </div>
     {% if plan.internal_instructions %}
     <details class="list-item">
         <summary><strong>Advisor-only plan context</strong></summary>
@@ -287,9 +301,9 @@
     {% endif %}
 </section>
 
-{% if plan.status in ["in_progress", "monitoring", "completed"] %}
-<section class="card fade-up">
-    <h2>Record Treatment Outcome</h2>
+{% if can_record_outcome %}
+<section class="card fade-up" id="record-outcome">
+    <h2>Record a post-repair check or follow-up</h2>
     <p class="muted">
         Outcome is a separate advisor-reviewed observation. Completing an action or plan never creates one automatically.
     </p>
@@ -372,7 +386,7 @@
 </section>
 {% endif %}
 
-<section class="card fade-up">
+<section class="card fade-up" id="outcome-history">
     <h2>Outcome History</h2>
     {% if outcomes %}
         {% for outcome in outcomes %}
